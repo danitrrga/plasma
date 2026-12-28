@@ -100,7 +100,7 @@ Default parent folder where `plasma project add NAME --template node` creates ne
 
 In a new file: `{}`.
 
-Keys merged into `~/.claude/settings.json` across all projects (including `env` for environment variables), leaving unlisted keys untouched; values are written verbatim without resolving secrets. Removing a key here does not remove it from `~/.claude/settings.json` on the next sync.
+Keys merged into `~/.claude/settings.json` across all projects (including `env` for environment variables), leaving unlisted keys untouched; values are written verbatim without resolving secrets. Removing a key here does not remove it from `~/.claude/settings.json` on the next sync. `permissions` may hold `deny` alone, a list of rules for every Claude Code chat: they join the rules in that file one by one, and a rule removed here is removed there.
 
 ## `user_hooks`
 

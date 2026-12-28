@@ -19,7 +19,7 @@ Plasma always sets up Claude Code, while Codex and Antigravity are configured on
 
 Switch: none, always on.
 
-Gets every feature in the table, plus profiles (`plasma start @NAME`), which work with Claude Code only; Plasma writes `~/.claude/settings.json` and `~/.claude.json` globally, writes `.claude/settings.local.json` per project, and denies the PowerShell tool on Windows so the guard inspects every command. Plasma does not install or update Claude Code, and `plasma doctor` prints a `WARN` if `claude` is not on `PATH`.
+Gets every feature in the table, plus profiles (`plasma start @NAME`), which work with Claude Code only; Plasma writes `~/.claude/settings.json` and `~/.claude.json` globally, writes `.claude/settings.local.json` per project, and denies the PowerShell tool on Windows where the command guard or the worktree guard is on, so the guard sees every command. Plasma does not install or update Claude Code, and `plasma doctor` prints a `WARN` if `claude` is not on `PATH`.
 
 ### Which instruction file Claude Code reads
 

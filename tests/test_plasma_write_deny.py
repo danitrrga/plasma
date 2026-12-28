@@ -224,7 +224,7 @@ def claims_of(p):
 
 
 plasma_json()
-TOOL_DENY = sync.tool_deny()  # ["PowerShell"] on Windows, [] elsewhere
+TOOL_DENY = []  # no project of this suite has the command guard, with which the PowerShell rule comes
 
 # ------------------------------------------------------------------------------------------ 1. a project gets the three rules
 H1 = Homes()

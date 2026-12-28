@@ -9,7 +9,7 @@ Plasma adds three layers to inspect agent *tool calls* (commands and file reads 
 
 ## Three layers
 
-- **Deny rules** are file and tool lists Claude Code refuses to open or edit. Plasma writes read-deny rules for credential stores and private SSH keys into `~/.claude/settings.json`, blocks edits to `~/stack` and `~/.plasma` in each project except [`plasma`](/docs/your-stack/#the-project-called-plasma), and denies PowerShell on Windows. Shell commands and `.env` are left to the command guard.
+- **Deny rules** are file and tool lists Claude Code refuses to open or edit. Plasma writes read-deny rules for credential stores and private SSH keys into `~/.claude/settings.json`, blocks edits to `~/stack` and `~/.plasma` in each project except [`plasma`](/docs/your-stack/#the-project-called-plasma), and denies PowerShell on Windows in a project with the command guard or the worktree guard. Rules of your own for every Claude Code chat go in [`user_settings`](/docs/stack-settings/#user_settings). `.env`, and a shell command that no rule covers, are left to the command guard.
 - **The command guard** is a *hook* run before each tool call when `"command_guard": true` is set (`plasma project add` enables it by default). It checks file tools and shell commands, staying silent on normal work.
 - **The consent window** is a Linux-only prompt, off by default. After you list branches or commands under `production` in a project file, enable `integrations.consent` in `plasma.json`, and run `plasma sync --all --apply`, it asks before those commands run. It requires the Omarchy desktop. On a Linux computer without Omarchy, leave the switch off, because each of those commands would be refused; see [Stack settings](/docs/stack-settings/#integrationsconsent).
 

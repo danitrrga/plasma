@@ -239,7 +239,7 @@ project with `shared` pointing at it), so a `git pull` brings later changes of t
 not yours to edit through Plasma.
 
 On Windows Plasma writes Claude Code's hooks in exec form (the Python that runs Plasma, no shell), renders its deny rules in the form
-Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project it manages, not below a bots file (Claude uses Git Bash, whose commands
+Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project with the command guard or the worktree guard (Claude uses Git Bash, whose commands
 the guard reads) and keeps secret files private to your account. Profiles (`plasma start @NAME`), the toolchain and the memory check run there too.
 What stays Linux-only for now: the consent window, skill-bench, the shell completion and the prune timer (on Windows a scheduled task, see
 [Cleaning up](#cleaning-up)); `plasma doctor` says so. What each harness gets is in `docs/harness-support.md`, and every command and doctor row is
@@ -492,17 +492,20 @@ Secrets are kept from an agent by two layers:
   guard off (`plasma config --off option:command_guard` and `plasma uninstall`, with `--apply`): a person runs those two in
   their own terminal. A call it cannot read, or a crash, is refused.
 
-The `Edit` deny rules are native to Claude Code and cover the built-in file tools only; a shell command is not one. K4 in `hooks/guard_tool_use.py`
+The `Edit` deny rules are native to Claude Code and cover the built-in file tools, and in a shell only a command that names the file (a redirect, `cp`, `rm`). K4 in `hooks/guard_tool_use.py`
 is the word-matching extra layer for Bash, on while a project's `command_guard` is true: the default for new projects, and
 `--no-command-guard` of `plasma project add` opts out. A session of the Plasma project writes `~/stack` and `~/.plasma` with the file tools only: K4 refuses a
 shell write into them, and Plasma's own commands (`plasma init`, `plasma sync`, `plasma plugin add`) do the writes a setup needs.
 
-The two layers overlap only for the file tools of Claude Code and Antigravity. For a shell command they run (a read in Bash or
-PowerShell), the guard is the only layer.
+The two layers overlap for the file tools of Claude Code and Antigravity, and for a shell command of Claude Code that names a denied file (`cat`, `cp`, a redirect). For
+any other command the guard is the only layer.
+
+Rules for every Claude Code chat on the machine, projects or not, stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": [...]}}`. `plasma sync` writes them into `~/.claude/settings.json`
+beside its own `Read` rules. A `deny` is the one rule that holds in every permission mode, full access included.
 
 On Windows the shell is Bash (Git for Windows). The guard refuses another shell started from any tool, Claude's Bash
 included (`powershell`, `pwsh`, `cmd`, `wsl`, `%COMSPEC%`), and Claude Code's PowerShell tool outright; the Claude
-adapter renders the native deny rule for that tool in every managed project, so there it has two layers. A command that agy runs, which goes to cmd or PowerShell there, is judged by coarse rules on its whole
+adapter renders the native deny rule for that tool in every project with the command guard or the worktree guard, so there it has two layers. A command that agy runs, which goes to cmd or PowerShell there, is judged by coarse rules on its whole
 text: it is refused when it names a protected path or store anywhere, prints a stored credential, starts another shell (`cmd /c`, `powershell`,
 `pwsh`, `-EncodedCommand`) or carries a hook-bypass word (`--no-verify`, `core.hooksPath`, `HUSKY=0`).
 On Windows any 8.3-shaped word (`CLAUDE~1`, `MCP~1.JSO`) is refused, git revisions included (write `HEAD~~` or a hash): it opens a protected file

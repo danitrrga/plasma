@@ -413,7 +413,7 @@ def drift_world(tmp, name, projects, registry=DRIFT_REGISTRY, plasma_deny=True):
             with toy(root):
                 rules, _, _ = sync.plasma_deny(proj, {"project_path": path})
             perms = dict(settings.get("permissions") or {})
-            perms["deny"] = (perms.get("deny") or []) + rules + sync.tool_deny()
+            perms["deny"] = (perms.get("deny") or []) + rules
             settings = dict(settings, permissions=perms)
         if settings is not None:
             with open(os.path.join(path, ".claude", "settings.local.json"), "w") as fh:
@@ -1347,7 +1347,7 @@ def project_cases(tmp):
                                               "project roots": "PASS", "instruction files": "PASS", "agents md": "PASS",
                                               "command guard": "PASS", "worktree guard": "PASS", "ponytail": "PASS",
                                               "profiles": "SKIP", "plugins": "SKIP", "framework ignore": "SKIP", "framework fields": "SKIP", "framework tags": "SKIP", "pr guard": "SKIP",
-                                              "powershell deny": "PASS" if sys.platform == "win32" else "SKIP",
+                                              "powershell deny": "SKIP",
                                               "worktree include": "PASS" if sys.platform == "win32" else "SKIP",
                                               "skill refs": "PASS", "server programs": "SKIP", "memory": levels.get("memory", "(none)")})  # profiles and the framework rows: SKIP, a project with none of either
     want("a healthy project's memory row", "memory" in rows, True)
