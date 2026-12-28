@@ -12,6 +12,7 @@ A reviewer reads every file of the change in full, not only the diff: does the o
 - "Nobody uses it" is a question and not a reason to delete. Owner, 2026-12-28. What goes here is a second copy or a branch nothing can reach; a feature a person can call is not in this part.
 
 ## Assumptions
+- It starts after the branch `feat/one-default-for-every-project` is merged, which changes `resolve_lists` and `option`, and is built on top of it.
 - It starts after part 16 is merged, since both change the same files.
 
 ## Surfaces

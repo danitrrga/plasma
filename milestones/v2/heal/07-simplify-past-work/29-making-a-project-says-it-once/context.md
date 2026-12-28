@@ -14,6 +14,7 @@ A reviewer reads every file of the change in full, not only the diff: does the b
 - The aim is less and better code with the same behaviour; a proven fault is repaired. "Nobody uses it" is a question and not a reason to delete. Owner, 2026-12-28.
 
 ## Assumptions
+- It starts after the branch `feat/one-default-for-every-project` is merged, which changes `resolve_lists` and `option`, and is built on top of it.
 - The search for an undo in `plasma config` stays, as the check of its test showed.
 
 ## Surfaces
