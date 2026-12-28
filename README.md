@@ -279,8 +279,8 @@ writes nothing.
   that does not answer, with what repairs it, and a project whose file cannot be read, with the file to repair. A plugin that
   cannot be asked is named and stops nothing: look for its open work yourself.
 - **What is yours stays.** An engine or a plugin that is a folder of your own does not move, and the command says so first. A stack with
-  commits or edits of yours in the way stays as it is, with the commands to type. New pins are written into the stack and never committed:
-  the end of the update names the files to commit and push.
+  commits or edits of yours in the way stays as it is, with the commands to type. New pins are written into the stack and saved in git at the
+  end: committed and pushed, or, on a protected default branch, sent in a pull request.
 
 Sessions that are open go on working; restart them to give them everything that is new.
 

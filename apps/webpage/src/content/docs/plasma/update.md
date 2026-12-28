@@ -51,14 +51,11 @@ plugin apex: 5f75fd9 -> 93e3645 (danitrrga/apex); [...]
 == the tools ==
 jq  1.8.0 -> 1.8.2  latest
 [...]
-the pins of your stack changed, and the online skills they brought; commit and push them:
-    git -C "~/stack" add -- config/toolchain.json config/plasma.lock.json
-    git -C "~/stack" commit -m "plasma update" -- config/toolchain.json config/plasma.lock.json
-    git -C "~/stack" push
+saved  config/plasma.lock.json, config/toolchain.json (committed and pushed)
 a session that is open gets all of this when you restart it
 ```
 
-A *pin* is the exact version recorded in your stack. Run the printed `git` commands to keep the updated pins.
+A *pin* is the exact version recorded in your stack. The update saves the pins in git; on a protected default branch it opens a pull request for you to merge.
 
 Open sessions keep running. Restart them to pick up the updated version.
 

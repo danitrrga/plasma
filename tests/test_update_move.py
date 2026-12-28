@@ -59,7 +59,6 @@ import io
 import itertools
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -993,14 +992,11 @@ def everything_moves(m, old, news):
 
 
 def online_skills(m, old, news):
-    """The folders that the pins brought are named to commit, whole, and nothing of the person's beside them.
+    """What the pins brought is saved by plasma/stacksave.py (tests/test_stack_saved.py): an edit made before the update is the
+    person's, so nothing of it is committed, and no command to commit it is printed. A suite folder that no skill can have is refused.
 
-    Seen failing while the list was the two files: "online skills: named to commit, by each of the two commands = [['config/toolchain.json'],
-    ['config/toolchain.json']], want [['config/toolchain.json', 'skills/moved', 'skills/suite/NOTICE.md', ...], ...]".
-    And while a suite's folder names were taken as they are: "a suite with a folder that is not named like a skill: (exit code, named, something
-    of it written, to commit) = (0, False, True, ['skills/odd/NOTICE.md', 'skills/odd/a;b']), want (1, True, False, [])".
-    And while `.` passed for one: "a suite with a folder that is the group's own: (exit code, named, something of it written, to commit) =
-    (0, False, True, ['skills/odd/.', 'skills/odd/NOTICE.md', 'skills/odd/alpha', 'skills/odd/same']), want (1, True, False, [])"."""
+    Seen failing while a suite's folder names were taken as they are: "a suite with a folder that is not named like a skill: (exit code,
+    named, something of it written) = (0, False, True), want (1, True, False)"."""
     for rel in ("skills/alpha/SKILL.md", "skills/same/SKILL.md", "tools/run.py", "LICENSE"):
         put(os.path.join(TMP, "update-bin", "archive"), rel, "new\n")
     skill = {"source": "http:skills", "repo": "https://example.test/skills", "license_file": "LICENSE", "why": "toy"}
@@ -1015,23 +1011,18 @@ def online_skills(m, old, news):
     for rel in ("moved/SKILL.md", "moved/new/deep.md", "ignored/SKILL.md", "suite/alpha/SKILL.md", "suite/tools/run.py", "suite/NOTICE.md",
                 "mine/SKILL.md", "mine/new.md", "suite/mine/SKILL.md", "suite/new-of-mine/SKILL.md"):
         put(lib.STACK, "skills/" + rel, "new\n")
+    before = head(lib.STACK)
     code, out = m.run("update")
-    named = [l.split(" -- ")[1].split() for l in out.splitlines() if l.startswith("    git ") and " -- " in l]
-    mine = [PINS, "skills/moved", "skills/suite/NOTICE.md", "skills/suite/alpha", "skills/suite/tools"]
     want("online skills: exit code", code, 0)
-    want("online skills: named to commit, by each of the two commands", named, [mine, mine])
-    for command in [l.strip() for l in out.splitlines() if l.startswith("    git ")][:2]:
-        sandbox.git(lib.STACK, *shlex.split(command)[3:])
-    left = [l[3:] for l in sandbox.git(lib.STACK, "status", "--porcelain", "-uall").splitlines()]
-    want("online skills: what the two commands leave", left, ["skills/mine/SKILL.md", "skills/suite/mine/SKILL.md", "skills/mine/new.md",
-                                                             "skills/suite/new-of-mine/SKILL.md"])
+    want("online skills: edits from before the update are not committed, and no command to commit them is printed",
+         (head(lib.STACK), [l for l in out.splitlines() if l.startswith("    git ")]), (before, []))
 
     put(os.path.join(TMP, "update-bin", "archive"), "odd/a;b/SKILL.md", "new\n")
     for label, name, held in (("not named like a skill", "a;b", {"path": "odd"}), ("the group's own", ".", {"path": "skills", "with": ["."]})):
         put(lib.STACK, PINS, json.dumps(dict(json.loads(pins), skills=[dict(skill, name="odd-suite", group="odd", **held)])))
         code, out = said_by(skillpins.main, ["--apply"], ROOT=m.engine)
-        want("a suite with a folder that is %s: (exit code, named, something of it written, to commit)" % label,
-             (code, repr(name) in out, os.path.exists(os.path.join(lib.STACK, "skills", "odd")), skillpins.paths()), (1, True, False, []))
+        want("a suite with a folder that is %s: (exit code, named, something of it written)" % label,
+             (code, repr(name) in out, os.path.exists(os.path.join(lib.STACK, "skills", "odd"))), (1, True, False))
 
 
 def went_back(m, label, old, before, code, out, *names):

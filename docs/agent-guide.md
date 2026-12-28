@@ -55,6 +55,12 @@ stack and records the source, the commit and a sha256 per file in `config/import
 them, the files that were edited. `plasma export --group G --server S OUT` writes the same shape for another person to import. A server whose
 entry holds a literal secret is refused.
 
+**What a command writes into the stack ends up in git** (`plasma/stacksave.py`; `update`, `config`, `project`, `new`, `plugin`, `lock`, `import`, `init`, `skills` and `sync --apply NAME`), when the stack is a git repository.
+Only what the command wrote is committed, and only files that were saved before it began: one that already held unsaved changes is named and left to the person, except `config/projects/NAME.claude.json` under
+`sync --apply NAME`, which is how a hand edit of it ends. Nothing is saved when a file may hold a secret (gitleaks, and a literal secret of the registry) or gitleaks cannot start. An unprotected stack is committed and,
+when its branch has an upstream and had no local commits, pushed. A stack whose committed `.claude/plasma-project.json` says `default_branch_protected` is left as it is: the files go to the branch
+`plasma-saved/<hash of the machine's name>` in a pull request (opened with `gh`); merge it. `session-start`, `doctor`, `sync --all` and dry-runs save nothing. The line it prints begins `saved` or `! not saved:` and never changes the exit code.
+
 ## 4. Plugins and harness adapters
 
 `plasma plugin add OWNER/REPO[@COMMIT]` pins a repository (plasma downloads and unpacks it, a private one reads the secret named by `--key-var`, default
@@ -150,12 +156,12 @@ Every command takes `--help`. Without `--apply` a command that writes only print
 ### plasma sync
 `plasma sync [NAME | --all] [--apply] [--migrate]` regenerates each project's files (section 2). With a NAME: that project only, no user-scope file; with `--all`:
 every project and the user-scope files; with neither: a dry-run over all. `--apply` needs NAME or `--all`. `--migrate` moves a project's CLAUDE.md and
-CLAUDE.local.md to AGENTS.md and AGENTS.local.md. Run it from the installed checkout: elsewhere it writes nothing and says so. Lines that begin with `!` are problems: the run goes on past
+CLAUDE.local.md to AGENTS.md and AGENTS.local.md. `--apply NAME` saves that project's file and what it wrote in the stack (section 3). Run it from the installed checkout: elsewhere it writes nothing and says so. Lines that begin with `!` are problems: the run goes on past
 them where it can, ends in an `INCOMPLETE` line and exits 1. A secret missing from a project's `env` leaves out that variable only, and its `!` line names both.
 
 ### plasma skills
 `plasma skills [--apply]` writes what belongs to the user rather than a project: the online skills, the skill links in `~/.claude/skills` and each plugin's
-`bin/` entries in `~/.local/bin`. A file there that plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH.
+`bin/` entries in `~/.local/bin`. A file there that plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH. What `--apply` writes into the stack is saved in git (section 3).
 
 ### plasma prune
 `plasma prune [--apply]` lists, then removes, the worktrees whose pull request merged and Orca's hidden throwaway rows. A worktree goes only when its status is clean,
@@ -186,6 +192,8 @@ only the on-demand guard mutants. Exit 0: all passed; 77: a test could not run a
 runs in the plugin's own repository, so a group argument is refused.
 
 ### plasma plugin
+What it writes into the stack is saved in git (section 3).
+
 `plasma plugin add OWNER/REPO[@COMMIT]`, `add NAME --edit PATH`, `list`, `remove NAME` and `update NAME [--apply]` manage plasma plugins (section 4). `add` pins the repository in `config/toolchain.json` and
 downloads and unpacks it itself (no mise), then makes its `bin/` commands reachable as `plasma skills --apply` does; `update` is `plasma update NAME` (a dry-run without `--apply`). Windows needs Developer Mode, since a plugin's skills are linked.
 
@@ -206,7 +214,7 @@ folder's project offers (`@`) or one profile with its difference from the defaul
 ### plasma config
 `plasma config [NAME] [@PROFILE] --on|--off TYPE:NAME ... [--apply|--yes] [--json]` changes a project's skills (`skill:`), groups (`set:`), servers (`server:`) and options (`option:ui`,
 `command_guard`, `enableAllProjectMcpServers`) each in the layer that owns it, in one all-or-nothing write. Without a terminal it is a dry-run unless `--apply`. `--names` lists
-every value the flags take. `--off` takes a listed name out also when its skill, group or server is gone. `set:NAME` is `"@NAME"` in the list the project
+every value the flags take. The write is saved in git (section 3). `--off` takes a listed name out also when its skill, group or server is gone. `set:NAME` is `"@NAME"` in the list the project
 keeps its skills in (its `skill_keep.extras` row, else its own `skills_keep`); a project that keeps every skill has each group already, and nothing is written. One skill of a
 listed group cannot go off alone: the command refuses (exit 2) and prints the commands that work.
 
@@ -228,7 +236,7 @@ their own terminal: the hook refuses it to an agent. The logins that the native 
 is the probe the function asks. Nothing is installed: the person writes the output into their shell's own file. On Windows use `plasma start @NAME`.
 
 ### plasma lock
-`plasma lock [--apply]` records the versions of what mise does not install (plugins, outside skills, MCP packages) in `config/plasma.lock.json`. With nothing to record it writes the file with empty sections.
+`plasma lock [--apply]` records the versions of what mise does not install (plugins, outside skills, MCP packages) in `config/plasma.lock.json`. With nothing to record it writes the file with empty sections. The file is saved in git (section 3).
 
 ### plasma update
 `plasma update` moves the engine, the plugins, the stack and the tools to their newest version, writes the setup and checks it. It goes back by itself when the new version is broken.
@@ -257,7 +265,7 @@ back, the command prints what finishes it.
 or `plasma skills --apply` or `plasma sync --apply --all` failed before the update and fails the same way after it: the update stays, and a line at the end names the command to repair and run again.
 
 **The stack** moves when it is a git repository with an upstream. The update writes pins into `config/toolchain.json` and `config/plasma.lock.json`, and the online skills they bring into their folders in `skills/`,
-never commits them, and names at the end the files and skill folders to commit and push. Pins left uncommitted do not block the next update; any other edit in the way does, and so do local commits: the stack stays as it is and the command prints what to type. For local commits:
+and saves them in git at the end (section 3). Pins left uncommitted do not block the next update; any other edit in the way does, and so do local commits: the stack stays as it is and the command prints what to type. For local commits:
 
 ```sh
 git -C ~/stack pull --rebase
@@ -288,11 +296,11 @@ a project file for the engine's checkout, an empty registry, `config/AGENT-SYSTE
 with nothing printed until it ends). Then it runs `plasma skills --apply`, `plasma sync --apply --all` and `plasma doctor`. A step that fails does not stop the others; init then exits 1 and names the failed steps.
 To finish after a failed toolchain step, fix what it says and run `plasma toolchain --fix`, then `plasma skills --apply`: a second `plasma init` refuses, and a second `install.sh` or `install.ps1` only runs the doctor.
 On a machine that is already initialised it refuses (exit 1, `already initialised -- run plasma doctor`), except when the `git hooks` row FAILs: it then sets `core.hooksPath` and nothing else (exit 0).
-A stack with project files but no `config/plasma.json` gets the starter one, and a `note` line says so: put the old file back if there is one.
+What it writes into a stack that is a git repository is saved (section 3). A stack with project files but no `config/plasma.json` gets the starter one, and a `note` line says so: put the old file back if there is one.
 
 ### plasma new
 `plasma new @NAME [--groups [@P:]G,G] [--skills [@P:]a,b] [--server [@P:]N] [--yes] [--apply]` makes the session profile NAME for the project of the current folder (asks, in a terminal, what no flag
-answers). `plasma new NAME` and `plasma new PATH` exit 2 naming `plasma project add`.
+answers). `plasma new NAME` and `plasma new PATH` exit 2 naming `plasma project add`. The profile is saved in git (section 3).
 
 ### plasma project
 `plasma project add` is its only verb (below); `plasma project` alone is a usage error.
@@ -303,7 +311,7 @@ sets a project up to the whole system and prints a plan (project file, instructi
 it is; `NAME --template T` makes the project in `projects_dir` (or `--path`) from one folder of `examples/templates/`. By default it turns `command_guard` on (`--no-command-guard` leaves it out) and
 writes no file git tracks in the project. `--team` with the guard and a plugin that keeps documents also sets `docs_branch: true`, unless git already tracks files under `.apex/` (it needs an apex that accepts it beside a protected default branch):
 each `apex docs commit` then pushes the documents to the branch `apex-docs` at once (in a public repository everyone can read them), and `apex docs branch`, once in each clone, after the default branch is on origin, makes `.apex/`.
-A step another program refuses (GitHub, a plugin's setup command) is listed under `missing` and the rest goes on. It refuses a name already registered and one that is not kebab-case.
+A step another program refuses (GitHub, a plugin's setup command) is listed under `missing` and the rest goes on. It refuses a name already registered and one that is not kebab-case. The project file is saved in git (section 3).
 
 ### plasma completion
 `plasma completion fish|zsh|bash` prints the completion script of a shell: the commands and flags from the parser, and the projects, profiles and `--on`/`--off` values asked of plasma at each tab.
@@ -311,7 +319,7 @@ Nothing is installed; the person writes the output into their shell's own file.
 
 ### plasma import
 `plasma import SRC [--group NAME] [--server NAME] [--update] [--apply]` takes skill groups and registry servers from another stack (a folder or a git URL) into this one (section 3).
-Profiles, projects, hooks, `plasma.json` and credentials are never taken, and the output names them as left out.
+Profiles, projects, hooks, `plasma.json` and credentials are never taken, and the output names them as left out. What `--apply` writes is saved in git (section 3).
 
 ### plasma export
 `plasma export [--group NAME] [--server NAME] OUT` writes skill groups and registry servers of this stack as a folder that another plasma imports. `OUT` must be absent or empty.
@@ -622,3 +630,7 @@ The hooks find `bin/plasma` from their own folder. A SKIP (NOT RUN, NOT ARMED) w
 ### doctor: orca leftovers
 How many worktrees and hidden Orca rows `plasma prune` would remove, counted offline (a merge is judged by the local `origin/<default>`). A WARN with the count: run `plasma prune`. A SKIP when `orca` is missing or will not answer;
 a FAIL when it lists no worktree at all.
+
+### doctor: stack saved
+Whether each file of the stack is saved in git: its content is the one in HEAD, or in `refs/plasma/saved` (waiting in the pull request of a protected stack). Offline, and ignored files are not looked at.
+A PASS says how many files it looked at and how many wait. A WARN names the first five files that are not saved, with a count: `plasma sync --apply NAME` saves a project file, git the rest. A SKIP when the stack is no git repository.
