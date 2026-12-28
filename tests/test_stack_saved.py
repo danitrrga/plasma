@@ -645,6 +645,26 @@ moved(w, "F1: the branch was deleted")
 check("F1: no push is ever forced", pushed, [])
 stacksave._run = real_run
 
+# F5: the push reaches the remote and plasma is stopped before it notes it. Before: "a push cut off, the first one: ... got ('!', 0,
+# [])", every later save refused.
+real_git = stacksave._git
+
+
+def cut(*args, **kw):
+    if args[0] == "update-ref":
+        raise KeyboardInterrupt
+    return real_git(*args, **kw)
+
+
+for first_ever in (True, False):
+    w = World(protected=True)
+    if not first_ever:
+        run({"config/c.json": "c\n"})
+    stacksave._git = cut
+    run({"config/a.json": "new\n"})
+    stacksave._git = real_git
+    moved(w, "F5: a push cut off, %s" % ("the first one" if first_ever else "on the pull request"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
