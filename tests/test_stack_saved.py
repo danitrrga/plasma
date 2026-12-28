@@ -717,6 +717,21 @@ stacksave._stage = real_stage
 check("F4: their commit stands", (git(w.stack, "ls-tree", "--name-only", "HEAD", "config/x.json"), out),
       ("config/x.json", "! not saved: the stack got a commit while config/b.json was being saved"))
 
+# F6: a tracked folder that became a file is saved like any other change.
+w = World(files={"skills/x/SKILL.md": "x\n"})
+
+
+def to_file():
+    shutil.rmtree(os.path.join(w.stack, "skills", "x"))
+    lib.write_text(os.path.join(w.stack, "skills", "x"), "elsewhere\n")
+
+
+out_ = io.StringIO()
+with contextlib.redirect_stdout(out_):
+    stacksave.around(argparse.Namespace(cmd="config"), to_file)
+check("F6: a folder that became a file", (out_.getvalue().split(" ")[0], w.shows("master", "skills/x"), status(w.stack)),
+      ("saved", "elsewhere\n", []))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

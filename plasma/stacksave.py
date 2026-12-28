@@ -106,7 +106,7 @@ def _index(rev):
 def _read(rev, paths, *flags):
     """{path: "mode sha" or None when it is gone} of `paths` as they stand on disk, for a repository at the commit `rev`."""
     with _index(rev) as env:
-        _git("update-index", "--add", "--remove", *flags, "-z", "--stdin", data=b"".join(os.fsencode(p) + b"\0" for p in paths), **env)
+        _git("update-index", "--add", "--remove", "--replace", *flags, "-z", "--stdin", data=b"".join(os.fsencode(p) + b"\0" for p in paths), **env)
         now = {path: "%s %s" % tuple(meta.split()[:2])
                for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
     return {p: now.get(p) for p in paths}
