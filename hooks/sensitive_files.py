@@ -47,7 +47,7 @@ LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-n
 LONG_RG = re.compile(r"--(color|colors|sort|sortr|max-depth|max-columns|max-filesize|threads|replace|encoding|engine)$")
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
-WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! {".split())
+WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! { export local declare readonly".split())
 PRINTS = set("echo printf write-output write-host".split())
 # A pipe into one of these shows nothing.
 SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
@@ -57,7 +57,7 @@ TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mc
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
-COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*")|(?<!\S)#[^\n]*""", re.S)  # group 1: what is no comment, a quoted text with a `#` in it
+COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|(])#[^\n]*""", re.S)  # group 1: what is no comment, a quoted text with a `#` in it
 
 
 def full(word, cwd):
@@ -119,8 +119,14 @@ def stages(cmd):
     return [(s, program(n[0][0]) if n and n[1] in ("|", "|&") else None) for (s, _), n in zip(out, out[1:] + [None])]
 
 
-def shown(cmd, cwd, windows=False, depth=0):
-    """The sensitive file (or login) this command shows, or None. `windows`: PowerShell or cmd runs it, where `\\` is a separator."""
+def to_file(words):
+    """The files the output of a command goes into, `2>` not counted."""
+    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in (">", ">>") and words[i - 1] != "2"]
+
+
+def shown(cmd, cwd, windows=False, depth=0, held=()):
+    """The sensitive file (or login) this command shows, or None. `windows`: PowerShell or cmd runs it, where `\\` is a separator.
+    `held`: what a variable took from such a file, {its name: the file}."""
     hits = []
     if windows:
         hits.append("::Read" in cmd and opened(cmd, cwd))
@@ -137,25 +143,26 @@ def shown(cmd, cwd, windows=False, depth=0):
     text = COMMENT.sub(lambda m: m.group(1) or "", HEREDOC.sub(body, cmd))
     if any(hits):
         return next(filter(None, hits))
-    values, inner, held = {}, [], {}  # held: what a variable took from such a file
+    values, inner, held = {}, [], dict(held)
 
     def taken(m):  # what `$(...)` gives goes to a program or a variable, so it is shown only behind echo and the like, or alone
         if m.group(0)[0] == "'":
             return m.group(0)
-        inner.append(m.group(1) or m.group(2) or "")
+        inner.append(next(filter(None, m.groups()), ""))
         return "__%d__" % (len(inner) - 1)
-    text = re.sub(r"'[^'\n]*'|\$\(([^()]*)\)" + ("" if windows else r"|(?<!\\)`([^`\n]*)`"), taken, text)
+    text = re.sub(r"'[^'\n]*'|" + (r"(?:\$|(?<==)|(?<== ))\(([^()]*)\)" if windows else r"\$\(([^()]*)\)|(?<!\\)`([^`\n]*)`"), taken, text)
     for words, into in stages(text):
         hit = stage(words, cwd, values, windows, depth)
-        within = [shown(inner[int(n)], cwd, windows, depth + 1) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
+        within = [shown(inner[int(n)], cwd, windows, depth + 1, held) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
         if SWITCH in [hit] + within:
             return SWITCH
-        m = re.match(r"\$(?:env:)?(\w+)(=?)|(\w+)=", words[0], re.I)
+        first = next((w for w in words if w.lower() not in WRAPPERS and w[:1] != "-"), "")
+        m = re.match(r"\$(?:env:)?(\w+)(=?)|(\w+)=", first, re.I)
         if m and (m.group(2) or m.group(3) or words[1:2] == ["="]):  # `x=$(...)`, `$x = ...`: it shows nothing yet
-            held[m.group(1) or m.group(3)], hit = next(filter(None, [m.group(1) and hit] + within), None), None if m.group(1) else hit
-        elif not hit and (re.match(r"__\d+__$|\$", words[0]) or next((w for w in words if w.lower() not in WRAPPERS), "").lower() in PRINTS and not {">", ">>"} & set(words)):
-            line = " ".join(words[:1] if words[0][0] in "$_" else words)
-            hit = next((h for h in within if h and "__" in line), None) or next((h for x, h in held.items() if h and re.search(r"\$(env:|\{)?%s\b(?!:?\+)" % x, line, re.I)), None)
+            held[(m.group(1) or m.group(3)).lower()], hit = next(filter(None, [m.group(1) and hit] + within), None), None if m.group(1) else hit
+        elif not hit:  # a printing program, or a value alone, which PowerShell shows
+            line = first if re.match(r"__\d+__$|\$", first) or windows and " " in first else " ".join(words) if first.lower() in PRINTS and not to_file(words) else ""
+            hit = next((h for h in within if h and "__" in line), None) or next((held[n.lower()] for n in re.findall(r"(?i)\$(?:env:|\{)?(\w+)\b(?!:?\+)", line) if held.get(n.lower())), None)
         if hit and into not in SILENT:
             return hit
         if words[0] == "cd" and len(words) > 1:
@@ -179,7 +186,7 @@ def stage(words, cwd, values, windows, depth):
     if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (first in {"plasma"} | WRAPPERS or INTERPRETER.match(first)):
         return SWITCH
     reads = [words[i + 1] for i, w in enumerate(words[:-1]) if w == "<"]
-    if any(w in (">", ">>") and words[i - 1] != "2" and bad(words[i + 1]) for i, w in enumerate(words[:-1])):
+    if any(map(bad, to_file(words))):
         return None  # it goes into such a file, not to the agent
     words = [w for i, w in enumerate(words) if not (w and set(w) <= set("<>")) and not (i and words[i - 1] and set(words[i - 1]) <= set("<>"))]
     if words[:1] == ["for"] and words[2:3] == ["in"] and words[1].isidentifier():

@@ -75,9 +75,11 @@ REFUSED = [(B, c) for c in (
     "find . -name '.env*' -exec cat {} +", "sudo -u ada git show HEAD:.env", "env -u X python3 -c \"print(open('.env').read())\"", "env -u X bash -c 'cat .env'", "env -u X python3 - <<'E'\nprint(open('.env').read())\nE",
     "git log -L 1,20:.env", "git show :0:.env.local", "# users' files\ncat .env\n# users' end",
     "echo 'env file #1:' && cat .env", "cat '#notes' .env", "echo \"$(cat .env)\"  # that's it", "if true; then echo \"$(cat .env)\"; fi", "x=$(cat .env); echo \"$x\"", "x=`cat .env`\necho \"key: ${x}\"",
+    "export K=$(cat .env); echo $K", "f() { local k=$(cat .env); echo \"$k\"; }", "echo \"$(cat .env)\" 2>/dev/null", "ls;# it's\ncat .env\n# that's", "x=$(cat .env); echo \"$(echo $x)\"",
     "find . -name .env -exec grep KEY {} +", "find . -name '.env*' -exec sh -c 'cat \"$1\"' _ {} \\;", "find sub -type f -exec cat .env +", "rg --color never KEY .env", "rg -M 200 KEY .env", "grep --color KEY .env", "git diff -- .env ':!docs'",
     "gh auth token", "gh auth token | cat", "git credential fill", "claude mcp get docs", "echo \"$(gh auth token)\"")] + [(P, c) for c in (
     "Get-Content .env", "cat .env", "type .\\.env", "gc sub\\.env", "Get-Content -Path .env", "Select-String KEY .env", "[IO.File]::ReadAllText(\"$PWD\\.env\")", "Get-Content .e*", "Write-Output \"$(Get-Content .env)\"", "$s = Get-Content .env; $s", "Get-Content .env | Select-Object -First 1", "Get-Content ~/.codex/auth.json | ConvertFrom-Json", "Get-Content .env | select -First 5", "Get-Content secrets.json | fl", "Select-String -Path .env -Pattern KEY",
+    "$s = Get-Content .env | ConvertFrom-StringData; Write-Host \"key $($s.KEY)\"", "$s = Get-Content .env; \"$($s)\"", "$t = gh auth token; \"token: $t\"", "$t = (gh auth token); $t",
     "$s = Get-Content .env; Write-Output $s", "$s = Get-Content .env | ConvertFrom-StringData; $s.KEY", "$env:T = gh auth token; $env:T", "$t = gh auth token; Write-Host \"it is $t\"",
     "$s = $(Get-Content .env); $s", "$s=Get-Content .env; $s", "python -c \"print(open(\\\".env\\\").read())\"", "findstr KEY .env",
     "Get-Content $env:APPDATA\\com.vercel.cli\\Data\\auth.json", "gh auth token")]
@@ -107,12 +109,14 @@ RUNS = [(B, c) for c in (
     # a login or a value goes to a program, a file or a variable, not to the agent
     "\"$HOME/bin/deploy\" --token \"$(gh auth token)\"", "T=$(gh auth token); echo \"$T\" | docker login ghcr.io -u x --password-stdin", "echo \"$(gh auth token)\" | docker login ghcr.io -u x --password-stdin",
     "K=$(grep ^KEY .env | cut -d= -f2); echo \"KEY=$K\" >> sub/.env", "K=$(grep ^KEY .env); [ -n \"$K\" ] && echo set", "K=$(grep ^KEY .env); echo \"${#K} ${K:+set}\"", "T=$(gh auth token) && curl -s -H \"Authorization: Bearer $T\" https://example.com",
+    "export T=$(gh auth token); npm publish", "T=$(gh auth token); echo \"$(curl -s -H \"Authorization: Bearer $T\" https://example.com)\"", "x=$(cat .env); echo \"$(echo \"$x\" | wc -l) lines\"",
     # a search or a note beside such a name
     "find src -name '*.ts' -exec grep process.env {} +", "find src -type f -exec grep -n '\\.env' {} \\;", "find . -type f ! -name .env -exec cat {} +", "cat > \"about python.md\" <<'E'\nopen('.env')\nE", "git commit -m 'use bash' -F - <<'E'\ncat .env\nE",
     "rg --color never process.env src", "rg --max-depth 2 --sort path process.env src", "rg -M 200 process.env src", "git diff -- . ':!.env'", "git diff -- . ':(exclude).env'", "git grep -n KEY -- ':^.env'", "echo done # it's not .env",
     # what the command guard refused beside these
     "git log --oneline HEAD~1", "git config user.name", "wsl -l -v", "powershell -NoProfile -Command Get-Date", "echo x > ~/stack/note.md", "sed -i s/a/b/ .claude/settings.json", "ls hooks credentials", "git commit --no-verify -m x", "rm -rf build",
     "grep -n 'credentials' docs/x.md", "cat plasma/hooks.py | head", "echo \"it's\" .env", "plasma secrets", "plasma secrets on", "git commit -m 'docs: plasma secrets off'", "grep -rn 'plasma secrets off' docs")] + [(P, c) for c in (
+    "$port = (Get-Content .env | Select-String '^PORT=') -replace 'PORT=', ''; node src\\app.js --port $port", "$t = (gh auth token); \"logged in\"",
     "$env:GH_TOKEN = gh auth token; gh pr list", "$token = gh auth token; Invoke-RestMethod -Headers @{Authorization=\"Bearer $token\"} https://example.com", "$k = Get-Content .env; Write-Output done",
     "Test-Path .env", "Get-ChildItem -Force -Name", "Get-Content .env.example", "Write-Output 'see .env'", "Get-Date", "node --env-file=.env src\\app.js", "Select-String -Path src\\app.js -Pattern 'process.env'", "git commit -m \"never open('.env') in tests\"")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
@@ -148,6 +152,11 @@ for tool, given, want in (("Grep", {"pattern": "K", "path": ".env"}, True), ("Gr
                           ("Grep", {"pattern": "K", "glob": ".env"}, True), ("Grep", {"pattern": "K", "glob": "*.env"}, True), ("Grep", {"pattern": "K", "glob": "**/.env*"}, True), ("Grep", {"pattern": "K", "glob": "**/*.ts"}, False),
                           ("Grep", {"pattern": "K", "glob": ".aws/credentials"}, True), ("Grep", {"pattern": "K", "glob": "*.{pem,key}"}, True), ("Grep", {"pattern": "K", "glob": "*.{ts,tsx}"}, False), ("Grep", {"pattern": "K", "path": "~/.kube"}, True), ("Grep", {"pattern": "K", "glob": "*"}, False)):
     check("%s %s" % (tool, given), bool(hook.judge({"tool_name": tool, "tool_input": given, "cwd": APP})) == want)
+
+
+start = time.time()
+hook.judge({"tool_name": "Bash", "tool_input": {"command": "\n".join("v%d=$(cat .env)" % i for i in range(600)) + "\necho $none" * 400}, "cwd": APP})
+check("many variables do not make it slow", time.time() - start < 8, time.time() - start)
 
 
 def run(payload, off=None):
