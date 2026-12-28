@@ -1104,6 +1104,14 @@ CONSENT_MATCH = [
      _sh("cat > notes.md <<'EOF'\nrun `git push origin main`, or $(git push origin main)\nEOF"), A_A, None),
     ("backticks of a push in a text given as an argument", "Bash",
      _sh("gh api x --body \"$(cat <<'EOF'\nrun `git push origin main`\nEOF\n)\""), A_A, None),
+    # ---- one prefix is stripped, refs/heads/ or else heads/. Red before heads/ was stripped, by the same probe: the row
+    # that asks matched [], as "push origin :heads/main" above did.
+    ("push HEAD:heads/main", "Bash", _sh("git push origin HEAD:heads/main"), A_B, lambda w: ["push to origin/main: "]),
+    ("push main:heads/feature", "Bash", _sh("git push origin main:heads/feature"), A_A, None),
+    ("push heads/feature", "Bash", _sh("git push origin heads/feature"), A_A, None),
+    ("push --dry-run of every matching branch", "Bash", _sh("git push --dry-run origin :"), A_A, None),
+    ("push main to a tag", "Bash", _sh("git push origin main:refs/tags/main"), A_A, None),
+    ("push feature to tags/main", "Bash", _sh("git push origin feature:tags/main"), A_A, None),
     # ---- an MCP tool that writes to production
     ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),
