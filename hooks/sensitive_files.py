@@ -42,8 +42,9 @@ NAMES = re.compile("|".join((
 READERS = set("cat bat head tail less more grep egrep fgrep rg ag sed awk gawk sort uniq cut base64 base32 xxd od hexdump strings nl tac rev paste diff cmp comm join "
               "fold fmt column tr jq yq findstr sqlite3 get-content gc type select-string sls import-csv import-clixml".split())
 PATTERN_FIRST = set("grep egrep fgrep rg ag sed awk gawk jq yq tr findstr select-string sls".split())  # the first word is a pattern, not a file
-VALUES = {"sed": "l", "awk": "Fv", "gawk": "Fv", "git": "SG"}  # the short options whose next word is a value; a search's: ABCmgtd
+VALUES = {"sed": "l", "awk": "Fv", "gawk": "Fv", "git": "SG", "rg": "ABCmgtdMTjrE"}  # the short options whose next word is a value; a search's: ABCmgtd
 LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-not|max-count|(after-|before-)?context)$")
+LONG_RG = re.compile(r"--(color|colors|sort|sortr|max-depth|max-columns|max-filesize|threads|replace|encoding|engine)$")
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! {".split())
@@ -56,7 +57,7 @@ TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mc
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
-COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n\"]*'[^\n\"]*[^\n\"'\s][ \t]*$", re.M)  # one with an apostrophe, which would open a quote
+COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*")|(?<!\S)#[^\n]*""", re.S)  # group 1: what is no comment, a quoted text with a `#` in it
 
 
 def full(word, cwd):
@@ -68,7 +69,11 @@ def full(word, cwd):
 
 
 def named(path):
-    return any(NAMES.search(p) and not OPEN.search(p) for p in {path.replace("\\", "/"), os.path.realpath(path).replace("\\", "/")})
+    try:
+        real = os.path.realpath(path)
+    except OSError:  # a network drive that does not answer
+        real = path
+    return any(NAMES.search(p) and not OPEN.search(p) for p in {path.replace("\\", "/"), real.replace("\\", "/")})
 
 
 def sensitive(word, cwd, most=False):
@@ -122,17 +127,17 @@ def shown(cmd, cwd, windows=False, depth=0):
         cmd = re.sub(r"\\(?!\")", "/", cmd)
 
     def body(m):  # a heredoc is text, or the code of the interpreter it goes to
-        head = re.split(r"[\n;|&]", cmd[max(0, m.start() - 2000):m.start()])[-1].split()
-        verb = next((program(w) for w in head if program(w) in SHELLS or INTERPRETER.match(program(w))), "")
+        head = re.findall(r"'[^']*'|\"[^\"]*\"|\S+", re.split(r"[\n;|&]", cmd[max(0, m.start() - 2000):m.start()])[-1])
+        verb = next((program(w) for w in (h.strip("\"'") for h in head) if program(w) in SHELLS or INTERPRETER.match(program(w))), "")
         if INTERPRETER.match(verb):
             hits.append(opened(m.group(4), cwd))
         elif verb in SHELLS and depth < 3:
             hits.append(shown(m.group(4), cwd, False, depth + 1))
         return m.group(3) + "\n"
-    text = COMMENT.sub("", HEREDOC.sub(body, cmd))
+    text = COMMENT.sub(lambda m: m.group(1) or "", HEREDOC.sub(body, cmd))
     if any(hits):
         return next(filter(None, hits))
-    values, inner = {}, []
+    values, inner, held = {}, [], {}  # held: what a variable took from such a file
 
     def taken(m):  # what `$(...)` gives goes to a program or a variable, so it is shown only behind echo and the like, or alone
         if m.group(0)[0] == "'":
@@ -142,12 +147,16 @@ def shown(cmd, cwd, windows=False, depth=0):
     text = re.sub(r"'[^'\n]*'|\$\(([^()]*)\)" + ("" if windows else r"|(?<!\\)`([^`\n]*)`"), taken, text)
     for words, into in stages(text):
         hit = stage(words, cwd, values, windows, depth)
-        if hit != SWITCH and into in SILENT:
-            hit = None
         within = [shown(inner[int(n)], cwd, windows, depth + 1) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
-        if not hit and (SWITCH in within or words[0].lower() in PRINTS or re.match(r"__\d+__$|\$", words[0])):
-            hit = next(filter(None, within), None)
-        if hit:
+        if SWITCH in [hit] + within:
+            return SWITCH
+        m = re.match(r"\$(?:env:)?(\w+)(=?)|(\w+)=", words[0], re.I)
+        if m and (m.group(2) or m.group(3) or words[1:2] == ["="]):  # `x=$(...)`, `$x = ...`: it shows nothing yet
+            held[m.group(1) or m.group(3)], hit = next(filter(None, [m.group(1) and hit] + within), None), None if m.group(1) else hit
+        elif not hit and (re.match(r"__\d+__$|\$", words[0]) or next((w for w in words if w.lower() not in WRAPPERS), "").lower() in PRINTS and not {">", ">>"} & set(words)):
+            line = " ".join(words[:1] if words[0][0] in "$_" else words)
+            hit = next((h for h in within if h and "__" in line), None) or next((h for x, h in held.items() if h and re.search(r"\$(env:|\{)?%s\b(?!:?\+)" % x, line, re.I)), None)
+        if hit and into not in SILENT:
             return hit
         if words[0] == "cd" and len(words) > 1:
             cwd = full(words[1], cwd)
@@ -163,7 +172,6 @@ def stage(words, cwd, values, windows, depth):
                 return hits * 2 > len(vals) if most else hits > 0
         return sensitive(word, cwd, most)
 
-    words = words[:next((i for i, w in enumerate(words) if i and w.startswith("#")), None)]  # a comment
     m = re.match(r"\$[\w:]+(=?)(.*)$", words[0], re.S)
     if m and (m.group(1) or words[1:2] == ["="]):  # PowerShell's `$x = ...`
         words = [m.group(2)] * bool(m.group(2)) + words[1 if m.group(1) else 2:]
@@ -205,13 +213,18 @@ def stage(words, cwd, values, windows, depth):
         if not sub or any(re.match(r"--(stat|name-only|name-status|numstat|shortstat|quiet)", a) or a == "-l" for a in args) \
                 or (sub == "log" and not any(a in ("-p", "-u", "--patch") or a.startswith("-L") for a in args)):
             return None
-        args = args[args.index(sub) + 1:]
+        args = [a for a in args[args.index(sub) + 1:] if not re.match(r":(!|\^|\(exclude\))", a)]
         if sub == "grep":
             verb = sub
         else:
             args = [a.rsplit(":", 1)[1] if ":" in a and not re.match(r"[a-zA-Z]:[/\\]", a) else a for a in args]
     elif verb == "find":
-        return line if re.search(r" -exec(dir)? (%s) " % "|".join(sorted(READERS)), line) and any(bad(a) or globbed(a) for a in args) else None
+        at = next((i for i, a in enumerate(args) if re.match(r"-(exec|ok)(dir)?$", a)), None)
+        if at is None:
+            return None
+        hit = any(not {"!", "-not"} & set(args[max(0, i - 2):i]) and (bad(a) or globbed(a)) for i, a in enumerate(args[:at]))
+        run = [".env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
+        return stage(run, cwd, values, windows, depth) if run else None
     elif verb not in READERS:
         return None
     search = "grep" in verb or verb == "rg"
@@ -233,7 +246,7 @@ def stage(words, cwd, values, windows, depth):
         elif verb in PATTERN_FIRST and re.match(r"-e.|--(regexp|expression|file)=", a):
             pattern = True
         elif a.startswith("-"):
-            if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a):
+            if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)
         elif pattern:
             files.append(a)
