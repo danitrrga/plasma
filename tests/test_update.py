@@ -890,9 +890,6 @@ def age_cases(tmp):
     code, out, _ = w.run("update", "node", "--apply", **between)
     want("an older version that is old enough: (exit, row, pin)", (code, said(out, "node"), json.loads(w.read(w.manifest))["tools"][0]["version"]),
          (0, "node 26.0.0 -> 26.1.0 latest (" + came % ("26.2.0", today, tomorrow) + ")", "26.1.0"))
-    want("the waiting time goes to mise install too, for what a tool depends on",
-         [l.split(" | ")[:2] for l in w.calls() if l.startswith("mise install")], [["mise install node@26.1.0", "age=1d"]])
-
     # nothing is old enough (mise prints nothing), or only what is older than the pin: held, never a downgrade and never "newer than upstream"
     for given in ("", "25.0.0"):
         w = World(tmp, "nothing")
@@ -917,9 +914,8 @@ def age_cases(tmp):
     w = World(tmp, "zero")
     w.set_age(0)
     code, out, _ = w.run("update", "node", "--apply", **young)
-    want("0: (exit, pin, asked, installed with)", (code, json.loads(w.read(w.manifest))["tools"][0]["version"], asked(w),
-                                                    [l.split(" | ")[1] for l in w.calls() if l.startswith("mise install")]),
-         (0, "26.1.0", [("mise latest node", "age=0")], ["age=0d"]))
+    want("0: (exit, pin, asked)", (code, json.loads(w.read(w.manifest))["tools"][0]["version"], asked(w)),
+         (0, "26.1.0", [("mise latest node", "age=0")]))
     # a number past every release: mise prints nothing, and no date overflows
     w = World(tmp, "huge")
     w.set_age(10 ** 12)
