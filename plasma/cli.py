@@ -1155,7 +1155,7 @@ def codex_hooks_row():
         doc = lib.read_owned(hooks.CODEX_HOOKS, None)
     except lib.Unreadable as e:
         return lib.Result("FAIL", "codex hooks", "%s is unreadable, so what it holds was not checked: %s" % (where, e))
-    live = {hooks.codex_hook_fields(row[1])["command"] for row in hooks.USER_HOOKS if hooks.CODEX in row[5]}
+    live = {hooks.codex_hook_fields(row[1])["command"] for row in hooks.rows_for(hooks.CODEX)}
     n, state = len(live), "codex_harness is %s" % str(lib.codex_harness()).lower()
     if lib.codex_harness() or doc is None or not lib.hook_entries(doc)[1]:
         pending = hooks.reconcile(copy.deepcopy(doc) if doc is not None else {}, hooks.CODEX)

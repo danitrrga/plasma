@@ -14,7 +14,7 @@ ORDER = 10
 CAPABILITIES = {
     "skills": "partial: common_skills globally and project own + extras + listed plugins' skills in .agents/skills; cannot hide global skills per project (common_opt_out, common_exclude)",
     "mcp": "only with codex_harness true in config/plasma.json (.codex/config.toml, merged)",
-    "hooks": "only with codex_harness true in config/plasma.json (~/.codex/hooks.json, command + commandWindows); no command guard",
+    "hooks": "the one for sensitive files (~/.codex/hooks.json, command + commandWindows; approve it once with /hooks), the other rows only with codex_harness true in config/plasma.json; no command guard",
     "deny": "only with codex_harness true in config/plasma.json (.codex/rules/plasma.rules, Starlark prefix_rule)",
     "instructions": "no: AGENTS.md only, no AGENTS.local.md",
 }

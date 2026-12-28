@@ -239,25 +239,25 @@ check("true -> false, dry-run: says what it would take out, writes nothing",
       "would write" in str(line) and open(h.CODEX_HOOKS, "rb").read() == dry_before, "line %r" % (line,))
 line = run_hooks(h)
 after = load_hooks()
-left = sorted(c for cs in cmds(after).values() for c in cs)
-check("true -> false: exactly plasma's entries are gone, the foreign ones stay",
-      left == ["node /opt/herdr/notify.js", "node /other/codex-stop-hook.js"] and after.get("theme") == "toy",
+left = sorted(c for cs in cmds(after).values() for c in cs if h.SENSITIVE not in c)
+check("true -> false: plasma's entries are gone but the one for sensitive files, the foreign ones stay",
+      left == ["node /opt/herdr/notify.js", "node /other/codex-stop-hook.js"] and after.get("theme") == "toy" and sum(h.SENSITIVE in c for cs in cmds(after).values() for c in cs) == 1,
       "left %r, line %r" % (left, line))
 
-# 4. false (absent, false, "yes", 1) with no file: nothing is written. false with a foreign file: untouched.
+# 4. false (absent, false, "yes", 1): the hook for sensitive files is written and nothing else, once. Red before it was written there:
+# "codex_harness false: only the hook for sensitive files is written -- hooks.json exists False".
 for label, value in (("false", False), ("absent", "absent"), ('"yes"', "yes"), ("1", 1)):
     hh = world(harness=value)
     reset_hooks_file()
     line = run_hooks(hh)
-    check("codex_harness %s, no file: no hook is written" % label,
-          not os.path.exists(hh.CODEX_HOOKS) and "already current" in str(line),
-          "hooks.json exists %s, line %r" % (os.path.exists(hh.CODEX_HOOKS), line))
+    wrote = [c for cs in cmds(load_hooks()).values() for c in cs] if os.path.exists(hh.CODEX_HOOKS) else None
+    check("codex_harness %s: only the hook for sensitive files is written" % label, wrote is not None and [hh.SENSITIVE in c for c in wrote] == [True],
+          "hooks.json exists %s, wrote %r, line %r" % (os.path.exists(hh.CODEX_HOOKS), wrote, line))
+    check("codex_harness %s: the next run is already current" % label, "already current" in str(run_hooks(hh)))
 hh = world(harness=False)
 seed(hh.CODEX_HOOKS, json.dumps({"hooks": {"UserPromptSubmit": [group("node /opt/herdr/notify.js", 5)]}}))
-before = open(hh.CODEX_HOOKS, "rb").read()
 run_hooks(hh)
-check("codex_harness false: a file with nothing of plasma's is not rewritten, and gets no .bak",
-      open(hh.CODEX_HOOKS, "rb").read() == before and not os.path.exists(hh.CODEX_HOOKS + ".bak"), "")
+check("codex_harness false: a foreign entry stays beside it", "node /opt/herdr/notify.js" in cmds(load_hooks()).get("UserPromptSubmit", []), cmds(load_hooks()))
 
 # 5. Codex off, whatever codex_harness says: plasma's entries go, by exact command, as with the switch false. A file with none of
 # plasma's, an absent one and an unreadable one plasma never recorded are left as they are, and the line says NOT RUN. Red before:

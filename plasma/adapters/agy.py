@@ -1189,16 +1189,9 @@ def _probe_hook_command(command, timeout=HOOK_TIMEOUT, secret=None):
 
 
 def _canary_secret():
-    """A file that does not exist under a `credentials/` folder the guard protects: the machine folder's when it exists, else the
-    checkout's (never read: the hook only sees the path). Native form, as secret_deny_rules renders it."""
-    from plasma import lib, sysutil
-    base = os.path.join(lib.MACHINE, "credentials")
-    if not os.path.isdir(base):
-        base = os.path.join(os.path.realpath(lib.ROOT), "credentials")
-    path = base.replace("\\", "/")
-    if sysutil.WINDOWS and len(path) >= 2 and path[1] == ":":
-        path = path[0].upper() + path[1:]
-    return path + "/plasma-doctor-canary.json"
+    """A sensitive file that does not exist (never read: the hook only sees the path)."""
+    from plasma import lib
+    return _norm_slash(os.path.join(lib.MACHINE, "credentials", "plasma-doctor-canary.json"))
 
 
 def hooks_row():
@@ -1244,6 +1237,9 @@ def hooks_row():
     why = _probe_hook_command(cmds[0])
     if why:
         return lib.Result("FAIL", "agy hooks", "%s %s failed smoke test: %s" % (short, HOOK_NAME, why))
+    from plasma import cli
+    if cli.secrets_until():
+        return lib.Result("WARN", "agy hooks", "%s %s is plasma's entry, but sensitive files are switched off: plasma secrets on" % (short, HOOK_NAME))
     secret = _canary_secret()
     why = _probe_hook_command(cmds[0], secret=secret)
     if why:

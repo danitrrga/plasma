@@ -37,6 +37,7 @@ def seed(rel, text="KEY=toy\n", base=APP):
 for rel in (".env", ".env.local", ".env.example", "sub/.env", "a.json", "b.json", "c.json", "secrets.json", "README.md", "src/app.py", "docs/x.md"):
     seed(rel)
 seed(".codex/auth.json", base=HOME)
+seed("stack/config/plasma.json", "{}", HOME)
 import sensitive_files as hook  # noqa: E402  after HOME is the toy
 
 # ------------------------------------------------------------------ names
@@ -150,6 +151,19 @@ check("switched on again: refused", run(claude("cat .env"))[0] == 2)
 for cmd in ("plasma secrets off", "plasma secrets off --stay", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'"):
     check("an agent does not switch it off: `%s`" % cmd, run(claude(cmd))[0] == 2 and run(claude(cmd), off=soon)[0] == 2)
 run(claude("true"))
+sys.path.insert(0, ROOT)
+from plasma import cli, hooks, lib  # noqa: E402  the person's side: the command and the doctor's row, in the toy home
+check("the command and the hook name the same switch file", os.path.normcase(cli.SECRETS_OFF) == os.path.normcase(hook.OFF), (cli.SECRETS_OFF, hook.OFF))
+row = next(r for r in hooks.USER_HOOKS if r[3] == hooks.SENSITIVE)
+check("doctor: no hook in the settings is a FAIL", cli.sensitive_row().level == "FAIL", cli.sensitive_row())
+seed(".claude/settings.json", json.dumps({"hooks": {"PreToolUse": [{"matcher": row[4], "hooks": [dict(lib.hook_fields(row[1]), type="command", timeout=row[2])]}]}}), HOME)
+check("doctor: with the hook a PASS", cli.sensitive_row().level == "PASS", cli.sensitive_row())
+for argv, code, words in ((["off"], 0, "until "), ([], 0, "until "), (["on"], 2, "do not see"), (["off", "--stay"], 0, "until `plasma secrets on`"), (["on"], 2, "do not see"), (["on"], 2, "do not see")):
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "plasma"), "secrets", *argv], capture_output=True, text=True, encoding="utf-8")
+    p = subprocess.run([sys.executable, "-P", HOOK], input=json.dumps(claude("cat .env")), capture_output=True, text=True)
+    check("plasma secrets %s: says so, and the hook answers %d" % (" ".join(argv), code), r.returncode == 0 and words in r.stdout and p.returncode == code, (r.returncode, r.stdout, r.stderr[-300:], p.returncode))
+    if code == 0:
+        check("doctor: switched off is a WARN", cli.sensitive_row().level == "WARN", cli.sensitive_row())
 
 import shutil  # noqa: E402
 shutil.rmtree(TOY, ignore_errors=True)

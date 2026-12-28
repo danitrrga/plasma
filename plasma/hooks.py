@@ -307,8 +307,6 @@ def _split():
         if lacks:
             OFF_WHY[row[1]] = "needs %s, not on this machine" % lacks
         (live if on else off).append(row)
-    if not lib.codex_harness():  # Codex then gets SENSITIVE alone
-        live = [row if row[3] == SENSITIVE else row[:5] + (tuple(a for a in row[5] if a != CODEX),) for row in live]
     # An off row never takes out what a live row writes with the same command.
     written = {row[1] for row in live}
     return live, [row for row in off if row[1] not in written]
@@ -444,6 +442,11 @@ def deny_secret_files(s):
     return (["permissions.deny +%d (secret files)" % len(added)] if added else []), ([SECRET_DENY_ERROR] if SECRET_DENY_ERROR else [])
 
 
+def rows_for(agent):
+    """The rows written for `agent`. Codex gets SENSITIVE alone unless `codex_harness` is true."""
+    return [r for r in USER_HOOKS if agent in r[5] and (agent != CODEX or lib.codex_harness() or r[3] == SENSITIVE)]
+
+
 def prune_deny(s, prev, now):
     """Take out of s["permissions"]["deny"] each rule plasma claimed last run (`prev`) and no longer declares
     (`now`), while the file still holds it as plasma wrote it; returns one note, or none. Called only when
@@ -552,9 +555,8 @@ def reconcile(doc, agent):
     # those rows lives is a row that was deleted or moved: the pass below only visits events that
     # still have a row, so without this it would fire forever.
     own = {}
-    for event, _, _, marker, _, targets in USER_HOOKS:
-        if agent in targets:
-            own.setdefault(marker, set()).add(event)
+    for event, _, _, marker, _, _ in rows_for(agent):
+        own.setdefault(marker, set()).add(event)
     for event, groups in list(hooks.items()):
         if not isinstance(groups, list):
             continue
@@ -565,9 +567,7 @@ def reconcile(doc, agent):
             if removed:
                 notes.append("dropped %d %s (%s: no row on this event)" % (removed, marker, event))
 
-    for event, cmd, timeout, marker, matcher, targets in USER_HOOKS:
-        if agent not in targets:
-            continue
+    for event, cmd, timeout, marker, matcher, _ in rows_for(agent):
         groups = hooks.get(event)
         malformed = 0
         if not isinstance(groups, list):
@@ -629,9 +629,9 @@ def reconcile_owned(doc, agent, file):
     prev, warn = owned.previous(file)
     warnings = [warn.strip()] if warn else []
     now = []
-    for event, cmd, _, marker, matcher, targets in USER_HOOKS:
-        want_line = _agent_line(cmd, agent) if agent in targets else None
-        found = owned.hooks_with(doc, event, want_line, matcher) if want_line is not None else []
+    for event, cmd, _, marker, matcher, _ in rows_for(agent):
+        want_line = _agent_line(cmd, agent)
+        found = owned.hooks_with(doc, event, want_line, matcher)
         if found:  # reconcile left exactly the conforming one
             now.append(owned.claim("hook", [event, matcher, want_line], found[0], _owner(marker)))
     hooks = doc["hooks"]
@@ -766,7 +766,7 @@ def drop_codex_entries(doc):
     hooks = doc.get("hooks")
     if not isinstance(hooks, dict):
         return notes
-    ours = codex_commands() - {_agent_line(row[1], CODEX) for row in USER_HOOKS if CODEX in row[5]}
+    ours = codex_commands() - ({_agent_line(row[1], CODEX) for row in rows_for(CODEX)} if lib.on("codex") else set())
     for event, groups in list(hooks.items()):
         if not isinstance(groups, list):
             continue
@@ -792,7 +792,7 @@ def write_codex_hooks(ctx):
             raise
         return _not_run(lib.short(CODEX_HOOKS), "codex")
     if lib.on("codex"):
-        n = sum(1 for row in USER_HOOKS if CODEX in row[5])
+        n = len(rows_for(CODEX))
         notes = [] if lib.codex_harness() else drop_codex_entries(s)
         more, warnings, claims = reconcile_owned(s, CODEX, CODEX_HOOKS)
         current = "%d hooks, retired hooks kept out (a built-in list): %s" % (n, ", ".join(HOOK_WARDS[CODEX])) if lib.codex_harness() else "the hook for sensitive files"
