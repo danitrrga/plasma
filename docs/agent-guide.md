@@ -98,8 +98,8 @@ A folder that holds one folder for each agent (the bots of a chat program, say) 
 `examples/bots.claude.json` to `config/projects/bots.claude.json` in the stack, write the folder that holds the agents' folders in `project_path`, and run `plasma sync --apply bots`.
 On each machine, add the file only after `plasma update` has brought a version that knows the type: an older one reads it as an ordinary project.
 
-- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. Any plugin may be listed: a bots file takes of it what Claude Code itself loads (its skills, commands and agents, and
-  its hooks and MCP servers if it ships any), while its settings file, ignore block, worktree setting, permission rules and secrets stay out. The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
+- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. Any plugin may be listed: a folder gets what Claude Code itself loads of it (skills, commands, agents, hooks, MCP servers)
+  and nothing its manifest asks of a project (settings file, ignore block, worktree setting, permission rules, secrets). The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
 - **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins switched on, the file's own permissions and the deny rules on
   plasma's own folders. No server, secret, environment or skill choice of a project arrives there, and nothing else in the folder changes, but for one line in the `.git/info/exclude` of a folder that is a repository.
 - **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the rules follow a few seconds after the start,

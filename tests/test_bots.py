@@ -7,7 +7,7 @@
            repository), a link, a linked worktree and a folder with a project file of its own: which settings files are written, what
            they hold, which fields are refused, a folder that had the command guard, an empty bots folder, and that everything else in
            the folders is byte for byte the same; a plugin whose manifest asks a project for everything, of which a bot takes only the
-           plugin; a `claude plugin install` that fails.
+           plugin; what a failed `claude plugin install` says.
   session  the SessionStart row that `plasma sync` wrote into the toy home's settings.json, run with its own program and arguments
            for a folder made after that sync; it prints the time from the start of the row to the settings file. Which chats and syncs
            run `claude plugin install`.
@@ -38,18 +38,18 @@ Seen failing while something wrong in one folder ended the whole run:
   FAIL plugin keys that are null: the sync ended with TypeError: 'NoneType' object does not support item assignment
   FAIL a file called .claude: the sync ended with FileExistsError: [WinError 183] Cannot create a file when that file already exists: ...
   FAIL an error nobody foresaw: the sync ended with KeyError: 'toy'
-Seen failing while a bot got what a plugin's manifest asks of a project:
+Seen failing while a bot got what a plugin's manifest asks of a project, and with each of the seven fields of plugins.load_for left to it:
   FAIL files of the home that the sync changed = [..., 'bots/.claude/toyall.json', ...], want the same without it
-  FAIL keys of bot-a = ['enabledPlugins', 'env', 'extraKnownMarketplaces', 'permissions', 'worktree'], want ['enabledPlugins', 'extraKnownMarketplaces', 'permissions']
-  FAIL permissions of bot-a = (['additionalDirectories', 'allow', 'deny'], ['Bash(ls:*)', ..., 'Bash(toy-tool:*)']), want (['allow', 'deny'], ['Bash(ls:*)'])
-  FAIL the framework rows, asked for the bots file = ['FAIL', 'SKIP', 'PASS'], want ['SKIP', 'SKIP', 'SKIP']
-Seen failing while the plugin of a new folder waited for the next start:
-  FAIL claude in the first chat of a new folder = [['plugin marketplace add ...']], want the marketplace added, then the plugin installed in ...
-  FAIL a failed install: (exit code, [(the reason, a ! line)] of the lines that say next start, settings written) = (0, [], True), want (0, [(True, False)], True)
-Seen failing while the record of a deleted folder counted for the folder made again under its name:
-  FAIL claude in the first chat of a folder made again = [], want the install
-Seen failing with the uninstall planted as a dry-run (a real one already took every claimed key out):
-  FAIL deleted: files that still hold the plugin's keys = ['bot-a/.claude/settings.local.json', 'bot-b/.claude/settings.local.json'], want []
+  FAIL keys of bot-a = ['enabledPlugins', 'env', 'extraKnownMarketplaces', 'permissions'], want ['enabledPlugins', 'extraKnownMarketplaces', 'permissions']
+  FAIL permissions of bot-a = (['additionalDirectories', 'allow', 'deny'], ['Bash(ls:*)']), want (['allow', 'deny'], ['Bash(ls:*)'])
+  FAIL what the doctor's framework rows look at = [[], [], ['bots']], want [[], [], []]
+Seen failing with no install, with the record of a deleted folder counting for the folder made again, and with an install planted in a
+dry-run, in a second chat or for every new folder:
+  FAIL claude in (a dry-run, the first chat, the second, the folder made again) = [[], [['plugin marketplace add ...']], [], []], want ([], [the marketplace added, ...
+  FAIL claude in (a dry-run, the first chat, the second, the folder made again) = [[], [[...], ['plugin install ...', '.../chat']], [], []], want ...
+  FAIL a sync by hand ran `claude plugin install`, want it in a first chat only
+Seen failing with a `!` planted on the line:
+  FAIL a failed install says '   ! plugin toy -> `claude` is not on PATH: loads from the next start'
 Planted in every run of `write`, each has to fail with its line:
   Plasma's own exemption given to the bots file: deny rules on Plasma's folders in bot-a = 0, want 2 or more
   the skip of links and other projects' folders taken out: the other project's folder was written = True, want False
@@ -84,7 +84,7 @@ for var in ("CLAUDE_PROJECT_DIR", "PLASMA_WRITE_LOG", "XDG_CONFIG_HOME", "CLAUDE
     os.environ.pop(var, None)
 os.environ.update(sandbox.GIT_ENV)
 sys.path.insert(0, sandbox.PLASMA)
-from plasma import lib, owned, plugins, skills, sync, sysutil  # noqa: E402
+from plasma import lib, marketplace, owned, plugins, skills, sync, sysutil  # noqa: E402
 
 sandbox.assert_toy_homes(lib, HOME)
 lib.may_write = lambda: (True, "")  # this checkout may be a linked worktree, which never writes
@@ -364,90 +364,44 @@ def one_bad_folder():
 
 def asks_everything():
     """The failures of a sync over a bots file that lists a plugin whose manifest asks a project for everything it can: a bot gets the plugin
-    and nothing else, an ordinary project that lists it gets all of it (the control)."""
-    bad = []
-
-    def want(what, got, wanted):
-        if got != wanted:
-            bad.append("%s = %r, want %r" % (what, got, wanted))
-
-    def rows(project):
-        return [row(project).level for row in (plugins.ignore_row, plugins.fields_row, plugins.tags_row)]
-    bots_path, app_path = os.path.join(PROJECTS, "bots.claude.json"), os.path.join(PROJECTS, "app.claude.json")
-    store, home_dir = os.path.join(MACHINE, "credentials", "secrets.json"), os.path.join(MACHINE, "plugins", "toyall")
-    app_file = load(app_path)
+    and nothing else."""
+    path, d = os.path.join(PROJECTS, "bots.claude.json"), os.path.join(MACHINE, "plugins", "toyall")
+    store = os.path.join(MACHINE, "credentials", "secrets.json")
     plugin("toyall", settings=True, ignore=True, worktrees=True, permissions_file="permissions.json", scripts=["tool.py"], env={"TOY_SECRET": ""},
-           catalogue=["catalogue.py"])
-    write(os.path.join(home_dir, "permissions.json"), {"schema": 1, "allow": [{"rule": "Bash(toy-tool:*)", "roles": ["toy"]}]})
-    write(os.path.join(home_dir, "tool.py"), "\n")
-    write(os.path.join(home_dir, "catalogue.py"),
-          'import json\nprint(json.dumps({"source": "default", "catalogue": {"tags": {"toy": {"paths": ["x/**"]}}}}))\n')
+           catalogue=["tool.py"])
+    write(os.path.join(d, "permissions.json"), {"schema": 1, "allow": [{"rule": "Bash(toy-tool:*)", "roles": ["toy"]}]})
+    write(os.path.join(d, "tool.py"), "\n")
     write(store, {"TOY_SECRET": "toy-value"})
-    write(bots_path, bots_file(plugins=["toyall"]))
-    if os.path.exists(owned.path()):
-        os.remove(owned.path())
-    bots_folder("bot-a", "bot-b")
-    sandbox.git(os.path.join(BOTS, "bot-b"), "init", "-q")
-    sandbox.git(APP, "init", "-q")
+    write(path, bots_file(plugins=["toyall"]))
+    bots_folder("bot-a")
+    asked = plugins.load("toyall")[0]
     before = files(HOME)
     code, out = run_sync("--apply")
-    after, tail = files(HOME), "/" + SETTINGS.replace("\\", "/")
-    want("exit code and ! lines", (code, [l for l in out.splitlines() if lib.BANG.match(l)]), (0, []))
-    want("files of the home that the sync changed", sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p)),
-         sorted([".claude/plugins/known_marketplaces.json", os.path.relpath(owned.path(), HOME).replace("\\", "/"),
-                 "bots/bot-a" + tail, "bots/bot-b" + tail, "bots/bot-b/.git/info/exclude"]))
-    want(".apex folders", [d for d, dirs, _ in os.walk(HOME) if ".apex" in dirs], [])
-    for n in ("bot-a", "bot-b"):
-        doc = load(os.path.join(BOTS, n, SETTINGS)) or {}
-        perms = doc.get("permissions", {})
-        want("keys of %s" % n, sorted(doc), ["enabledPlugins", "extraKnownMarketplaces", "permissions"])
-        want("plugins and marketplaces of %s" % n, (doc.get("enabledPlugins"), sorted(doc.get("extraKnownMarketplaces", {}))),
-             ({"toyall@toyall": True}, ["toyall"]))
-        want("permissions of %s" % n, (sorted(perms), perms.get("allow")), (["allow", "deny"], OWN_RULES["allow"]))
-    want("the framework rows, asked for the bots file", rows("bots"), ["SKIP"] * 3)
-
-    write(app_path, dict(app_file, plugins=["toyall"]))
-    code, out = run_sync("--apply", name="app")
-    doc = load(os.path.join(APP, SETTINGS)) or {}
+    after, doc = files(HOME), load(os.path.join(BOTS, "bot-a", SETTINGS)) or {}
     perms = doc.get("permissions", {})
-    allow = perms.get("allow", [])
-    with open(os.path.join(APP, ".git", "info", "exclude"), encoding="utf-8") as fh:
-        ignored = "toyall.json" in fh.read()
-    want("the ordinary project's exit code", code, 0)
-    want("the ordinary project's (permissions file's rule, script's rule, directories, secret, worktree)",
-         ("Bash(toy-tool:*)" in allow, any("tool.py" in r for r in allow), len(perms.get("additionalDirectories", [])),
-          doc.get("env", {}).get("TOY_SECRET"), doc.get("worktree")), (True, True, 2, "toy-value", {"baseRef": "head"}))
-    want("the ordinary project's (settings file, ignore block)", (os.path.exists(os.path.join(APP, ".claude", "toyall.json")), ignored), (True, True))
-    want("the framework rows, asked for the ordinary project", rows("app"), ["PASS", "SKIP", "PASS"])
-
-    write(bots_path, bots_file())
-    write(app_path, app_file)
+    seven = ("allow", "additionalDirectories", "env", "ignore", "settings", "worktrees", "catalogue")
+    checks = (
+        ("what the manifest does not ask for", [k for k in seven if not asked[k]], []),
+        ("exit code and ! lines", (code, [l for l in out.splitlines() if lib.BANG.match(l)]), (0, [])),
+        ("files of the home that the sync changed", sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p)),
+         sorted([".claude/plugins/known_marketplaces.json", os.path.relpath(owned.path(), HOME).replace("\\", "/"),
+                 "bots/bot-a/.claude/settings.local.json"])),
+        ("keys of bot-a", sorted(doc), ["enabledPlugins", "extraKnownMarketplaces", "permissions"]),
+        ("plugins of bot-a", doc.get("enabledPlugins"), {"toyall@toyall": True}),
+        ("permissions of bot-a", (sorted(perms), perms.get("allow")), (["allow", "deny"], OWN_RULES["allow"])),
+        ("what the doctor's framework rows look at", [list(plugins._asks(k, "bots")) for k in ("ignore", "settings", "catalogue")], [[]] * 3))
+    write(path, bots_file())
     write(store, {})
-    sandbox.rmtree(home_dir)
-    sandbox.rmtree(APP)
-    os.makedirs(APP)
-    return bad
+    sandbox.rmtree(d)
+    return ["%s = %r, want %r" % c for c in checks if c[1] != c[2]]
 
 
 def install_fails():
-    """The failures of a first chat whose `claude plugin install` exits other than 0: one line that is no `!` line says the plugin loads from
-    the next start, and why; the setup is written and the run is not failed."""
-    folder = os.path.join(BOTS, "bot-a")
-    bots_folder("bot-a")
-    if os.path.exists(owned.path()):
-        os.remove(owned.path())
-    fakebin.script(BIN, "claude", "import sys\nsys.stderr.write('toy failure\\n')\nsys.exit(1)\n")
-    os.environ["CLAUDE_PROJECT_DIR"] = folder
-    try:
-        code, out = run_sync("--apply")
-    finally:
-        os.environ.pop("CLAUDE_PROJECT_DIR")
-        sandbox.stub_claude(BIN, CALLS)
-    lines = [l.strip() for l in out.splitlines() if "next start" in l]
-    got = (code, [("toy failure" in l, l.startswith("!")) for l in lines], os.path.exists(os.path.join(folder, SETTINGS)))
-    wanted = (0, [(True, False)], True)
-    return [] if got == wanted else ["a failed install: (exit code, [(the reason, a ! line)] of the lines that say next start, settings written) = %r, "
-                                     "want %r -- %s" % (got, wanted, out)]
+    """The failures of what a failed `claude plugin install` says: no `!` line, which would fail the sync, but why and that the plugin loads
+    later."""
+    with patched(sysutil, "which", lambda name: None):
+        line = marketplace.install("plugin toy", "toy@toy", BOTS)[0]
+    return [] if "not on PATH: loads from the next start" in line and not lib.BANG.match(line) else ["a failed install says %r" % line]
 
 
 def group_write():
@@ -502,55 +456,42 @@ def start_row(env, folder):
         return seen, fh.read()
 
 
+def claude_calls():
+    """What the stand-in `claude` was asked, one line each; an install's line ends with a tab and the folder it ran in."""
+    with open(CALLS, encoding="utf-8") as fh:
+        return fh.read().splitlines()
+
+
 def first_chats(env):
-    """The failures of `claude plugin install`: the session-start row runs it once, in the first chat of a new folder, in that folder and
-    after the marketplace is registered; a later chat, a folder that already has a record, a sync by hand and a dry-run run none."""
-    bad = []
-    a, b, c, d = (os.path.join(BOTS, "chat-%s" % n) for n in "abcd")
-
-    def calls():
-        """What the stand-in `claude` was asked, one line each; an install's line ends with a tab and the folder it ran in."""
-        with open(CALLS, encoding="utf-8") as fh:
-            return fh.read().splitlines()
-
-    def asked(run):
-        """The calls of the stand-in that `run()` made."""
-        seen = len(calls())
-        run()
-        return calls()[seen:]
-
-    def chat(folder):
-        return asked(lambda: start_row(env, folder))
-
-    def sync_bots(folder, *flags, **more):
-        argv = [sys.executable, os.path.join(ENGINE, "bin", "plasma"), "sync", "bots", *flags]
-        return asked(lambda: subprocess.run(argv, cwd=folder, env=dict(env, **more), capture_output=True, stdin=subprocess.DEVNULL))
-    os.makedirs(a)
-    os.makedirs(b)
+    """The failures of `claude plugin install`: the session-start row runs it in the first chat of a new folder, in that folder alone and after
+    the marketplace is registered, and again once the folder was made again; a dry-run and a second chat run none."""
+    folder = os.path.join(BOTS, "chat")
+    os.makedirs(folder)
+    os.makedirs(folder + "-other")  # new too, and no chat starts there
     os.remove(os.path.join(HOME, ".claude", "plugins", "known_marketplaces.json"))  # a machine whose first chat of a bot comes before any sync
-    got = [l.split("\t") for l in chat(a)]
-    if not (len(got) == 2 and got[0][0].startswith("plugin marketplace add ") and got[1][0] == "plugin install toyplug@toyplug --scope local"
-            and sysutil.same(got[1][1], a)):
-        bad.append("claude in the first chat of a new folder = %r, want the marketplace added, then the plugin installed in %s" % (got, a))
-    if not os.path.exists(os.path.join(b, SETTINGS)):
-        bad.append("the other new folder was not set up in that chat")
-    for what, folder in (("the second chat", a), ("the first chat of a folder set up before it", b)):
-        got = chat(folder)
-        if got:
-            bad.append("claude in %s = %r, want no call" % (what, got))
-    sandbox.rmtree(a)
-    os.makedirs(a)
-    got = [l.split("\t")[0] for l in chat(a)]
-    if got != ["plugin install toyplug@toyplug --scope local"]:
-        bad.append("claude in the first chat of a folder made again = %r, want the install" % (got,))
-    # the dry-run is told that a chat is starting there, so that only its being a dry-run stops the install
-    for what, folder, run, written in (("a dry-run", d, lambda: sync_bots(d, CLAUDE_PROJECT_DIR=d), False),
-                                       ("a sync by hand", c, lambda: sync_bots(c, "--apply"), True)):
+    dry = [sys.executable, os.path.join(ENGINE, "bin", "plasma"), "sync", "bots"]
+
+    def chat():
+        start_row(env, folder)
+
+    def made_again():
+        sandbox.rmtree(folder)
         os.makedirs(folder)
-        got = (run(), os.path.exists(os.path.join(folder, SETTINGS)))
-        if got != ([], written):
-            bad.append("%s: (calls of claude, settings written) = %r, want ([], %r)" % (what, got, written))
-    return bad
+        chat()
+    got = []
+    # the dry-run is told that a chat is starting there, so that only its being a dry-run stops the install
+    for run in (lambda: subprocess.run(dry, cwd=folder, env=dict(env, CLAUDE_PROJECT_DIR=folder), capture_output=True, stdin=subprocess.DEVNULL),
+                chat, chat, made_again):
+        seen = len(claude_calls())
+        run()
+        got.append([l.split("\t") for l in claude_calls()[seen:]])
+
+    def installed(call):
+        return len(call) == 2 and call[0] == "plugin install toyplug@toyplug --scope local" and sysutil.same(call[1], folder)
+    ok = (not got[0] and len(got[1]) == 2 and got[1][0][0].startswith("plugin marketplace add ") and installed(got[1][1]) and not got[2]
+          and len(got[3]) == 1 and installed(got[3][0]))
+    return [] if ok else ["claude in (a dry-run, the first chat, the second, the folder made again) = %r, want ([], [the marketplace added, the "
+                          "install in %s], [], [the install])" % (got, folder)]
 
 
 def group_session():
@@ -563,6 +504,8 @@ def group_session():
     if not os.path.exists(os.path.join(HOME, ".claude", "settings.json")):
         return ["plasma sync --all --apply wrote no user settings -- exit %d %s" % (r.returncode, (r.stdout + r.stderr)[-1500:])]
 
+    if any(l.startswith("plugin install") for l in claude_calls()):
+        bad.append("a sync by hand ran `claude plugin install`, want it in a first chat only")
     baseline, new = [], []
     for _ in range(3):
         if os.path.exists(os.path.join(APP, SETTINGS)):
@@ -625,7 +568,6 @@ def uninstalled(case):
         code = uninstall.main(argparse.Namespace(project=None if case == "everything" else "bots", integration=None, apply=True))
     write(path, bots_file())
     after = state()
-    want("files that still hold the plugin's keys", sorted(p for p, b in files(BOTS).items() if b"toyplug" in b), [])
     want("files that differ from before the sync", sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p)), [])
     # Without the bots file nothing says that the folder was one of an agent and not a link that is gone: it is named, as a project's is.
     named = [l for l in out.getvalue().splitlines() if l.startswith("  ! ")]

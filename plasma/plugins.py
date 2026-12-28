@@ -210,8 +210,8 @@ def load(name):
 
 
 def load_for(prof, name):
-    """load(name), and for a bots file the same with nothing the manifest asks of a project: an agent's folder is no checkout, so it takes only
-    what Claude Code itself loads of the plugin (skills, commands, agents). The one place that says so."""
+    """load(name), without what the manifest asks of a project when `prof` is a bots file: a bot's folder is no checkout, so it takes only what
+    Claude Code itself loads (skills, commands, agents, hooks, MCP servers)."""
     spec, why = load(name)
     if spec and lib.is_bots(prof):
         spec.update(allow=[], additionalDirectories=[], env={}, ignore=False, settings=False, worktrees=False, catalogue=[])

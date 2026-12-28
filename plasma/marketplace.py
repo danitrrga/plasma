@@ -62,20 +62,20 @@ def registered(name, path):
 
 
 def _claude(cmd, cwd=None, timeout=CLAUDE_TIMEOUT):
-    """Run `cmd`, a `claude` command line, in `cwd`, or in a temporary folder removed afterwards: None when it exited 0, "" when `claude`
-    is not on PATH, else what came of it."""
+    """Run `cmd`, a `claude` command line, in `cwd` (none: a temporary folder removed afterwards): "" when it exited 0, else why not."""
+    text = "`%s`" % " ".join(shlex.quote(a) for a in cmd)
     exe = sysutil.which(cmd[0])
     if exe is None:
-        return ""
+        return "`claude` is not on PATH"
     try:
         with contextlib.nullcontext(cwd) if cwd else tempfile.TemporaryDirectory(prefix="plasma-marketplace-") as where:
             r = subprocess.run([exe] + cmd[1:], cwd=where, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return "did not finish (%s)" % type(e).__name__
+        return "%s did not finish (%s)" % (text, type(e).__name__)
     if r.returncode:
         last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or ["no output"]
-        return "exited %d (%s)" % (r.returncode, last[0][:200])
-    return None
+        return "%s exited %d (%s)" % (text, r.returncode, last[0][:200])
+    return ""
 
 
 def register(apply, label, name, path):
@@ -89,21 +89,13 @@ def register(apply, label, name, path):
     if not apply:
         return ["   %s -> would run `%s` in %s: the marketplace is not in the machine's registry" % (label, text, TEMP)]
     why = _claude(cmd)
-    fix = "run `%s` in %s" % (text, TEMP)
-    if why == "":
-        return ["   ! %s -> `claude` is not on PATH, so the marketplace is not registered on this machine: %s" % (label, fix)]
     if why:
-        return ["   ! %s -> `%s` %s: %s" % (label, text, why, fix)]
+        return ["   ! %s -> %s, so the marketplace is not registered on this machine: run `%s` in %s" % (label, why, text, TEMP)]
     return ["   %s -> registered the marketplace on this machine: `%s`" % (label, text)]
 
 
 def install(label, plugin, folder):
-    """The line of one `claude plugin install <plugin> --scope local` in `folder`, where a chat is starting. Claude Code reads the settings file
-    the session-start hook has just written too late for its plugins; installed by that same hook, the plugin is there from the first message.
-    A failure is no `!` line: the settings file is written, so the plugin loads from the next start."""
-    cmd = ["claude", "plugin", "install", plugin, "--scope", "local"]
-    text = " ".join(shlex.quote(a) for a in cmd)
-    why = _claude(cmd, folder, INSTALL_TIMEOUT)
-    if why is None:
-        return ["   %s -> installed for this first chat: `%s`" % (label, text)]
-    return ["   %s -> loads from the next start: %s" % (label, "`%s` %s" % (text, why) if why else "`claude` is not on PATH")]
+    """The line of one `claude plugin install <plugin> --scope local` in `folder`, where a chat is starting: the settings file its start hook
+    has just written comes too late for that chat's plugins. A failure is no `!` line: the plugin loads from the next start."""
+    why = _claude(["claude", "plugin", "install", plugin, "--scope", "local"], folder, INSTALL_TIMEOUT)
+    return ["   %s -> %s" % (label, why + ": loads from the next start" if why else "installed for this first chat")]

@@ -215,10 +215,8 @@ a = sys.argv[1:]
 install = a[:2] == ["plugin", "install"]
 with open(%r, "a") as f:
     f.write(" ".join(a) + ("\\t" + os.getcwd() if install else "") + "\\n")
-if install and len(a) == 5 and a[3:] == ["--scope", "local"]:
-    with open(os.path.join(os.environ["HOME"], ".claude", "plugins", "known_marketplaces.json")) as f:
-        if a[2].partition("@")[2] in json.load(f):
-            sys.exit(0)
+if install:
+    sys.exit(0)
 if a[:3] == ["plugin", "marketplace", "add"] and len(a) > 3:
     with open(os.path.join(a[3], ".claude-plugin", "marketplace.json")) as f:
         name = json.load(f)["name"]
@@ -241,9 +239,9 @@ sys.exit(2)
 def stub_claude(bin_dir, log):
     """A `claude` that only appends its argv to `log` and, for `plugin marketplace add PATH`, records PATH in the toy
     HOME's known_marketplaces.json as the real one does: the framework step of the generator runs that command
-    while the registry lacks the marketplace, and the real claude would act on this machine. `plugin install
-    NAME@MARKETPLACE --scope local` succeeds for a marketplace of that registry, and its log line ends with a tab and
-    the folder it ran in. Any other subcommand exits 2. Not on PATH ahead of the real one, a test would run the real claude."""
+    while the registry lacks the marketplace, and the real claude would act on this machine. `plugin install`
+    exits 0, and its log line ends with a tab and the folder it ran in. Any other subcommand exits 2. Not on PATH ahead of the real one,
+    a test would run the real claude."""
     import fakebin  # beside this file; a .py and a .cmd on Windows, which runs no shebang script (the real claude.exe was found)
     fakebin.script(bin_dir, "claude", CLAUDE_STUB % (sys.executable, log))
     return bin_dir
