@@ -168,8 +168,8 @@ def older(a, b):
 
 def iso_time(text):
     """An ISO 8601 time as an aware datetime, UTC when it names no zone; None when it is none."""
-    try:  # before 3.11 fromisoformat reads neither `Z` nor a fraction of one digit
-        t = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", text).replace("Z", "+00:00"))
+    try:
+        t = datetime.datetime.fromisoformat(text)
     except (TypeError, ValueError):
         return None
     return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
