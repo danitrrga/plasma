@@ -444,6 +444,20 @@ except stacksave.Unsaved:
 stacksave.TIMEOUT = limit
 check("F8: the whole group ends at the limit", (said, os.path.exists(done)), ("unsaved", False))
 
+scan = stacksave._scan
+# F10: Ctrl+C during the save leaves the command's exit code.
+w = World()
+
+
+def interrupted(*args):
+    raise KeyboardInterrupt
+
+
+stacksave._scan = interrupted
+code, out = run({"config/b.json": "2\n"}, code=3)
+stacksave._scan = scan
+check("F10: interrupted", (code, out), (3, "! not saved: interrupted"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

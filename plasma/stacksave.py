@@ -213,6 +213,8 @@ def _save(a, lines, before, why):
             print(_commit(a.cmd, mine), flush=True)
     except Unsaved as e:
         print("! not saved: %s" % e)
+    except KeyboardInterrupt:  # the command had ended: its exit code stands
+        print("! not saved: interrupted")
     except (Exception, SystemExit) as e:  # lib.projects() exits on a missing config/plasma.json
         print("! not saved: %s: %s" % (type(e).__name__, e))
 
