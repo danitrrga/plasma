@@ -15,8 +15,10 @@
       "Bash(rm -* *$HOME/\\*)",
       "Bash(gh auth token*)",
       "Bash(git credential fill*)",
+      "Bash(claude mcp get*)",
       "PowerShell(gh auth token*)",
-      "PowerShell(git credential fill*)"
+      "PowerShell(git credential fill*)",
+      "PowerShell(claude mcp get*)"
     ]
   }
 }

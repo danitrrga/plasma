@@ -110,8 +110,7 @@ On each machine, add the file only after `plasma update` has brought a version t
   the one before `rm -rf ~` included. Such a rule matches words: it stops accidents, not a script.
 
 **A folder of your own that no bot may write**, such as the one where you build plasma (the generated deny rules cover the installed copy, not that folder), needs one `Edit` rule in the bots file's
-`permissions.deny`: `"Edit(//srv/code/plasma/**)"`, on Windows `"Edit(//c/code/plasma/**)"`. It stops the file tools and
-a shell command that names a file there (a redirect, `cp`, `rm`, `Set-Content`: seen refused on Windows with Claude Code 2.1.357), not a script that writes the file itself.
+`permissions.deny`: `"Edit(//srv/code/plasma/**)"`, on Windows `"Edit(//c/code/plasma/**)"`. Section 6 says what such a rule covers.
 
 `plasma uninstall` takes the setup out of each folder: `plasma uninstall bots` once the bots file is deleted.
 
@@ -119,9 +118,9 @@ a shell command that names a file there (a redirect, `cp`, `rm`, `Set-Content`: 
 
 What plasma denies an agent to write is layered, and the layers do not cover the same calls:
 
-- **`Edit` deny rules are native to Claude Code and cover the built-in file tools only** (`Edit`, `Write` and the tools that edit through them).
+- **`Edit` deny rules are native to Claude Code and cover the built-in file tools, and in a shell only a command that names the file** (a redirect, `cp`, `rm`, `Set-Content`: seen refused on Windows with 2.1.357).
   plasma writes `Edit(//<path>/**)` for the engine, the stack, `~/.plasma` and the harness's own files in every managed project but the one that is
-  allowed to change them. A shell command is not a file tool: the rule never sees it.
+  allowed to change them. A script that opens the file itself is not seen.
 - **K4 in `hooks/guard_tool_use.py` is the word-matching extra layer for Bash**, on while `command_guard` is true for the project. It is the default
   for new projects (`plasma project add`), and `--no-command-guard` opts a project out. Antigravity runs it in every folder while `integrations.agy` is
   true. A Codex session has no guard: plasma never writes it for Codex. The guard reads a command's words and refuses a write into a

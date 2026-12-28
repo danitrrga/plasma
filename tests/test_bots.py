@@ -237,14 +237,18 @@ def scenario():
     return bad
 
 
+WITH_GUARD = ["PowerShell"]  # sync.tool_deny() on Windows, given to every system: else what must not be denied is denied nowhere
+
+
 def guarded_before():
     """The failures of a sync of the bots over a folder that had the command guard: its hook and the PowerShell rule that came with it go."""
     path, slp = os.path.join(PROJECTS, "other.claude.json"), os.path.join(OTHER, SETTINGS)
     bots_folder("other")
     write(path, {"project": "other", "project_path": "~/bots/other", "command_guard": True})
     code, out = run_sync("--apply", name="other")
-    if code or "hooks" not in (load(slp) or {}):
-        return ["the sync of the guarded project = exit %s, want 0 and its guard -- %s" % (code, out)]
+    doc = load(slp) or {}
+    if code or "hooks" not in doc or "PowerShell" not in doc["permissions"]["deny"]:
+        return ["the sync of the guarded project = exit %s, want 0, its guard and its PowerShell rule -- %s" % (code, out)]
     os.remove(path)
     code, _ = run_sync("--apply")
     write(path, {"project": "other", "project_path": "~/bots/other"})
@@ -344,6 +348,11 @@ def one_bad_folder():
 
 
 def group_write():
+    with patched(sync, "tool_deny", lambda windows=None: list(WITH_GUARD)):
+        return _write()
+
+
+def _write():
     bad = scenario()
     if bad:
         return bad
@@ -515,8 +524,9 @@ def group_doctor():
             bad.append("plasma doctor %s = %d line(s), want 15 or more -- %s" % (name or "", len(lines), lines))
         if named:
             bad.append("lines of plasma doctor %s that warn about the bots file = %s, want none" % (name or "", named))
-    for what, row, words in (("Codex's trust row", codex.trust_row("bots"), "NOT RUN, NOT ARMED"),
-                             ("the PowerShell row", claude.deny_row("bots"), "no managed project folder" if os.name == "nt" else "NOT RUN, NOT ARMED")):
+    with patched(sysutil, "WINDOWS", True):
+        powershell = claude.deny_row("bots")
+    for what, row, words in (("Codex's trust row", codex.trust_row("bots"), "NOT RUN, NOT ARMED"), ("the PowerShell row", powershell, "no managed project folder")):
         for got in row if isinstance(row, list) else [row]:
             if got.level != "SKIP" or words not in got.detail:
                 bad.append("%s, asked for the bots file: %s = %s (%s), want SKIP, %s" % (what, got.name, got.level, got.detail, words))
