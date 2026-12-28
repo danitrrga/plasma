@@ -213,7 +213,7 @@ plasma lock --apply
 
 ## `plasma update`
 
-Update Plasma itself, your plugins, your stack, and pinned tools and online skills to their latest versions, rewrite every project's setup, and check it; if the updated version is broken, Plasma reverts it. Writes immediately without a `NAME`; with one (a tool, a plugin, or `plasma`), it only shows the newer version until you add `--apply`. Entries with `"track": "frozen"` never update.
+Update Plasma itself, your plugins, your stack, and pinned tools and online skills to their latest versions (a tool or skill only once that version is [old enough](/docs/update/#new-versions-wait)), rewrite every project's setup, and check it; if the updated version is broken, Plasma reverts it. Writes immediately without a `NAME`; with one (a tool, a plugin, or `plasma`), it only shows the newer version until you add `--apply`. Entries with `"track": "frozen"` never update.
 
 ```sh
 plasma update --dry-run
