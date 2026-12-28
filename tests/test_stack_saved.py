@@ -495,6 +495,15 @@ code, out = run({"config/b.json": "2\n"})
 check("F6: the closed one's files are carried", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json"), len(w.prs()), row()[0]),
       ("new\n", "2\n", 2, "PASS"))
 
+# F2: the person's unpushed commits never go into a pull request.
+w = World(protected=True)
+put(w.stack, "notes.md", "private\n")
+git(w.stack, "add", "notes.md")
+git(w.stack, "commit", "-q", "-m", "local")
+code, out = run({"config/b.json": "2\n"})
+check("F2: refused, nothing leaves the machine", (w.branch(), out),
+      (None, "! not saved: the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first"))
+
 # F3: one entry of .gitleaksignore hides that finding only.
 w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:1\nskills/s/package-lock.json:github-pat:1\n"})
 code, out = run({"skills/s/package-lock.json": "token = \"%s\"\n" % TOKEN})

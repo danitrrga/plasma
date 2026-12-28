@@ -416,6 +416,9 @@ def _pull_request(branch, remote, paths, cmd):
     default = _default_branch(remote)
     if branch != default:
         raise Unsaved("the stack is on %s, not on its default branch %s" % (branch, default))
+    upstream = _rev("@{u}") or _rev("refs/remotes/%s/%s" % (remote, default))
+    if not upstream or _git("rev-list", upstream + "..HEAD"):
+        raise Unsaved("the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first")
     name = "plasma-saved/" + hashlib.sha256(platform.node().encode()).hexdigest()[:8]
     head, ref = _rev("HEAD"), _rev(REF)
     gh, prs, trouble = sysutil.which("gh"), None, "gh is not on PATH"
