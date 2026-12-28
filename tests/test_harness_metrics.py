@@ -6,20 +6,29 @@
 2. The instruction rows of harness-baseline.mjs over toy projects, by what a session loads (docs/harness-facts.md,
    "What drops AGENTS.md").
 
+Seen failing with an AGENTS.md above the temp folder, before it was looked for there: "no instruction file: warns = False, want
+True".
+
+Seen failing before fenced blocks were dropped and files were counted by real path: the instruction rows also held
+"...\\example.md (@ import)", the file a fenced line names, and "...\\linked\\one.md (@ import)", docs/one.md a second time.
+
 Seen failing on the script before its repair: "AGENTS.md alone: instruction rows = {'AGENTS.md (imported by CLAUDE.md)': 0,
 'CLAUDE.md (user)': 55}" and "AGENTS.md alone: warns of missing instructions = True, want False"."""
+import atexit
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import sandbox  # noqa: E402
 
 METRICS = os.path.join(sandbox.PLASMA, "scripts", "metrics")
 CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md", os.path.join(".claude", "CLAUDE.md"))
+INSTRUCTION_FILES = CLAUDE_FILES + ("AGENTS.md",)
 failures = []
 
 
@@ -94,7 +103,7 @@ class World:
 
 
 def agents_only(tmp):
-    """No Claude file on the path: every AGENTS.md is read, and the user's own CLAUDE.md does not change that."""
+    """No Claude file on the path: every AGENTS.md is read. The user's own CLAUDE.md has its row and is not one of the path."""
     w = World(tmp, "agents")
     rows = {
         "AGENTS.md (project)": write(os.path.join(w.repo, "AGENTS.md"), "agents text\n" "@docs/one.md\n" "@~/shared.md\n"),
@@ -110,6 +119,15 @@ def agents_only(tmp):
     want("AGENTS.md alone: warns of missing instructions", "warning:" in err, False)
 
 
+def link_dir(target, link):
+    """A second name for the folder `target`: a junction on Windows, where a symlink takes a privilege."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(target, link)
+    else:
+        os.symlink(target, link)
+
+
 def claude_imports_agents(tmp):
     """A CLAUDE.md that imports AGENTS.md: the rows as they were before the repair, and the attachments."""
     skills = {"type": "skill_listing", "content": "- skill: " * 20}
@@ -117,13 +135,18 @@ def claude_imports_agents(tmp):
     later = {"type": "skill_listing", "content": "again " * 99}  # a type counts once, at its first appearance
     w = World(tmp, "claude", (skills, hook, later))
     rows = {
-        "CLAUDE.md (project)": write(os.path.join(w.repo, "CLAUDE.md"), "project rules\n" "@AGENTS.md\n"),
+        # A line in a fenced example imports nothing, and docs/one.md under a second name is not counted twice.
+        "CLAUDE.md (project)": write(os.path.join(w.repo, "CLAUDE.md"), "project rules\n" "@AGENTS.md\n"
+                                     "````md\n" "```\n" "@example.md\n" "````\n" "@docs/one.md\n" "@linked/one.md\n"),
+        "%s (@ import)" % os.path.join(w.repo, "docs", "one.md"): write(os.path.join(w.repo, "docs", "one.md"), "one\n"),
         "AGENTS.md (imported by CLAUDE.md)": write(os.path.join(w.repo, "AGENTS.md"), "agents text " * 7),
         "%s (ancestor)" % os.path.join(w.work, "CLAUDE.md"): write(os.path.join(w.work, "CLAUDE.md"), "above the repo " * 4),
         "CLAUDE.md (user)": write(os.path.join(w.home, ".claude", "CLAUDE.md"), "user rules " * 5),
         "MEMORY.md (auto-memory index)": write(os.path.join(w.sessions, "memory", "MEMORY.md"), "- a memory\n" * 3),
         "rules with no paths: (always on)": write(os.path.join(w.repo, ".claude", "rules", "always.md"), "always on " * 11),
     }
+    write(os.path.join(w.repo, "example.md"), "only named in an example " * 4)
+    link_dir(os.path.join(w.repo, "docs"), os.path.join(w.repo, "linked"))
     write(os.path.join(w.repo, ".claude", "rules", "gated.md"), "---\npaths:\n  - src/**\n---\n" + "gated " * 40)
     rep, _ = w.baseline()
     want("CLAUDE.md that imports AGENTS.md: instruction rows", rep["instructions"], rows)
@@ -147,14 +170,25 @@ def no_instructions(tmp):
     want("no instruction file: warns", "warning:" in err, True)
 
 
-def claude_above(d):
-    """The first Claude file above `d`, or None: one there is on every toy project's path."""
+def above(d, names):
+    """The first file of `names` above `d`, or None: one there is on every toy project's path."""
     while os.path.dirname(d) != d:
         d = os.path.dirname(d)
-        for name in CLAUDE_FILES:
-            if os.path.exists(os.path.join(d, name)):
+        for name in names:
+            if os.path.isfile(os.path.join(d, name)):
                 return os.path.join(d, name)
     return None
+
+
+def bare_root(tmp):
+    """Where the projects with no Claude file are built. Windows' temp folder lies inside the user's own, whose
+    .claude/CLAUDE.md is no home file to a toy HOME: with an instruction file above `tmp` they go under the public folder."""
+    public = os.environ.get("PUBLIC")
+    if sys.platform != "win32" or not public or not above(tmp, INSTRUCTION_FILES):
+        return tmp
+    d = os.path.realpath(tempfile.mkdtemp(prefix="harness-metrics-test-", dir=public))
+    atexit.register(sandbox.rmtree, d)
+    return d
 
 
 def main():
@@ -164,16 +198,20 @@ def main():
     suite_cases(tmp)
     claude_imports_agents(tmp)
     dot_claude(tmp)
-    above = claude_above(tmp)
-    if not above:
-        agents_only(tmp)
-        no_instructions(tmp)
+    bare = bare_root(tmp)
+    left_out = []
+    for case, names in ((agents_only, CLAUDE_FILES), (no_instructions, INSTRUCTION_FILES)):
+        found = above(bare, names)
+        if found:
+            left_out.append("%s: %s is above the temp folder" % (case.__name__, found))
+        else:
+            case(bare)
     for msg in failures:
         print("FAIL", msg)
     print("%d failure(s)" % len(failures))
     sandbox.cleanup(failures)
-    if above and not failures:
-        sandbox.not_run("the projects with no Claude file: %s is above the temp folder" % above)
+    if left_out and not failures:
+        sandbox.not_run("; ".join(left_out))
     sys.exit(1 if failures else 0)
 
 
