@@ -785,7 +785,7 @@ def read_shell(text, shell=False, expanded=False, clean=False):
         opener = command and m.lastindex  # its delimiter may hold quotes, blanks and separators: none of them cut
         quoted = t[0] in "\\'\"$" or closer in ('"', "}")
         emit(t, "<<" + "x" * (len(t) - 2) if opener else "x" * len(t) if quoted else t)
-        fresh = fresh or command and t in " \t\r\n;&|()" and not in_word
+        fresh = fresh or command and t in " \t\n;&|()" and not in_word
         if opener:
             heredocs.append(m)
         elif command and t == "\n" and heredocs:

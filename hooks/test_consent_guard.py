@@ -1147,7 +1147,7 @@ CONSENT_MATCH = [
     ("push to feature in a subshell piped into a subshell", "Bash", _sh("(git push origin feature) | (tee /tmp/log)"), A_A, None),
     ("push after a cd, past two subshells piped (control)", "Bash",
      lambda w: {"command": "(cd %s; (true) | (true; true); git push origin main)" % w.a}, A_OUT, _push_a),
-    # ---- a word split over two lines. Red before,by the same probe: the first two rows matched [].
+    # ---- a word split over two lines. Red before, by the same probe: the first two rows matched [].
     ("push to a branch split over two lines", "Bash", _sh("git push origin ma\\\nin"), A_A, _push_a),
     ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
     ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),
@@ -1162,7 +1162,10 @@ CONSENT_MATCH = [
     ("push after a # behind a nested $() (control)", "Bash",
      _sh("out=$(echo $(date)#1; git push origin main)"), A_A, _push_a),
     ("push after a # behind an array assignment (control)", "Bash", _sh("x=(a)#; git push origin main"), A_A, _push_a),
-    # ---- a heredoc delimiter with a blank,a separator or `$()` in it. Red while the delimiter was not masked: the three
+    # ---- a carriage return ends no word, so a `#` behind one starts no comment. Red while it ended one: "wanted rc=2
+    # 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)".
+    ("push behind a # that follows a carriage return", "Bash", _sh("echo a \r# b; git push origin main"), A_A, _push_a),
+    # ---- a heredoc delimiter with a blank, a separator or `$()` in it. Red while the delimiter was not masked: the three
     # rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the two
     # `$()` rows, "got rc=2 CONSENT_ERROR: the consent rules failed on this call (StopIteration: )".
     ("push with a heredoc whose delimiter holds a blank", "Bash", _sh("git push origin main <<'END OF'\nnote\nEND OF"), A_A, _push_a),
