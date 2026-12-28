@@ -16,6 +16,11 @@ A reviewer reads every file of the change in full, not only the diff: does the t
 - Which instruction files a session loads follows what `docs/harness-facts.md` records and what the doctor's `instruction files` row already does in `plasma/cli.py`: `AGENTS.md` is read when no Claude file is on the path, and the person's own `~/.claude/CLAUDE.md` does not change that. An `@path` line is followed one level.
 - Figures measured before and after are not comparable for such a project. The pull request says so.
 
+## What was found before
+Three reviewers read this area in full before the repair, and a verifier checked their findings. Two of them hold here.
+- Nothing started the test of `harness-metrics.mjs` since pull request 372, and 611 deleted it for that reason. The command it tested is documented and in use, so 611 took away the wrong half.
+- `--baseline` counts `AGENTS.md` only as an import of a `CLAUDE.md`. In a toy project with an `AGENTS.md` alone the row says 0 bytes.
+
 ## Surfaces
 none
 
