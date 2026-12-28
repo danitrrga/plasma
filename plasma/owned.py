@@ -61,7 +61,7 @@ import hashlib
 import json
 import os
 
-from plasma import gitblock, lib, sysutil
+from plasma import gitblock, lib
 
 VERSION = 1
 KINDS = ("item", "key", "hook", "file")
@@ -294,22 +294,6 @@ def record(file, claims, apply, part=None):
         registry.pop(file, None)
     lib.write_json(path(), {"version": VERSION, "claims": registry}, mode=0o600, newline=True)
     return True
-
-
-def forget_gone(parent, owner, apply):
-    """Drop `owner`'s claims on the files in a folder directly below `parent` that is not there any more; the claim on a `.bak` (core's)
-    goes with the last one on its file. Nothing for a dry-run."""
-    claims = load()[0] if apply else {}
-
-    def others(file):
-        return any(c["owner"] != owner and c.get("part") != "bak" for c in claims.get(file, ()))
-    for file, items in claims.items():
-        if sysutil.is_inside(file, parent):
-            child = os.path.relpath(os.path.realpath(file), os.path.realpath(parent)).split(os.sep)[0]
-            if not os.path.lexists(os.path.join(parent, child)):
-                kept = [c for c in items if (others(file.removesuffix(".bak")) if c.get("part") == "bak" else c["owner"] != owner)]
-                if kept != items:
-                    record(file, kept, apply)
 
 
 def claim_backup(bak, apply):

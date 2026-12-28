@@ -491,9 +491,7 @@ SECRET_REF = re.compile(r"^\$\{\w+\}$")  # the form skills.write_settings_local 
 # that has a row there, so a field without its row is not checked at all.
 PROJECT_CHOICES = {"factory": ("off", "trial"), "type": ("bots",)}
 # What a bots file may hold. A list of what is allowed, so that a field added later is refused there until somebody decides.
-BOTS_FIELDS = ("type", "project", "project_path", "command_guard", "plugins", "permissions", "frozen")
-# The manifest keys of a plugin that writes about a repository or needs a secret: a bots file may not list one.
-_BOTS_PLUGIN_KEYS = ("settings", "ignore", "worktrees", "env")
+BOTS_FIELDS = ("type", "project", "project_path", "plugins", "permissions")
 _TYPE_NAMES = {str: "string", bool: "boolean", list: "list", dict: "JSON object", float: "positive number", int: "positive whole number",
                type(None): "null"}
 
@@ -501,20 +499,6 @@ _TYPE_NAMES = {str: "string", bool: "boolean", list: "list", dict: "JSON object"
 def is_bots(prof):
     """Whether `prof` is a bots file: one setup for every folder directly below its project_path."""
     return prof.get("type") == "bots"
-
-
-def _bots_error(prof):
-    """None when the bots file `prof` holds only what one may hold, else why not."""
-    from plasma import plugins  # here, not at the top: plasma/plugins.py imports this module
-    for field in PROJECT_FIELDS:
-        if field in prof and field not in BOTS_FIELDS:
-            return "%s: a bots file may not set it (it may set: %s)" % (field, ", ".join(BOTS_FIELDS))
-    for name in prof.get("plugins", ()):
-        spec, _ = plugins.load(name)
-        asks = [k for k in _BOTS_PLUGIN_KEYS if spec and spec[k]]
-        if asks:
-            return "plugins: a bots file may not list %s, whose manifest has %s" % (name, ", ".join(asks))
-    return None
 
 
 def worktree_guard_on(prof):
@@ -682,9 +666,9 @@ def project_error(prof):
         if field in PROJECT_CHOICES and v not in PROJECT_CHOICES[field]:
             return "%s is not %s" % (field, " or ".join('"%s"' % c for c in PROJECT_CHOICES[field]))
     if is_bots(prof):
-        why = _bots_error(prof)
-        if why:
-            return why
+        more = [f for f in PROJECT_FIELDS if f in prof and f not in BOTS_FIELDS]
+        if more:
+            return "%s: a bots file may not set it (it may set: %s)" % (more[0], ", ".join(BOTS_FIELDS))
     if prof.get("framework") is True:  # a project file or a shared file
         return 'framework: true is not read any more: list the plugin instead, plugins: ["apex"]'
     if "plugins" in prof:
@@ -1539,15 +1523,11 @@ def resolve_project(path, profs=None):
     return best[0]
 
 
-def setup_folders(prof, profs, skipped=()):
-    """([the folders the setup of project file `prof` belongs in], [(folder left alone, why)]). A project's is its own folder. A bots
-    file's are the real folders directly below its project_path, by name, where a session belongs to it (resolve_project, `profs` as
-    there): the disk is the only list, and a project_path that is not on this machine has none. `skipped`, from the caller that writes:
-    the project files projects() left out. Any of the folders may be one of theirs, so while there is one a folder that has a settings
-    file is left alone; in one that has none nothing can be overwritten. Raises OSError when project_path cannot be listed."""
+def setup_folders(prof, profs):
+    """([the folders the setup of the bots file `prof` belongs in], [(folder left alone, why)]): the real folders directly below its
+    project_path, by name, where a session belongs to it (resolve_project, `profs` as there). The disk is the only list, and a
+    project_path that is not on this machine has none. Raises OSError when it cannot be listed."""
     base = prof["project_path"]
-    if not is_bots(prof):
-        return [base], []
     folders, left = [], []
     for path in (os.path.join(base, n) for n in (sorted(os.listdir(base)) if os.path.isdir(base) else ())):
         if not os.path.isdir(path):
@@ -1560,8 +1540,6 @@ def setup_folders(prof, profs, skipped=()):
             left.append((path, "a linked worktree"))
         elif not (is_bots(profs[owner]) and profs[owner]["project_path"] == base):
             left.append((path, "the folder of %s" % owner))
-        elif skipped and os.path.lexists(os.path.join(path, ".claude", "settings.local.json")):
-            left.append((path, "it may be another project's"))
         else:
             folders.append(path)
     return folders, left

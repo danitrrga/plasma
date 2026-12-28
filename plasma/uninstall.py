@@ -16,8 +16,7 @@ directory, the record with it.
 Scopes: everything (the default), with plasma's SessionStart row second-to-last and the state directory last,
 both only when nothing before them failed; `--integration N`, refused while N is on in config/plasma.json:
 N's claims and what N has by construction; a project NAME (`plasma uninstall NAME`), refused unless the project is frozen or gone: what
-lies under its project_path (a bots file's: in each folder below it) and the servers the record claims for it in ~/.claude.json, those of a
-folder it was in before too. A dry-run unless --apply, and a dry-run writes
+lies under its project_path and the servers the record claims for it in ~/.claude.json, those of a folder it was in before too. A dry-run unless --apply, and a dry-run writes
 nothing at all; --apply writes through lib (lib.may_write) under lib.lock, ~/.claude.json only when nobody
 wrote it since it was read. It never reads credentials/: it decides by digests.
 An ownership record that cannot be read stops every scope (exit 1, the record stays for repair); no record at
@@ -226,11 +225,6 @@ class Run:
             self.changes.append(("wrote", path))
 
 
-def _folders(prof, profs):
-    """Where the setup of project file `prof` is: its project_path and, for a bots file, each folder below that has it too."""
-    return {os.path.normpath(p) for p in [prof["project_path"], *lib.setup_folders(prof, profs)[0]]} if prof.get("project_path") else set()
-
-
 class Scope:
     """Which claims and which by-construction items a run takes: everything, an integration's, a project's."""
 
@@ -255,12 +249,10 @@ class Scope:
             dirs = {os.path.dirname(os.path.dirname(f)) for f, cs in (claims or {}).items()
                     if f.endswith(os.sep + SLP) and any(c["owner"] == a.project for c in cs)}
             ppaths = sorted(keys) + sorted(dirs)
+        elif a.project:
+            ppaths = [os.path.normpath(prof["project_path"])] if prof.get("project_path") else []
         else:
-            try:
-                ppaths = sorted(set().union(*(_folders(p, profs) for p in ([prof] if a.project else profs.values()))))
-            except OSError as e:
-                ppaths = []
-                self.refusal = "%s cannot be listed (%s), so what plasma wrote below it is not known" % (lib.short(e.filename), e.strerror)
+            ppaths = sorted({os.path.normpath(p["project_path"]) for p in profs.values() if p.get("project_path")})
         if a.project and not ppaths and not self.refusal:
             self.refusal = "%s: no project with a project_path and no claim of it in the record" % a.project
         if a.project and skipped:
