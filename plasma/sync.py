@@ -153,7 +153,7 @@ def with_plasma_deny(prof, rules):
     return dict(prof, permissions=cur)
 
 
-# Tools denied natively in every managed project on Windows: Claude Code's PowerShell tool, so Claude uses Bash from Git for Windows,
+# Tools denied natively on Windows in every project with `command_guard`: Claude Code's PowerShell tool, so Claude uses Bash from Git for Windows,
 # whose commands the guard reads (the owner's decision in phase 10: PowerShell is not parsed form by form). Measured on native
 # Windows with Claude Code 2.1.335 (docs/harness-facts.md): with `PowerShell` in permissions.deny the session has no PowerShell tool.
 WINDOWS_TOOL_DENY = ("PowerShell",)
@@ -186,8 +186,8 @@ def settings_inputs(ctx, name, prof, pf, sel, registry, secrets):
     if deny_error:
         return deny_error + "\n"
     return Inputs(with_plasma_deny(with_plasma_deny(mcp.with_denied_tools(plugins.with_env(prof, secrets), sel, registry), denied),
-                                  # a project folder that is not there gets nothing, as in plasma_deny; a bots file has no guard, for which the tool is denied
-                                  tool_deny() if os.path.isdir(prof.get("project_path") or "") and not lib.is_bots(prof) else []),
+                                  # a project folder that is not there gets nothing, as in plasma_deny
+                                  tool_deny() if os.path.isdir(prof.get("project_path") or "") and prof.get("command_guard") is True else []),
                   plugins.plans(prof), denied, notes)
 
 

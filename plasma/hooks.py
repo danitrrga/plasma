@@ -669,7 +669,8 @@ def _not_run(what, integration):
 def write_user_settings(ctx):
     """Everything plasma owns in ~/.claude/settings.json, in one load and one write.
 
-    Hooks come from USER_HOOKS and the plain keys and env from config/plasma.json's `user_settings`.
+    Hooks come from USER_HOOKS and the plain keys and env from config/plasma.json's `user_settings`. Its `permissions` may hold `deny`
+    alone, rules that every chat on the machine gets beside SECRET_DENY: a deny is the one rule that holds in every permission mode.
     lib.read_owned() preserves every other key (enabledPlugins, theme, extraKnownMarketplaces,
     statusLine...).
 
@@ -690,14 +691,18 @@ def write_user_settings(ctx):
     s = lib.read_owned(USER_SETTINGS)
     wanted = lib.settings().get("user_settings")
     wanted = wanted if isinstance(wanted, dict) else {}
-    plain = [(k, v) for k, v in wanted.items() if k != "env"]
+    plain = [(k, v) for k, v in wanted.items() if k not in ("env", "permissions")]
     notes = []
     for k, v in plain:
         if s.get(k) != v:
             notes.append("%s %s -> %s" % (k, s.get(k), v))
             s[k] = v
     key_claims = [owned.claim("key", [k], v, "core") for k, v in plain]  # what is written below is claimed with it
-    warnings = []
+    warnings, perms = [], wanted.get("permissions", {"deny": []})
+    rules = perms["deny"] if isinstance(perms, dict) and list(perms) == ["deny"] and isinstance(perms["deny"], list) else [None]
+    if not all(isinstance(r, str) for r in rules):
+        warnings.append("! user_settings.permissions may hold only deny, a list of rules: none of it is written")
+        rules = []
     if isinstance(wanted.get("env"), dict) and wanted["env"]:
         env = s.setdefault("env", {})
         if not isinstance(env, dict):  # hand-edited into a shape Claude Code rejects too: not ours to fix
@@ -714,7 +719,10 @@ def write_user_settings(ctx):
     deny_notes, deny_warnings = deny_secret_files(s)
     notes += deny_notes
     if not deny_warnings:  # a permissions or deny of the wrong shape was left alone: nothing of ours is in it
-        key_claims += [owned.claim("item", ["permissions", "deny", r], r, "core") for r in SECRET_DENY]
+        added = [r for r in rules if r not in s["permissions"]["deny"]]
+        s["permissions"]["deny"].extend(added)
+        notes += ["permissions.deny +%d (user_settings)" % len(added)] if added else []
+        key_claims += [owned.claim("item", ["permissions", "deny", r], r, "core") for r in dict.fromkeys(SECRET_DENY + rules)]
         notes += prune_deny(s, owned.previous(USER_SETTINGS)[0], key_claims)
     n = sum(1 for row in USER_HOOKS if CLAUDE in row[5])
     current = ["%s=%s" % kv for kv in plain] + [

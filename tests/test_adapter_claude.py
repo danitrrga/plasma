@@ -5,7 +5,7 @@
               the script and its arguments; never a `python3 C:\\...` shell line, which Claude Code cannot start with a space in a
               path and then lets the call through (docs/harness-facts.md)
   deny        the secret rules name the checkout as `//c/...` (Read and Edit refuse through it) and never `/c/...` (void); Windows
-              adds the %APPDATA% GitHub CLI and Vercel stores; every managed project denies the PowerShell tool
+              adds the %APPDATA% GitHub CLI and Vercel stores; a project with the command guard denies the PowerShell tool
   skills      linked with symbolic links (sysutil.symlink), never junctions (where this system allows symbolic links)
   secrets     ~/.claude.json, which carries the MCP servers' secrets, is private to the user (a protected DACL on Windows)
   ${VAR}      a registry server naming a secret that is not in credentials/secrets.json is left out of the sync (a NOT RUN line, #463), and the literal text never
@@ -226,7 +226,13 @@ def read(path):
 
 def world():
     top = os.path.join(TOY, "w")
-    engine, env, paths = test_adapters.world(top, None, edit=None)
+
+    def guard_app(e):  # app with the command guard, other without: the PowerShell rule comes with it
+        path = os.path.join(test_adapters.stack_of(e), "config", "projects", "app.claude.json")
+        doc = json.loads(read(path))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(dict(doc, project="app", command_guard=True), fh)
+    engine, env, paths = test_adapters.world(top, None, edit=guard_app)
     home = env["HOME"]
     code, out = test_adapters.plasma(engine, env, "sync", "--apply", "--all")
     check("the world's sync --apply exits 0", code == 0, [l for l in out.splitlines() if l.strip().startswith("!")])
@@ -240,7 +246,11 @@ def world():
         check("Windows: the SessionStart entry written is exec form with the interpreter", len(starts) == 1
               and starts[0].get("command") == py and starts[0].get("args", [None])[-1] == "session-start"
               and starts[0]["args"][0] == "-P", starts)
-        check("Windows: a managed project denies the PowerShell tool", "PowerShell" in deny, deny)
+        check("Windows: a project with the command guard denies the PowerShell tool", "PowerShell" in deny, deny)
+        others = {os.path.basename(p): json.loads(read(os.path.join(p, ".claude", "settings.local.json"))).get("permissions", {}).get("deny", [])
+                  for p in paths if os.path.basename(p) not in ("app", "hooked-app")}  # the two with the guard
+        # Seen failing while every managed project got the rule: "FAIL Windows: a project without the guard keeps the PowerShell tool -- {...}".
+        check("Windows: a project without the guard keeps the PowerShell tool", others and not [n for n, d in others.items() if "PowerShell" in d], others)
         check("Windows: ~/.claude.json is private to the user", sysutil.is_private(cj), cj)
     else:
         print("NOT RUN, NOT ARMED: the Windows rows of the world (exec-form entry, PowerShell deny, ACL): this is %s" % sys.platform)
