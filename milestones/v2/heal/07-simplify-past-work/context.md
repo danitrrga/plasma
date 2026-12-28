@@ -29,7 +29,7 @@ Reviewed at de658905: 32 findings, 25 confirmed, 6 doubtful, 1 dropped, 3 more f
 |---|---|---|---|
 | `02-whole-suite-in-ci` | Delete the script that decides whether a pull request needs the engine suite. It skips the suite for README.md, AGENTS.md and the pictures' sources because "no test reads" them, and three tests read them. | `.github/scripts/select_suites.py`, `checks.yml` | about -115 |
 | `03-private-list-in-one-place` | `plasma lint` looks for the private word list in the checkout, in the main checkout and in the stack. It lives in the stack. A list still found in a checkout is refused with the way to move it, never passed over. | `plasma/publish.py`, its tests | about -140 |
-| `04-lint-reads-what-git-says` | `plasma lint` reads git's answers in the code page of Windows, so a file with an accent in its name is left out without a word; and it starts one git process for each file version. | `plasma/publish.py` | about 0, faster |
+| `04-lint-reads-what-git-says` | `plasma lint` reads git's answers in the text encoding git writes, on every system, and asks git once for all file versions instead of once for each. | `plasma/publish.py` | about 0, faster |
 | `05-guard-asks-once` | `plasma guard` follows the imports of the gate's script only to write a number in a text, and asks GitHub twice for the same repository. | `plasma/guard.py` | about -56 |
 | `06-one-python-search-in-hooks` | The search for a Python that runs is copied into three git hooks, and a fourth script lacks it. | `githooks/` | about -25 |
 | `07-ignore-block-old-line` | The ignore block still folds in a line that no version since the rename can have written. | `plasma/ignoreblock.py` | about -45 |

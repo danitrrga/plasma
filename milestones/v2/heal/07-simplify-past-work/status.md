@@ -1,7 +1,7 @@
 # Status: 07-simplify-past-work
 
 ## Now
-Areas 1, 2, 3 and 5 are reviewed and verified, 4 and 6 are being verified, 7 is being reviewed. `08-code-nobody-runs` runs as an Apex wave, `07-ignore-block-old-line` is next.
+Areas 1, 2, 3, 5 and 6 are reviewed and verified, 4 is being verified, 7 is being reviewed. `08-code-nobody-runs` runs as an Apex wave, `07-ignore-block-old-line` is next.
 
 ## Done
 - The map: nine areas and their order (`plan.md`).
@@ -14,7 +14,7 @@ Areas 1, 2, 3 and 5 are reviewed and verified, 4 and 6 are being verified, 7 is 
 | 3 memory-mcp | 38 | 31 | 5 | 2 | 1 |
 | 4 plugins | 32 | running | | | |
 | 5 setup | 29 | 26 | 2 | 1 | 1 |
-| 6 update | 18 | running | | | |
+| 6 update | 18 | 12 | 6 | 0 | 1 |
 | 7 worktree-consent | being reviewed | | | | |
 
 The texts of the findings stay in the machine's run files until a repair is merged.
