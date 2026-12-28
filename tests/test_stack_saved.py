@@ -677,6 +677,26 @@ put(w.stack, ".gitleaksignore", entries.replace(", ", "\n") + "\n")
 run({"config/b.json": "3\n"})
 check("F2: with that entry it is saved", w.shows("master", "skills/s/SKILL.md") is not None, True)
 
+# F3: put back upstream after a squash merge and pulled is not undone here. Before: "F3: the doctor: got 'WARN', want 'PASS'".
+w = World(protected=True)
+run({"config/a.json": "ON\n"})
+w.merge(squash=True)
+
+
+def pull():
+    git(w.stack, "fetch", "-q")
+    return update.move_stack(w.head(), git(w.stack, "rev-parse", "origin/master"))
+
+
+first = pull()
+put(w.other, "config/a.json", ORIGINAL)
+git(w.other, "commit", "-q", "-am", "put back")
+git(w.other, "push", "-q")
+check("F3: the stack moves twice", (first, pull(), read(w.stack, "config/a.json")), (None, None, ORIGINAL))
+check("F3: the doctor", row()[0], "PASS")
+code, out = run({"config/b.json": "2\n"})
+check("F3: the next save works", (out.split()[0], w.shows(w.branch(), "config/b.json")), ("saved", "2\n"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

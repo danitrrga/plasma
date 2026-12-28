@@ -119,16 +119,22 @@ def _stage(entries, **env):
 
 
 def _waiting():
-    """{path: (what it was, what it is)} of what the commits behind REF change, each "mode sha" or None for no file."""
+    """{path: (what it was, what it is)} of what the commits behind REF change, each "mode sha" or None for no file; what it was
+    is False when HEAD has been through the change."""
     ref = _rev(REF)
     base = ref and _try("merge-base", ref, "HEAD")
     if not ref or base.returncode:
         return {}
-    listed = _git("diff-tree", "-r", "-z", "--no-renames", os.fsdecode(base.stdout).strip(), ref).split("\0")
+    base = os.fsdecode(base.stdout).strip()
+    listed = _git("diff-tree", "-r", "-z", "--no-renames", base, ref).split("\0")
+    # A path HEAD's own commits have touched since has been through the change already: what it was is no undoing of it.
+    passed = {p.strip("\n") for p in _git("log", "-z", "--name-only", "--no-renames", "--format=", base + "..HEAD").split("\0")}
     out = {}
     for meta, path in zip(listed[::2], listed[1::2]):
         was, mode, old, sha = meta.lstrip(":").split()[:4]
         out[path] = tuple(None if m == "000000" else "%s %s" % (m, s) for m, s in ((was, old), (mode, sha)))
+        if path in passed:
+            out[path] = (False, out[path][1])
     return out
 
 
