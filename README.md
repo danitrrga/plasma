@@ -500,7 +500,7 @@ shell write into them, and Plasma's own commands (`plasma init`, `plasma sync`, 
 The two layers overlap for the file tools of Claude Code and Antigravity, and for a shell command of Claude Code that names a denied file (`cat`, `cp`, a redirect). For
 any other command the guard is the only layer.
 
-Rules for every chat on the machine, projects or not, stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": [...]}}`. `plasma sync` writes them into `~/.claude/settings.json`
+Rules for every Claude Code chat on the machine, projects or not, stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": [...]}}`. `plasma sync` writes them into `~/.claude/settings.json`
 beside its own `Read` rules. A `deny` is the one rule that holds in every permission mode, full access included.
 
 On Windows the shell is Bash (Git for Windows). The guard refuses another shell started from any tool, Claude's Bash

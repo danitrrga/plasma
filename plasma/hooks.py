@@ -701,8 +701,9 @@ def write_user_settings(ctx):
     warnings, perms = [], wanted.get("permissions", {"deny": []})
     rules = perms["deny"] if isinstance(perms, dict) and list(perms) == ["deny"] and isinstance(perms["deny"], list) else [None]
     if not all(isinstance(r, str) for r in rules):
-        warnings.append("! user_settings.permissions may hold only deny, a list of rules: none of it is written")
-        rules = []
+        warnings.append("! user_settings.permissions may hold only deny, a list of rules: what the last sync wrote stays until it is fixed")
+        rules = [c["at"][2] for c in owned.previous(USER_SETTINGS)[0]
+                 if c["kind"] == "item" and c["at"][:2] == ["permissions", "deny"] and c["at"][2] not in SECRET_DENY]
     if isinstance(wanted.get("env"), dict) and wanted["env"]:
         env = s.setdefault("env", {})
         if not isinstance(env, dict):  # hand-edited into a shape Claude Code rejects too: not ours to fix

@@ -128,7 +128,7 @@ What plasma denies an agent to write is layered, and the layers do not cover the
   (`plasma config --off option:command_guard` and `plasma uninstall`, with `--apply`: ask the person to run it). It does not run or fully parse a language:
   an interpreter one-liner that builds its path, obfuscation, a script written in one call and run in the next all get past it (`KNOWN_GAPS` in
   `hooks/test_guard_tool_use.py` lists them).
-- **Rules for every chat on the machine** stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": ["Bash(rm -* ~)", ...]}}`, `deny` alone. `plasma sync --apply --all` writes them into
+- **Rules for every Claude Code chat on the machine** stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": ["Bash(rm -* ~)", ...]}}`, `deny` alone. `plasma sync --apply --all` writes them into
   `~/.claude/settings.json` beside its own `Read` rules, and takes out one that is gone from the config. A deny holds in every permission mode and cannot be lifted by a project.
 - **Full shell containment needs an OS sandbox**, which Claude Code runs on Linux and macOS and not on native Windows. Where there is none, the deny
   rules and K4 are the protection, so keep both on.

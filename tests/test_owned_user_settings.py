@@ -217,6 +217,12 @@ for wrong in ({"allow": ["Bash(ls:*)"]}, {"deny": "Bash(rm:*)"}, ["Bash(rm:*)"],
     line = run(h)
     check("user_settings.permissions = %r: a '!' line, and plasma's own rules only" % (wrong,), "! user_settings.permissions" in line
           and doc()["permissions"] == {"deny": h.SECRET_DENY}, (line, doc().get("permissions")))
+    # A slip in the config does not switch off what stands. Seen failing: "FAIL ... after a good run: the rules stay -- ... dropped 2 ...".
+    run(world(with_rules))
+    for again in ("", ", once more"):
+        line = run(world(dict(WANTED, permissions=wrong), keep=True))
+        check("user_settings.permissions = %r after a good run%s: the rules stay" % (wrong, again), set(RULES) < set(doc()["permissions"]["deny"])
+              and "! user_settings.permissions" in line, (line, doc()["permissions"]["deny"]))
 
 # 9. The mode of a file the user kept 0600 survives plasma's rewrite, and so does the .bak's: hooks._commit wrote at
 # the umask default (0644), widening a settings.json that can hold an env token, and its once-ever .bak with it.

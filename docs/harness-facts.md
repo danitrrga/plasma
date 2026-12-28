@@ -55,7 +55,7 @@ So the `Read(//**/.mcp.json)` and `Read(//**/.codex/config.toml)` forms plasma w
 
 **The PowerShell tool, denied.** `"deny": ["PowerShell"]` (the tool allowed otherwise, `--tools PowerShell`): the session started with
 no PowerShell tool and the secret was not read; with no deny the same prompt ran `Get-Content` through it and returned the secret
-(control). plasma renders this deny in every managed project on Windows (plasma/sync.py `WINDOWS_TOOL_DENY`).
+(control). plasma renders this deny on Windows in every project with `command_guard` (plasma/sync.py `WINDOWS_TOOL_DENY`).
 
 **A rule in a settings file outside the project** (`--settings <file>`, the project's deny list empty): `Read(//c/...)` and
 `Read(credentials/**)` (resolved against the working directory) refuse; the control reads. The same `Read(//c/...)` rule also stops
