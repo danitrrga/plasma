@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""A generated file holds resolved secrets only where git ignores it: <project>/.claude/settings.local.json,
+<project>/.agents/mcp_config.json and <project>/.codex/config.toml. An ignore line has no effect on a file git tracks, and a later
+line of a .gitignore undoes it, so the sync asks git. In a file git does not ignore no resolved value is written (one an earlier sync
+wrote leaves it), everything else is written as ever, and one '!' line per file names the variables, the file and the command.
+
+The generator runs in-process over a toy HOME, a toy config/ and toy repositories, with codex, codex_harness and agy on; the
+values are fake and nothing real is read or written.
+
+Seen failing before the change, 38 of 122 checks red:
+  tracked, .claude/settings.local.json: the value -- file there True, value in it True
+  tracked, .agents/mcp_config.json: the value -- file there True, value in it True
+  tracked, .codex/config.toml: the rest -- lacks ['plain-server', 'plain-kept'] (the whole file was left unwritten)
+  let back in (all three): the value -- file there True, value in it True; exit 0, '!' lines []
+  git fails: no value in any file -- value in ['.claude/settings.local.json', '.agents/mcp_config.json']
+  a link into a repository (all three): the value -- file there True, value in it True
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import sandbox  # noqa: E402
+
+TOY = sandbox.mkdtemp("generated-files-git-test-")
+HOME = os.path.join(TOY, "home")
+os.makedirs(HOME)
+sandbox.set_home(HOME)  # before the import: HOME-derived constants are computed there
+for var in ("CLAUDE_PROJECT_DIR", "PLASMA_WRITE_LOG", "CODEX_HOME", "XDG_CONFIG_HOME"):
+    os.environ.pop(var, None)
+os.environ.update(sandbox.GIT_ENV)
+sys.argv = sys.argv[:1]
+sys.path.insert(0, sandbox.PLASMA)
+from plasma import lib  # noqa: E402
+
+lib.SETTINGS = os.path.join(TOY, "plasma.json")
+with open(lib.SETTINGS, "w", encoding="utf-8") as fh:
+    json.dump({"integrations": {"codex": True, "agy": True}, "codex_harness": True}, fh)
+from plasma import memory, sync  # noqa: E402
+
+assert lib.HOME == HOME, "plasma/lib.py saw the real HOME"
+sandbox.assert_toy_homes(lib, HOME)
+lib.context = lambda argv: lib.Ctx("--apply" in argv, {"toy"}, False)
+memory.LITE_ROOT = os.path.join(TOY, "lite")
+
+VALUE = "fake-value-4b8e-NOT-REAL"
+CLAUDE, AGY, CODEX = ".claude/settings.local.json", ".agents/mcp_config.json", ".codex/config.toml"
+FILES = (CLAUDE, AGY, CODEX)
+# What each file must hold whether it may hold the value or not: the permission, the plain variable, the server that needs no
+# secret.
+KEPT = {CLAUDE: ("Bash(true)", "plain-kept"), AGY: ("plain-server",), CODEX: ("plain-server", "plain-kept")}
+# The variables the sync resolves into each file.
+NAMES = {CLAUDE: "TOY_KEY", AGY: "TOY_KEY", CODEX: "TOY_KEY"}
+REGISTRY = {"servers": {"plain-server": {"command": sys.executable, "args": ["-V"]},
+                        "keyed-server": {"command": sys.executable, "env": {"KEY": "${TOY_KEY}"}}}}
+
+failures, n_cases, unarmed = [], [0], []
+
+
+def check(label, ok, detail=""):
+    n_cases[0] += 1
+    if not ok:
+        failures.append("%s: %s" % (label, detail))
+        print("FAIL", label, detail)
+
+
+def git(d, *args):
+    return sandbox.git(d, *args)
+
+
+def seed(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def text_of(proj, rel):
+    try:
+        with open(os.path.join(proj, rel), encoding="utf-8") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return None
+
+
+def project(name, repo=True):
+    """(the toy project folder, its config folder) of a new toy project `name`."""
+    base = os.path.join(TOY, name)
+    proj, cfg = os.path.join(base, "toy"), os.path.join(base, "config")
+    os.makedirs(proj)
+    if repo:
+        git(proj, "init", "-q")
+    seed(os.path.join(cfg, "mcp-registry.json"), json.dumps(REGISTRY))
+    seed(os.path.join(cfg, "projects", "toy.claude.json"), json.dumps(
+        {"project": "toy", "project_path": proj, "servers": ["plain-server", "keyed-server"],
+         "permissions": {"allow": ["Bash(true)"]}, "env": {"TOKEN": "${TOY_KEY}", "PLAIN": "plain-kept"}}))
+    seed(os.path.join(lib.MACHINE, "credentials", "secrets.json"), json.dumps({"TOY_KEY": VALUE}))
+    return proj, cfg
+
+
+def point(proj, cfg, at):
+    """The project file of `cfg` names `at` as its folder."""
+    path = os.path.join(cfg, "projects", "toy.claude.json")
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    seed(path, json.dumps(dict(doc, project_path=at)))
+
+
+def run(cfg, apply=True):
+    """(exit code, output) of one generator run over the toy project of `cfg`."""
+    sync.CFG, lib.PROJECTS = cfg, os.path.join(cfg, "projects")
+    if not os.path.realpath(lib.PROJECTS).startswith(TOY + os.sep):
+        sys.exit("FENCE: the toy projects are outside the toy world -- nothing run")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = sync.agent_config(["--apply"] if apply else [])
+    return code, out.getvalue()
+
+
+def said(out, rel):
+    """The '!' lines of `out` that name the file `rel`."""
+    return [l for l in out.splitlines() if l.lstrip().startswith("!") and rel in l.replace("\\", "/")]
+
+
+def table(label, proj, out, code, held):
+    """One row per file: whether the value is in it, what else is in it, and its line. `held`: the files git does not ignore."""
+    for rel in FILES:
+        text = text_of(proj, rel)
+        lines = said(out, rel)
+        check("%s, %s: the value" % (label, rel), text is not None and (VALUE in text) == (rel not in held),
+              "file there %s, value in it %s" % (text is not None, VALUE in (text or "")))
+        check("%s, %s: the rest" % (label, rel), all(k in (text or "") for k in KEPT[rel]),
+              "lacks %r" % [k for k in KEPT[rel] if k not in (text or "")])
+        check("%s, %s: the line" % (label, rel),
+              (len(lines) == 1 and NAMES[rel] in lines[0] and "next sync writes" in lines[0]) if rel in held else not lines,
+              "lines %r" % lines)
+    check("%s: no value printed" % label, VALUE not in out, "the value is in the output")
+    check("%s: the exit code" % label, code == (1 if held else 0), "exit %r, '!' lines %r" % (
+        code, [l for l in out.splitlines() if l.lstrip().startswith("!")]))
+
+
+def commands(out, rel):
+    """The commands in backticks of the line that names `rel`."""
+    return [c for l in said(out, rel) for c in re.findall(r"`(git [^`]+)`", l)]
+
+
+def commit(proj, *rels):
+    for rel in rels:
+        seed(os.path.join(proj, rel), 'model = "x"\n' if rel == CODEX else "{}\n")
+    git(proj, "add", "-f", *rels)
+    git(proj, "commit", "-q", "-m", "x")
+
+
+# 1. All three tracked: no value, the rest written, one line each. Then the command each line names, and the next sync writes the
+# values and prints no line.
+proj, cfg = project("tracked")
+commit(proj, *FILES)
+code, out = run(cfg)
+table("tracked", proj, out, code, FILES)
+check("tracked: a value that was never in a file is not called committed", "replaced at its source" not in out,
+      "lines %r" % [l for rel in FILES for l in said(out, rel)])
+check("tracked: the committed config.toml keeps its own key", 'model = "x"' in (text_of(proj, CODEX) or ""), "gone")
+for rel in FILES:
+    got = commands(out, rel)
+    check("tracked, %s: the line names one command" % rel, len(got) == 1 and got[0].endswith(rel), "commands %r" % got)
+    for command in got:
+        r = subprocess.run(command.split(), cwd=proj, capture_output=True, text=True)
+        check("tracked, %s: the command works and keeps the file" % rel, r.returncode == 0 and text_of(proj, rel) is not None,
+              "exit %r, %r" % (r.returncode, r.stderr))
+code, out = run(cfg)
+table("after the command", proj, out, code, ())
+
+# 2. An earlier sync wrote the values, then the files were added by force: they leave, and the line says a committed value has
+# to be replaced. The command works on a file that is staged and not committed too.
+proj, cfg = project("earlier")
+code, out = run(cfg)
+table("untracked and ignored", proj, out, code, ())
+git(proj, "add", "-f", *FILES)
+code, out = run(cfg, apply=False)
+check("added by force, dry run: one line each, nothing written",
+      all(len(said(out, rel)) == 1 and VALUE in (text_of(proj, rel) or "") for rel in FILES) and VALUE not in out,
+      "lines %r" % [l for rel in FILES for l in said(out, rel)])
+code, out = run(cfg)
+table("added by force", proj, out, code, FILES)
+for rel in FILES:
+    check("added by force, %s: the line says to replace the value" % rel,
+          any("replaced at its source" in l for l in said(out, rel)), "lines %r" % said(out, rel))
+    check("added by force, %s: no .bak holds the value" % rel, VALUE not in (text_of(proj, rel + ".bak") or ""),
+          "the .bak holds it")
+    for command in commands(out, rel):
+        r = subprocess.run(command.split(), cwd=proj, capture_output=True, text=True)
+        check("added by force, %s: the command works" % rel, r.returncode == 0, "exit %r, %r" % (r.returncode, r.stderr))
+code, out = run(cfg)
+table("added by force, after the command", proj, out, code, ())
+
+# 3. A later line of .gitignore lets the files back in: the line names the command that shows that rule.
+proj, cfg = project("let-back-in")
+run(cfg)
+lets = "".join("!%s\n" % p for p in (".claude/settings.local.json", ".agents/", ".codex/"))
+with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n") as fh:
+    fh.write(lets)
+code, out = run(cfg)
+table("let back in", proj, out, code, FILES)
+for rel in FILES:
+    check("let back in, %s: the line names check-ignore" % rel, commands(out, rel) == ["git check-ignore -v %s" % rel],
+          "commands %r" % commands(out, rel))
+    check("let back in, %s: no .bak holds the value" % rel, VALUE not in (text_of(proj, rel + ".bak") or ""), "the .bak holds it")
+
+# 4. Outside git the files are written as ever.
+proj, cfg = project("no-repo", repo=False)
+code, out = run(cfg)
+table("outside git", proj, out, code, ())
+
+# 5. Git cannot answer in a repository (its HEAD is garbage): the values stay out.
+proj, cfg = project("git-fails")
+seed(os.path.join(proj, ".git", "HEAD"), "garbage\n")
+r = subprocess.run(["git", "-C", proj, "check-ignore", "-q", "--", CODEX], capture_output=True, env=lib.git_env())
+assert r.returncode == 128, "the toy world's broken repository does not fail git: exit %r" % r.returncode
+for apply in (False, True):
+    code, out = run(cfg, apply=apply)
+    check("git fails, apply %s: one line each" % apply, all(len(said(out, rel)) == 1 for rel in FILES) and code == 1,
+          "exit %r, lines %r" % (code, [l for rel in FILES for l in said(out, rel)]))
+check("git fails: no value in any file", all(VALUE not in (text_of(proj, rel) or "") for rel in FILES),
+      "value in %r" % [rel for rel in FILES if VALUE in (text_of(proj, rel) or "")])
+
+# 6. A project folder that is a link to a subfolder of a repository is inside it: tracked files get no value, and after the
+# commands the values are written.
+if lib.sysutil.can_symlink():
+    top, cfg = project("linked")
+    sub = os.path.join(top, "sub")
+    commit(sub, *FILES)
+    link = os.path.join(TOY, "linked", "link")
+    sandbox.link(sub, link)
+    point(sub, cfg, link)
+    code, out = run(cfg)
+    table("a link into a repository", sub, out, code, FILES)
+    for rel in FILES:
+        for command in commands(out, rel):
+            subprocess.run(command.split(), cwd=link, capture_output=True, check=True)
+    code, out = run(cfg)
+    table("a link into a repository, after the commands", sub, out, code, ())
+else:
+    unarmed.append("a project folder that is a link to a subfolder of a repository")
+
+sandbox.cleanup(bool(failures))
+if failures:
+    print("%d of %d checks failed" % (len(failures), n_cases[0]))
+    sys.exit(1)
+if unarmed:
+    print("NOT RUN, NOT ARMED: %s (this system makes no symbolic link)" % ", ".join(unarmed))
+    sys.exit(77)
+print("ok: %d checks" % n_cases[0])
