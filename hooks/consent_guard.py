@@ -486,6 +486,9 @@ def nested_bodies(words, shells=NESTING_SHELLS):
     return []
 
 
+# A redirect: the descriptor in front, the operator and the target.
+REDIRECT = re.compile(r"(?:(?<![^\s;&|()])\d+|(?<!&)&)?(?:<<<|<<-?|<>|[<>]&|>>|>\||[<>])(?!\()[ \t]*"
+                      r"(?:'[^']*'|\"[^\"]*\"|[^\s;&|<>()])*")
 STAGE_SPLIT = re.compile(SEGMENT_SPLIT.pattern + "|" + PIPE.pattern)
 
 UNREADABLE_DIR = re.compile(r"[$`*?\[{(]")
@@ -928,7 +931,7 @@ def consent_commands(text, dirs, env=None, depth=0):
 def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen):
     dirs, env, groups = list(dirs), dict(env), []
     for i, seg in enumerate(segs):
-        seg, opens, closes = group_marks(seg)
+        seg, opens, closes = group_marks(" ".join(split_unquoted(seg, REDIRECT)))
         groups += [(kind, list(dirs), dict(env)) for kind in opens]
         words = ungroup(split_words(seg) or [])
         prev, nxt = (seps[i - 1].strip() if i else ""), (seps[i].strip() if i < len(seps) else "")
