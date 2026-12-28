@@ -239,7 +239,7 @@ project with `shared` pointing at it), so a `git pull` brings later changes of t
 not yours to edit through Plasma.
 
 On Windows Plasma writes Claude Code's hooks in exec form (the Python that runs Plasma, no shell), renders its deny rules in the form
-Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project it manages (Claude uses Git Bash, whose commands
+Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project it manages, not below a bots file (Claude uses Git Bash, whose commands
 the guard reads) and keeps secret files private to your account. Profiles (`plasma start @NAME`), the toolchain and the memory check run there too.
 What stays Linux-only for now: the consent window, skill-bench, the shell completion and the prune timer (on Windows a scheduled task, see
 [Cleaning up](#cleaning-up)); `plasma doctor` says so. What each harness gets is in `docs/harness-support.md`, and every command and doctor row is
@@ -392,7 +392,7 @@ and their types are `PROJECT_FIELDS` in `plasma/lib.py`, and `plasma sync` names
 or one it does not know, instead of guessing.
 
 A folder of agents, with one folder for each, takes a single file for all of them (`"type": "bots"`): every folder directly
-below gets the same guard, plugins and permissions, a new one at its first chat. Start from `examples/bots.claude.json`;
+below gets the same plugins and permissions, a new one at its first chat. Start from `examples/bots.claude.json`;
 [the agent guide](docs/agent-guide.md#a-folder-of-bots) says what such a file may hold.
 
 `plasma sync` writes the per-project keys in `~/.claude.json`, each project's `.claude/settings.local.json`,

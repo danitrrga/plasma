@@ -186,8 +186,8 @@ def settings_inputs(ctx, name, prof, pf, sel, registry, secrets):
     if deny_error:
         return deny_error + "\n"
     return Inputs(with_plasma_deny(with_plasma_deny(mcp.with_denied_tools(plugins.with_env(prof, secrets), sel, registry), denied),
-                                  # a project folder that is not there gets nothing, as in plasma_deny
-                                  tool_deny() if os.path.isdir(prof.get("project_path") or "") else []),
+                                  # a project folder that is not there gets nothing, as in plasma_deny; a bots file has no guard, for which the tool is denied
+                                  tool_deny() if os.path.isdir(prof.get("project_path") or "") and not lib.is_bots(prof) else []),
                   plugins.plans(prof), denied, notes)
 
 

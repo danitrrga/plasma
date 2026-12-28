@@ -98,30 +98,29 @@ A folder that holds one folder for each agent (the bots of a chat program, say) 
 `examples/bots.claude.json` to `config/projects/bots.claude.json` in the stack, write the folder that holds the agents' folders in `project_path`, and run `plasma sync --apply bots`.
 On each machine, add the file only after `plasma update` has brought a version that knows the type: an older one reads it as an ordinary project.
 
-- **What it may hold:** `type`, `project`, `project_path`, `command_guard`, `plugins`, `permissions` and `frozen`. Any other field is refused, and so is a plugin whose manifest has
-  `settings`, `ignore`, `worktrees` or `env`. The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
-- **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the command guard, the listed plugins, the file's own permissions and the deny rules on
+- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. List no plugin that works on a repository or needs a secret (`settings`, `ignore`, `worktrees` or
+  `env` in its manifest). The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
+- **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins, the file's own permissions and the deny rules on
   plasma's own folders. No server, secret, environment or skill choice of a project arrives there, and nothing else in the folder changes, but for one line in the `.git/info/exclude` of a folder that is a repository.
-- **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the hooks, the guard among them, follow a few seconds after the start,
+- **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the rules follow a few seconds after the start,
   and a plugin loads from the next start. A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
-  While any project file cannot be read, a folder that has a settings file stays as it is too, since it may be that project's; one that has none still gets the setup.
 - **A setup of its own for one bot:** give its folder a project file. It then has that one alone, and nothing of the bots file.
-- **Claude Code only.** A bot that runs on another agent program gets nothing from this file. On Windows Bash is the shell there: Claude Code's PowerShell tool is denied, since the guard does not read it.
+- **Claude Code only.** A bot that runs on another agent program gets nothing from this file.
+- **No command guard.** What may never happen is a deny rule under `permissions.deny`: it holds in full access too, where a program that runs the agents may answer Claude Code's questions with yes, an `ask` rule's and
+  the one before `rm -rf ~` included. Such a rule matches words: it stops accidents, not a script.
 
-**A folder of your own that no bot may write**, such as the one where you build plasma (the generated deny rules cover the installed copy, not that folder), needs two entries. For the file tools: an `Edit` rule in the bots
-file's `permissions.deny`, `"Edit(//srv/code/plasma/**)"`, on Windows `"Edit(//c/code/plasma/**)"`. For the shell: `harness_paths` in `config/guard/NAME.json` of the stack, NAME being the file's `project`:
-`{"harness_paths": [{"path": "~/code/plasma", "why": "changes go through a pull request"}]}`. `harness_paths` stops a write with the folder's path in the command (`>`, `cp`, `mv`, `rm`); it does not stop `cd` into the
-folder and then a relative path, nor `git commit` there.
+**A folder of your own that no bot may write**, such as the one where you build plasma (the generated deny rules cover the installed copy, not that folder), needs one `Edit` rule in the bots file's
+`permissions.deny`: `"Edit(//srv/code/plasma/**)"`, on Windows `"Edit(//c/code/plasma/**)"`. Section 6 says what such a rule covers.
 
-`plasma doctor bots` looks at every folder below (`### doctor: command guard`, `### doctor: powershell deny`, `### doctor: frozen drift`), and `plasma uninstall` takes the setup out of each.
+`plasma uninstall` takes the setup out of each folder: `plasma uninstall bots` once the bots file is deleted.
 
 ## 6. The write-deny boundary, and secrets
 
 What plasma denies an agent to write is layered, and the layers do not cover the same calls:
 
-- **`Edit` deny rules are native to Claude Code and cover the built-in file tools only** (`Edit`, `Write` and the tools that edit through them).
+- **`Edit` deny rules are native to Claude Code and cover the built-in file tools, and in a shell only a command that names the file** (a redirect, `cp`, `rm`, `Set-Content`: seen refused on Windows with 2.1.357).
   plasma writes `Edit(//<path>/**)` for the engine, the stack, `~/.plasma` and the harness's own files in every managed project but the one that is
-  allowed to change them. A shell command is not a file tool: the rule never sees it.
+  allowed to change them. A script that opens the file itself is not seen.
 - **K4 in `hooks/guard_tool_use.py` is the word-matching extra layer for Bash**, on while `command_guard` is true for the project. It is the default
   for new projects (`plasma project add`), and `--no-command-guard` opts a project out. Antigravity runs it in every folder while `integrations.agy` is
   true. A Codex session has no guard: plasma never writes it for Codex. The guard reads a command's words and refuses a write into a
@@ -312,7 +311,7 @@ Profiles, projects, hooks, `plasma.json` and credentials are never taken, and th
 ### plasma uninstall
 `plasma uninstall [NAME | --integration N] [--apply]` lists, then takes out, what plasma wrote: each value of the ownership record that is still unchanged, then what is plasma's by construction (skill links,
 the plugins' commands in `~/.local/bin`, a project's `.agents/skills` links, the guard hook entries, the copies of `AGENT-SYSTEM.md`), then plasma's SessionStart row and last the record. A value that was edited stays and is named on a `!` line.
-`--integration N` takes out one integration's share once it is off; `NAME` one frozen project's, its servers under a folder it was in before included. When its folder is not there (a link that is gone), what plasma wrote in it stays on record and the exit is 1: make the link again and run it again. Servers on record as another project's stay and are named. For a bots file the folders are those below its `project_path`: a settings file that was there before keeps what the person had in it, one that plasma made goes. A folder another project file resolves to, frozen or not, is left whole and named on a line, and the user-scope files
+`--integration N` takes out one integration's share once it is off; `NAME` one frozen project's, its servers under a folder it was in before included. When its folder is not there (a link that is gone), what plasma wrote in it stays on record and the exit is 1: make the link again and run it again. Servers on record as another project's stay and are named. A folder another project file resolves to, frozen or not, is left whole and named on a line, and the user-scope files
 stay when the project's folder is the home or above it; while a project file cannot be read, `NAME` is refused: repair that file first. The checkout stays, and so do the
 install script's files in `~/.local/bin` and its PATH entry, the plugins' marketplace entries in Claude Code, a project's server that has a registry name and is not on the record, the credentials, the data and the stack: the command prints how to remove each one (on Windows for PowerShell) and never runs it.
 On Windows, remove the worktrees that hold a copy of a project's settings file first (`### doctor: worktree include`): the uninstall does not look in them, and the hooks in a copy start from plasma's folder, so once that folder is gone they fail there.
@@ -420,7 +419,7 @@ project's own skills never show. Fix: `git init` in the nested project's folder 
 
 ### doctor: frozen drift
 For each frozen project, the keys of `settings.local.json` that differ from what plasma would write if it were not frozen. A WARN names them: Claude Code rewrites that file itself (approvals, permissions), so
-drift is expected. A frozen bots file is compared in each folder below it, and the row is a SKIP when there is none. A FAIL means a frozen project exists and none could be compared. Fix: lift `frozen` in the project file to bring the file back to the generator's output, or leave it.
+drift is expected. A FAIL means a frozen project exists and none could be compared. Fix: lift `frozen` in the project file to bring the file back to the generator's output, or leave it.
 
 ### doctor: instruction files
 A block that another tool wrote into a project's AGENTS.md or CLAUDE.md (turbo, `next dev`, a `<!-- BEGIN:name -->` marker) is a WARN with its file and line. A project folder with no AGENTS.md or CLAUDE.md is a SKIP (NOT RUN, NOT ARMED: add one); a FAIL means files exist and none could be read. plasma never writes
@@ -435,8 +434,7 @@ one, move what it lacks into it and then remove the CLAUDE.md. For the size, tri
 
 ### doctor: command guard
 For every project with `command_guard: true`: the PreToolUse entry of `hooks/guard_tool_use.py` is in its `settings.local.json`, the guard's config in the stack (`config/guard/NAME.json`) parses, and the wired command
-refuses a canary (`cat ~/.npmrc`) and allows `git status`. The line is named `guard NAME`. For a bots file (section 5) the entry is looked at in every folder
-below it: a FAIL line for each folder that is not in order, a PASS that says how many it looked at, a SKIP while there is no folder; both name the folders the file leaves alone. Fix: `plasma sync --apply NAME`; if the entry is there, `hooks/guard_tool_use.py` itself does not refuse and the engine is at fault.
+refuses a canary (`cat ~/.npmrc`) and allows `git status`. The line is named `guard NAME`. Fix: `plasma sync --apply NAME`; if the entry is there, `hooks/guard_tool_use.py` itself does not refuse and the engine is at fault.
 
 ### doctor: worktree guard
 For every project with `worktree_guard` on: exactly the canonical entry (matcher included) is wired and a probe in a toy worktree is refused as it should. A FAIL when no project turns it on and it was asked for.
@@ -484,7 +482,7 @@ with no one to ask must exit 2 with `CONSENT_UNATTENDED:`) fails. On Windows and
 
 ### doctor: powershell deny
 Windows only: each managed project's `settings.local.json` has the deny rule for Claude Code's PowerShell tool (Claude uses Git Bash, whose commands the guard reads). A FAIL names the project; fix: `plasma sync --apply NAME`.
-A bots file has a line of its own: how many folders below it were looked at, a FAIL for each one without the rule, a SKIP while there is none. A SKIP elsewhere.
+A bots file does not deny it and is left out. A SKIP elsewhere.
 
 ### doctor: worktree include
 Windows only, a SKIP elsewhere: the main checkout of each managed project names `.claude/settings.local.json` in `.worktreeinclude`, the list of files that Orca and Claude Code copy into each new worktree before the agent starts, so the
