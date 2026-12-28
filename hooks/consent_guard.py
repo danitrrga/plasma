@@ -840,8 +840,11 @@ def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen
             env["PWD"] = dirs[0]
         else:
             env.pop("PWD", None)
+        # A shell named in the command runs what a substitution prints: `bash <(echo "...")`.
+        fed = [w for w in words if os.path.basename(w) in NESTING_SHELLS][:1]
         for body in bodies[i]:
-            items.extend(consent_commands(body, dirs, env, depth + 1, shell))
+            for line in [body] + nested_bodies(fed + (split_words(body) or []) if fed else []):
+                items.extend(consent_commands(line, dirs, env, depth + 1, shell))
         if len(words) == 1 and ASSIGNMENT.match(words[0]):
             k, v = words[0].split("=", 1)
             v = expand(v, env)
