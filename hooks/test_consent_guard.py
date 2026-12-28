@@ -1142,8 +1142,20 @@ CONSENT_MATCH = [
     ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
     ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),
     ("push to feature split over two lines", "Bash", _sh("git push origin fea\\\nture"), A_A, None),
+    # ---- a heredoc delimiter with a blank, a separator or `$()` in it. Red while the delimiter was not masked: the three
+    # rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the two
+    # `$()` rows, "got rc=2 CONSENT_ERROR: the consent rules failed on this call (StopIteration: )".
+    ("push with a heredoc whose delimiter holds a blank", "Bash", _sh("git push origin main <<'END OF'\nnote\nEND OF"), A_A, _push_a),
+    ("push whose refspec follows a heredoc whose delimiter holds a ;", "Bash", _sh("git push <<'a;b' origin main\nnote\na;b"), A_B,
+     lambda w: ["push to origin/main: main ("]),
+    ("command gh pr merge with a heredoc whose delimiter holds a blank", "Bash", _sh('gh pr merge <<"END OF"\nnote\nEND OF'), A_A,
+     _cmd("gh pr merge")),
+    ("push to feature with a heredoc whose delimiter holds a blank", "Bash",
+     _sh("git push origin feature <<'END OF'\nnote\nEND OF"), A_A, None),
+    ("a heredoc whose quoted delimiter holds $()", "Bash", _sh("cat <<'a$()b'\npush\na$()b"), A_A, None),
+    ("a heredoc whose delimiter is $ before ()", "Bash", _sh("cat <<$()\npush"), A_A, None),
     # ---- an MCP tool that writes to production
-    ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
+    ("mcp execute_sql","mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),
     ("mcp execute_sql from another project's directory", "mcp__db-toy__execute_sql", {"query": "delete from t"}, A_OUT,
      lambda w: ["query: delete from t"]),

@@ -778,10 +778,11 @@ def read_shell(text, shell=False, expanded=False, clean=False):
                 continue
         elif t in ("${", '"') or t == "(" and command:
             stack.append({"${": ("}", literal), '"': ('"', True), "(": (")", False)}[t])
+        opener = command and m.lastindex  # its delimiter may hold quotes, blanks and separators: none of them cut
         quoted = t[0] in "\\'\"$" or closer in ('"', "}")
-        emit(t, "x" * len(t) if quoted else t)
+        emit(t, "<<" + "x" * (len(t) - 2) if opener else "x" * len(t) if quoted else t)
         fresh = fresh or command and t in " \t\r\n;&|("
-        if command and m.lastindex:
+        if opener:
             heredocs.append(m)
         elif command and t == "\n" and heredocs:
             for dash, word in [h.group(1, 2) for h in heredocs]:
