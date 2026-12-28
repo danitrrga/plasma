@@ -457,12 +457,13 @@ def group_marks(seg):
     if s.strip() == "}":
         return "", opens, ["}"]
     s, bare, _ = read_shell(s, clean=True)
-    bare = bare.replace(SUBSTITUTED, "xxx")
-    closes = [")"] * max(0, bare.count(")") - bare.count("("))
-    for _ in closes:  # what follows the last one may be a pipe
-        at = bare.rindex(")")
-        s, bare = s[:at] + " " + s[at + 1:], bare[:at] + " " + bare[at + 1:]
-    return s, opens, closes
+    closes, depth = [], 0
+    for at, c in enumerate(bare.replace(SUBSTITUTED, "xxx")):  # what follows an unmatched one may be a pipe into another group
+        depth += 1 if c == "(" else -1 if c == ")" else 0
+        if depth < 0:
+            s, depth = s[:at] + " " + s[at + 1:], 0
+            closes.append(")")
+    return s, opens + ["("] * depth, closes  # a group opened behind a pipe is closed by a later `)`
 
 
 def ungroup(words):
@@ -735,7 +736,9 @@ def read_shell(text, shell=False, expanded=False, clean=False):
     what text prints. `expanded`: text is a heredoc body the shell expands, where a quote and a # are plain text.
     `clean`: text is a piece of what this returned, so a # in it starts no comment."""
     out, mask, found = [], [], []
-    heredocs, stack, sub = [], [], None  # stack: (what closes it, whether a quote and a # are plain text in it)
+    # stack: (what closes it, whether a quote and a # are plain text in it, whether that closer is part of a word: bash
+    # starts no comment behind the `)` of a substitution or of `x=(...)`)
+    heredocs, stack, sub = [], [], None
     i, fresh = 0, True  # fresh: a word may start here; sub: the outermost open substitution, (its depth, its start in out)
 
     def emit(plain, masked):
@@ -749,10 +752,11 @@ def read_shell(text, shell=False, expanded=False, clean=False):
         found.append(body)
 
     while i < len(text):
-        closer, literal = stack[-1] if stack else ("", expanded)
+        closer, literal, _ = stack[-1] if stack else ("", expanded, False)
         command = not literal and closer != "}"
         m = (QUOTED_TOKEN if literal else SHELL_TOKEN).match(text, i)
         t, i, starts, fresh = m.group(), m.end(), fresh, False
+        in_word = False
         if t in ("\\\n", "\\\r\n"):
             fresh = starts
             continue
@@ -765,23 +769,24 @@ def read_shell(text, shell=False, expanded=False, clean=False):
             close(len(out) - 1)
             continue
         if t in ("$(", "<(", ">("):
-            stack.append((")", False))
+            stack.append((")", False, True))
             fresh = True
             if not sub:
                 sub = (len(stack), len(out))
                 continue
         elif t == closer:
-            stack.pop()
+            in_word = stack.pop()[2]
             if sub and len(stack) < sub[0]:
                 close(sub[1])
                 sub = None
                 continue
         elif t in ("${", '"') or t == "(" and command:
-            stack.append({"${": ("}", literal), '"': ('"', True), "(": (")", False)}[t])
+            stack.append({"${": ("}", literal, True), '"': ('"', True, True), "(": (")", False, not starts)}[t])
+        opener = command and m.lastindex  # its delimiter may hold quotes, blanks and separators: none of them cut
         quoted = t[0] in "\\'\"$" or closer in ('"', "}")
-        emit(t, "x" * len(t) if quoted else t)
-        fresh = fresh or command and t in " \t\r\n;&|("
-        if command and m.lastindex:
+        emit(t, "<<" + "x" * (len(t) - 2) if opener else "x" * len(t) if quoted else t)
+        fresh = fresh or command and t in " \t\n;&|()" and not in_word
+        if opener:
             heredocs.append(m)
         elif command and t == "\n" and heredocs:
             for dash, word in [h.group(1, 2) for h in heredocs]:
@@ -806,10 +811,6 @@ def read_shell(text, shell=False, expanded=False, clean=False):
     if sub:
         close(sub[1])
     return "".join(out), "".join(mask), tuple(found)
-
-
-# What may run the text of a heredoc: a shell, a script's name (`p.sh`), or making a file runnable.
-SHELL_NAME = re.compile(r"(?<![\w-])(?:%s|ssh|eval|source|chmod)(?![\w-])|(?:^|[\s;&|(])\.\s" % "|".join(CONSENT_SHELLS))
 
 
 def consent_commands(text, dirs, env=None, depth=0, shell=False):

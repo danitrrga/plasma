@@ -1107,8 +1107,11 @@ CONSENT_MATCH = [
     ("push of a branch with a quoted # in its name", "Bash", _sh("git push origin 'fix#1'"), A_A, None),
     # ---- a substitution counts only where a shell runs it. Red before, by the same probe: "$() of a push in a quoted
     # commit message" and the two rows of a quoted heredoc that no shell runs asked: "push to origin/main: main ...".
+    # Of the rows that ask, "push in <()" and the three quoted heredocs a shell runs failed before substitutions were read
+    # at all: "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)". The control asked then
+    # too: the cut at its `;` left `git push origin main)`, and the `)` was taken off.
     ("push in <()", "Bash", _sh("<(git push origin main)"), A_A, _push_a),
-    ("push in $() after a separator", "Bash", _sh("x=$(true; git push origin main)"), A_A, _push_a),
+    ("push in $() after a separator (control)", "Bash", _sh("x=$(true; git push origin main)"), A_A, _push_a),
     ("$() of a push in a quoted heredoc run by bash", "Bash", _sh("bash <<'EOF'\nx=$(git push origin main)\nEOF"), A_A, _push_a),
     ("$() of a push in a quoted heredoc that bash -c runs", "Bash",
      _sh("bash -c \"$(cat <<'EOF'\nx=$(git push origin main)\nEOF\n)\""), A_A, _push_a),
@@ -1137,13 +1140,48 @@ CONSENT_MATCH = [
     ("push in a subshell, piped", "Bash", _sh("(git push origin main) | tail -3"), A_A, _push_a),
     ("command gh pr merge in a subshell, redirected", "Bash", _sh("(gh pr merge) >merge.log"), A_A, _cmd("gh pr merge")),
     ("push to feature in a subshell, redirected", "Bash", _sh("(git push origin feature) 2>&1"), A_A, None),
+    # ---- a subshell piped into another: the `)` to take off is the unmatched one, not the last. Red while the last one
+    # was taken: the three rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter
+    # calls: 0)". The control got the same while the group opened behind the pipe was not counted.
+    ("push in a subshell piped into a subshell", "Bash", _sh("(git push origin main) | (tee /tmp/log)"), A_A, _push_a),
+    ("command gh pr merge in a subshell piped into a subshell", "Bash", _sh("(gh pr merge) | (tee /tmp/log)"), A_A,
+     _cmd("gh pr merge")),
+    ("push in a subshell piped into a subshell of two commands", "Bash", _sh("(git push origin main) | (cat; true)"), A_A, _push_a),
+    ("push to feature in a subshell piped into a subshell", "Bash", _sh("(git push origin feature) | (tee /tmp/log)"), A_A, None),
+    ("push after a cd, past two subshells piped (control)", "Bash",
+     lambda w: {"command": "(cd %s; (true) | (true; true); git push origin main)" % w.a}, A_OUT, _push_a),
     # ---- a word split over two lines. Red before, by the same probe: the first two rows matched [].
     ("push to a branch split over two lines", "Bash", _sh("git push origin ma\\\nin"), A_A, _push_a),
     ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
     ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),
     ("push to feature split over two lines", "Bash", _sh("git push origin fea\\\nture"), A_A, None),
+    # ---- a comment behind the `)` of a group. Behind the `)` of a substitution inside another one, or of an array
+    # assignment, bash reads a `#` as part of the word, and what follows it runs. Red while no `)` started a word: the
+    # first two rows, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)". The two
+    # controls got the same while every `)` started one.
+    ("push with a comment right behind a subshell", "Bash", _sh("(git push origin)#release"), A_A, _push_head),
+    ("push with a comment with an apostrophe right behind a subshell", "Bash", _sh("(git push origin main)#it's"), A_A, _push_a),
+    ("push to feature, main in the comment right behind a subshell", "Bash", _sh("(git push origin feature)#main"), A_A, None),
+    ("push after a # behind a nested $() (control)", "Bash",
+     _sh("out=$(echo $(date)#1; git push origin main)"), A_A, _push_a),
+    ("push after a # behind an array assignment (control)", "Bash", _sh("x=(a)#; git push origin main"), A_A, _push_a),
+    # ---- a carriage return ends no word, so a `#` behind one starts no comment. Red while it ended one: "wanted rc=2
+    # 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)".
+    ("push behind a # that follows a carriage return", "Bash", _sh("echo a \r# b; git push origin main"), A_A, _push_a),
+    # ---- a heredoc delimiter with a blank, a separator or `$()` in it. Red while the delimiter was not masked: the three
+    # rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the two
+    # `$()` rows, "got rc=2 CONSENT_ERROR: the consent rules failed on this call (StopIteration: )".
+    ("push with a heredoc whose delimiter holds a blank", "Bash", _sh("git push origin main <<'END OF'\nnote\nEND OF"), A_A, _push_a),
+    ("push whose refspec follows a heredoc whose delimiter holds a ;", "Bash", _sh("git push <<'a;b' origin main\nnote\na;b"), A_B,
+     lambda w: ["push to origin/main: main ("]),
+    ("command gh pr merge with a heredoc whose delimiter holds a blank", "Bash", _sh('gh pr merge <<"END OF"\nnote\nEND OF'), A_A,
+     _cmd("gh pr merge")),
+    ("push to feature with a heredoc whose delimiter holds a blank", "Bash",
+     _sh("git push origin feature <<'END OF'\nnote\nEND OF"), A_A, None),
+    ("a heredoc whose quoted delimiter holds $()", "Bash", _sh("cat <<'a$()b'\npush\na$()b"), A_A, None),
+    ("a heredoc whose delimiter is $ before ()", "Bash", _sh("cat <<$()\npush"), A_A, None),
     # ---- an MCP tool that writes to production
-    ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
+    ("mcp execute_sql","mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),
     ("mcp execute_sql from another project's directory", "mcp__db-toy__execute_sql", {"query": "delete from t"}, A_OUT,
      lambda w: ["query: delete from t"]),
