@@ -83,6 +83,14 @@ touch: `frozen` (plasma writes nothing), `writes_tracked_files` (plasma may writ
 `command_guard` and `worktree_guard` (the hooks of section 6; while the guard is on, a key or entry of a `worktree_guard` object that its hook refuses is an
 error like a wrong type), `memory` (a backend, below) and `shared` (a team's file inside the repository).
 
+What many project files would repeat goes into `skill_keep` of `config/plasma.json`: `common_fields` (`{field: value}`) is what every project has
+whose file does not say it, and `plugin_fields` (`{plugin: {field: value}}`) the same for each project whose `plugins` (its own or its shared
+file's) list that plugin, before `common_fields`. A field the file says stands, except that two objects (`env`, `hooks`) are joined key by key
+and the file's key wins, so `"hooks": {"SessionStart": []}` turns one event of a default off. A field the shared file sets is the team's, whole.
+`_` keys are notes, a bots file takes nothing, and `common_exclude` does not reach these tables. `plasma config` reads the value with the
+defaults on it and writes a plain field. A default of the wrong type stops `plasma sync` with one line that names `config/plasma.json`.
+`production` and an object `worktree_guard` cannot be defaults: their hooks read the project file alone.
+
 A session profile (`@NAME`) is a variant of one project: its own skills, servers, permissions and env, passed to `claude` by flags, so no
 file of the project is written and two windows run two profiles. `plasma new @NAME` makes one, `plasma start @NAME` runs it, `plasma switch` changes
 the one a session runs, `plasma run @NAME "PROMPT"` runs one headless.

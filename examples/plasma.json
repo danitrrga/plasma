@@ -16,6 +16,8 @@
       "allow": []
     },
     "common_env": {},
+    "common_fields": {},
+    "plugin_fields": {},
     "common_plugins": [],
     "common_opt_out": {},
     "common_exclude": []
