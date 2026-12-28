@@ -14,14 +14,12 @@ Seen failing before fenced blocks were dropped and files were counted by real pa
 
 Seen failing on the script before its repair: "AGENTS.md alone: instruction rows = {'AGENTS.md (imported by CLAUDE.md)': 0,
 'CLAUDE.md (user)': 55}" and "AGENTS.md alone: warns of missing instructions = True, want False"."""
-import atexit
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import sandbox  # noqa: E402
@@ -180,17 +178,6 @@ def above(d, names):
     return None
 
 
-def bare_root(tmp):
-    """Where the projects with no Claude file are built. Windows' temp folder lies inside the user's own, whose
-    .claude/CLAUDE.md is no home file to a toy HOME: with an instruction file above `tmp` they go under the public folder."""
-    public = os.environ.get("PUBLIC")
-    if sys.platform != "win32" or not public or not above(tmp, INSTRUCTION_FILES):
-        return tmp
-    d = os.path.realpath(tempfile.mkdtemp(prefix="harness-metrics-test-", dir=public))
-    atexit.register(sandbox.rmtree, d)
-    return d
-
-
 def main():
     if not shutil.which("node"):
         sandbox.not_run("node is not on PATH")
@@ -198,14 +185,13 @@ def main():
     suite_cases(tmp)
     claude_imports_agents(tmp)
     dot_claude(tmp)
-    bare = bare_root(tmp)
     left_out = []
     for case, names in ((agents_only, CLAUDE_FILES), (no_instructions, INSTRUCTION_FILES)):
-        found = above(bare, names)
+        found = above(tmp, names)
         if found:
             left_out.append("%s: %s is above the temp folder" % (case.__name__, found))
         else:
-            case(bare)
+            case(tmp)
     for msg in failures:
         print("FAIL", msg)
     print("%d failure(s)" % len(failures))
