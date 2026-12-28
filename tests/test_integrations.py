@@ -254,9 +254,9 @@ check("codex off: the writer says NOT RUN, NOT ARMED and writes no file",
       isinstance(line, str) and "NOT RUN, NOT ARMED" in line and "codex" in line and not os.path.exists(h.CODEX_HOOKS),
       "line %r, hooks.json exists %s" % (line, os.path.exists(h.CODEX_HOOKS)))
 
-# 7b. Codex gets no hooks from plasma. With codex on the writer writes no row, takes out only the entries
+# 7b. Codex gets the hook for sensitive files alone. With codex on the writer takes out only the entries
 # whose command is exactly one plasma wrote (a user_hooks row that lists codex among its agents included),
-# leaves every other entry, event and key as it was, and leaves a file that is absent absent. Red before
+# leaves every other entry, event and key as it was, and writes the hook for sensitive files alone. Red before
 # (the writer mirrored the shared rows into the file): "codex on, no file: the writer writes none: line
 # '... -> appended SessionStart <plasma row>.py; ...', hooks.json exists True"; "every entry holding
 # a command plasma wrote is gone: left [... 'python3 .../<plasma row>.py' ...]"; "a file with no
@@ -267,8 +267,8 @@ cfg_stop = {"event": "Stop", "command": "python3 <ROOT>/toy_codex_stop.py", "tim
             "marker": "toy_codex_stop.py", "matcher": None, "agents": ["claude", "codex"]}
 h = toy_settings(8, user_hooks=[cfg_row, cfg_stop])
 line = attempt(h.write_codex_hooks, ctx)
-check("codex on, no file: the writer writes none and says nothing changed",
-      isinstance(line, str) and "already current" in line and not os.path.exists(h.CODEX_HOOKS),
+check("codex on, no file: the writer writes the hook for sensitive files alone",
+      isinstance(line, str) and line.count("appended") == 1 and h.SENSITIVE in line and os.path.exists(h.CODEX_HOOKS),
       "line %r, hooks.json exists %s" % (line, os.path.exists(h.CODEX_HOOKS)))
 if os.path.exists(h.CODEX_HOOKS):
     os.remove(h.CODEX_HOOKS)
@@ -295,12 +295,12 @@ check("codex on, dry-run: the writer says what it would take out and writes noth
 line = attempt(h.write_codex_hooks, ctx)
 with open(h.CODEX_HOOKS, encoding="utf-8") as fh:
     after = json.load(fh)
-left = sorted(c for ev in after.get("hooks", {}) for c, _, _ in entries(after, ev))
+left = sorted(c for ev in after.get("hooks", {}) for c, _, _ in entries(after, ev) if h.SENSITIVE not in c)
 check("codex on: every entry holding a command plasma wrote is gone, and nothing else",
       left == ["node /opt/herdr/notify.js", "node /other/codex-hook.js", "python3 /x/desktop_notify.py"],
       "left %r; line %r" % (left, line))
 check("codex on: an event that held only plasma's entries is gone, a foreign event and key stay",
-      sorted(after.get("hooks", {})) == ["Notification", "UserPromptSubmit"] and after.get("theme") == "toy",
+      sorted(after.get("hooks", {})) == ["Notification", "PreToolUse", "UserPromptSubmit"] and after.get("theme") == "toy",
       "events %r, theme %r" % (sorted(after.get("hooks", {})), after.get("theme")))
 check("codex on: the line says what was dropped", isinstance(line, str) and "dropped" in line, "line %r" % (line,))
 before = open(h.CODEX_HOOKS, "rb").read()
@@ -312,11 +312,11 @@ if os.path.exists(h.CODEX_HOOKS + ".bak"):
     os.remove(h.CODEX_HOOKS + ".bak")
 with open(h.CODEX_HOOKS, "w", encoding="utf-8") as fh:
     json.dump({"hooks": {"UserPromptSubmit": [group("node /opt/herdr/notify.js", 5)]}}, fh)
-before = open(h.CODEX_HOOKS, "rb").read()
 line = attempt(h.write_codex_hooks, ctx)
-check("codex on: a file with no entry of plasma's is not rewritten, and gets no .bak",
-      open(h.CODEX_HOOKS, "rb").read() == before and not os.path.exists(h.CODEX_HOOKS + ".bak"), "line %r" % (line,))
-os.remove(h.CODEX_HOOKS)
+check("codex on: a foreign entry stays beside the hook", entries(json.load(open(h.CODEX_HOOKS, encoding="utf-8")), "UserPromptSubmit") == [("node /opt/herdr/notify.js", None, 5)], "line %r" % (line,))
+for f in (h.CODEX_HOOKS, h.CODEX_HOOKS + ".bak"):
+    if os.path.exists(f):
+        os.remove(f)
 
 # 8. write_user_settings settles: the second run is already current, and its line carries no proxy fragment.
 h = toy_settings(9)
@@ -346,14 +346,14 @@ cdoc = {"hooks": {"PreToolUse": [group(own, 5, "Write|Edit")]}}
 attempt(h.reconcile, doc, h.CLAUDE)
 attempt(h.drop_codex_entries, cdoc)
 check("stranger: GSD's own gsd-prompt-guard.js and scanner entries stay as they are, plasma's scanner row is added beside",
-      entries(doc, "PreToolUse") == [(own, "Write|Edit", 5)]
+      entries(doc, "PreToolUse")[0] == (own, "Write|Edit", 5)
       and entries(doc, "PostToolUse") == [(scan, "Read", 5), (lib.hook_command("node", h.HOOK_DIR + "/read-injection-scanner.js"), "Read", 10)],
       "PreToolUse %r, PostToolUse %r" % (entries(doc, "PreToolUse"), entries(doc, "PostToolUse")))
 check("stranger: codex's file keeps the GSD entry too", entries(cdoc, "PreToolUse") == [(own, "Write|Edit", 5)],
       "%r" % (entries(cdoc, "PreToolUse"),))
-check("stranger: no plasma row besides the core scanner row lands in the file",
+check("stranger: no plasma row besides the two core rows lands in the file",
       not [c for ev in doc["hooks"] for c, _, _ in entries(doc, ev)
-           if (h.HOOK_DIR in c and "read-injection-scanner" not in c) or "memory_doctor" in c],
+           if (h.HOOK_DIR in c and "read-injection-scanner" not in c and h.SENSITIVE not in c) or "memory_doctor" in c],
       "commands %r" % (sorted({c for ev in doc["hooks"] for c, _, _ in entries(doc, ev)}),))
 h = toy_settings(22, house_hooks=True)
 m = {r[3] for r in h.USER_HOOKS} | {r[3] for r in h.OFF_HOOKS}
@@ -365,10 +365,11 @@ got = [(r[0], r[3], r[2], r[4], r[5], r[1]) for r in h.USER_HOOKS]
 BOTH_A = ("claude", "codex")
 want = [
     ("PostToolUse", SCAN_MARKER, 10, "Read", BOTH_A, lib.hook_command("node", h.HOOK_DIR + "/read-injection-scanner.js")),
+    ("PreToolUse", h.SENSITIVE, 15, "Bash|PowerShell|Monitor|Read|Grep", BOTH_A, lib.hook_command("python3", h.HOOK_DIR + "/sensitive_files.py", isolate=True)),
 ]
-check("full config: today's rows, in today's order (read scanner, session sync)",
+check("full config: today's rows, in today's order (read scanner, sensitive files, session sync)",
       [g for g in got if g[1] != "plasma session-start"] == want
-      and [g[1] for g in got] == [SCAN_MARKER, "plasma session-start"],
+      and [g[1] for g in got] == [SCAN_MARKER, h.SENSITIVE, "plasma session-start"],
       "got %r" % (got,))
 
 # 11. An event list that plasma's own removal empties goes with its key; one that was empty before, or
@@ -413,7 +414,7 @@ line = attempt(h.write_user_settings, ctx)
 off_doc = read_json_file(h.USER_SETTINGS)
 check("on, apply, off, apply: no event key left empty by plasma",
       [c for c, _, _ in entries(off_doc, "PostToolUse")] == [lib.hook_command("node", h.HOOK_DIR + "/read-injection-scanner.js")]  # the core scanner row stays
-      and empty_keys(off_doc) == ["SessionEnd"] and "PreToolUse" not in off_doc["hooks"],
+      and empty_keys(off_doc) == ["SessionEnd"] and [h.SENSITIVE in c for c, _, _ in entries(off_doc, "PreToolUse")] == [True],
       "empty keys %r, events %r, line %r" % (empty_keys(off_doc), sorted(off_doc["hooks"]), line))
 check("on, apply, off, apply: the user's own empty list and empty group stay, a foreign entry keeps its event",
       off_doc["hooks"].get("SessionEnd") == [] and off_doc["hooks"].get("PostCompact") == [{"hooks": []}]
@@ -428,7 +429,7 @@ mid = {"hooks": {"PreToolUse": [group(OLD_CONSENT(h.HOOK_DIR), 300, "Bash|mcp__.
                                 group(mine, 5, "Bash")],
                  "Stop": [group(foreign_stop, 5)]}}
 attempt(h.reconcile, mid, h.CLAUDE)
-left = [c for c, _, _ in entries(mid, "PreToolUse")]
+left = [c for c, _, _ in entries(mid, "PreToolUse") if h.SENSITIVE not in c]
 check("consent off: the old (no -P) row goes -- %r" % (left,), OLD_CONSENT(h.HOOK_DIR) not in left)
 check("consent off: the row with -P goes -- %r" % (left,), CONSENT_CMD(h.HOOK_DIR) not in left)
 check("consent off: another row of the file is untouched -- %r" % (left,),
@@ -460,7 +461,7 @@ h = toy_settings(33, integrations=ON)
 keep = {"hooks": {"PreToolUse": [group(OLD_CONSENT(h.HOOK_DIR), 300, "Bash|mcp__.*")]}}
 attempt(h.reconcile, keep, h.CLAUDE)
 check("consent on: the old row is replaced by one with -P (control)",
-      [c for c, _, _ in entries(keep, "PreToolUse")] == [CONSENT_CMD(h.HOOK_DIR)], entries(keep, "PreToolUse"))
+      [c for c, _, _ in entries(keep, "PreToolUse") if h.SENSITIVE not in c] == [CONSENT_CMD(h.HOOK_DIR)], entries(keep, "PreToolUse"))
 # controls that already held: the codex file's drop and a project's settings.local.json
 cx = {"hooks": {"Stop": [group(next(iter(sorted(h.codex_commands()))), 5)], "Own": []}}
 attempt(h.drop_codex_entries, cx)

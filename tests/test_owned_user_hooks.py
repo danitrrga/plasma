@@ -197,7 +197,7 @@ for which, path in (("claude", SETTINGS), ("codex", CODEX)):
     check("%s: the other row's entry stays" % tag, KEEP_CMD in cmds(path), cmds(path))
     check("%s: the claim goes with the entry" % tag,
           not any(c["at"][2] == GONE_CMD for c in registry(path) or []), registry(path))
-    check("%s: no PreToolUse key is left behind by the emptied event" % tag, "PreToolUse" not in load(path)["hooks"], load(path))
+    check("%s: of PreToolUse only the core row is left" % tag, [hooks.SENSITIVE in lib.hook_text(e) for g in load(path)["hooks"]["PreToolUse"] for e in g["hooks"]] == [True], load(path))
     line = run(h, which)
     check("%s: and the next run is already current" % tag, "already current" in str(line), line)
 
@@ -271,11 +271,12 @@ for which, path in (("claude", SETTINGS), ("codex", CODEX)):
 
 GONE_CMD, KEEP_CMD = ROW_GONE, ROW_KEEP  # the loop above renamed them per agent
 
-# 8. the Codex file with codex_harness off: no record is made, and one that exists for the file is emptied
-# with the entries (else the doctor would call every taken-out entry a hand edit).
+# 8. the Codex file with codex_harness off: the record holds the row for sensitive files alone, and the claims of the
+# others go with the entries (else the doctor would call every taken-out entry a hand edit).
 h = world(harness=False)
 run(h, "codex")
-check("codex_harness false: no record is written: registry exists %s" % os.path.exists(REGISTRY), not os.path.exists(REGISTRY))
+only = lambda: [hooks.SENSITIVE in c["at"][2] for c in registry(CODEX) or []] == [True]
+check("codex_harness false: only the row for sensitive files is recorded", only(), registry(CODEX))
 h = world(harness=True)
 run(h, "codex")
 run(h, "claude")
@@ -283,7 +284,7 @@ check("control: codex_harness true claims the Codex file", bool(registry(CODEX))
 h = world(harness=False, keep=True)
 line = run(h, "codex")
 check("true -> false: the entries are out", hooks._agent_line(ROW_KEEP, "codex") not in cmds(CODEX), line)
-check("true -> false: the Codex claims go with them: %r" % (registry(CODEX),), not registry(CODEX), line)
+check("true -> false: the Codex claims go with them: %r" % (registry(CODEX),), only(), line)
 check("true -> false: the Claude file's claims stay", bool(registry(SETTINGS)), registry(SETTINGS))
 r = doctor()
 check("true -> false: the doctor does not call the taken-out entries a hand edit -- %r" % (r,), r.level == "PASS", r)

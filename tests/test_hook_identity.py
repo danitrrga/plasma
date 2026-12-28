@@ -274,7 +274,7 @@ def recheck_cases():
     with open(os.path.join(pp, ".claude", "settings.local.json"), "w", encoding="utf-8") as fh:
         json.dump({"permissions": {"deny": "PowerShell"}}, fh)
     with open(os.path.join(lib.PROJECTS, "denyproj.claude.json"), "w", encoding="utf-8") as fh:
-        json.dump({"project": "denyproj", "project_path": pp}, fh)
+        json.dump({"project": "denyproj", "project_path": pp, "command_guard": True}, fh)
     saved_win = sysutil.WINDOWS
     try:
         sysutil.WINDOWS = True

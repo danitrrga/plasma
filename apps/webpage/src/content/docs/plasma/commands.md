@@ -199,6 +199,17 @@ plasma run @docs "Write the release notes of version 2.1"
 | `--timeout SECONDS` | Stop the task after this many seconds and exit with code `124`; defaults to `1800` (30 minutes). |
 | `--json` | Print Claude Code's full JSON result, including cost and session ID, instead of only the final answer. |
 
+## `plasma secrets`
+
+Tells you whether agents see [sensitive files](/docs/the-guard/#sensitive-files), and switches it. Run it in your own terminal; an agent cannot.
+
+| Form | What it does |
+|---|---|
+| `plasma secrets` | Say how it stands. |
+| `plasma secrets off` | Let every agent see them for one hour. |
+| `plasma secrets off --stay` | Let every agent see them until `plasma secrets on`. |
+| `plasma secrets on` | Close them again. |
+
 ## `plasma lock`
 
 Record the installed versions of plugins, external skills, and servers in `~/stack/config/plasma.lock.json` so you or teammates can see what versions ran on this machine. Only records versions; it installs and pins nothing.

@@ -19,13 +19,13 @@ Switches for optional integrations (Claude Code is always on and has no switch);
 
 In a new file: `false`.
 
-Links skills into each project's `.agents/skills` for Codex (`plasma init` turns it on when `codex` is found; hooks, servers, and deny rules also require `codex_harness`). Leaving it `true` on a machine without `codex` on `PATH` fails the `integrations` check.
+Links skills into each project's `.agents/skills` for Codex (`plasma init` turns it on when `codex` is found; the hook for sensitive files comes with it, other hooks, servers, and deny rules also require `codex_harness`). Leaving it `true` on a machine without `codex` on `PATH` fails the `integrations` check.
 
 ### `integrations.agy`
 
 In a new file: `false`.
 
-Sets up Antigravity (`agy`) with skills, Plasma's guard hook, secret-read deny rules, and per-project tool servers. Leaving it `true` when `agy` is not on `PATH` fails the `integrations` check.
+Sets up Antigravity (`agy`) with skills, the hook for sensitive files, secret-read deny rules, and per-project tool servers. Leaving it `true` when `agy` is not on `PATH` fails the `integrations` check.
 
 ### `integrations.consent`
 
@@ -88,7 +88,7 @@ Edits to this file take effect immediately without a sync. A mistake in this fil
 
 In a new file: `false`.
 
-When `true` alongside `integrations.codex: true`, also writes Plasma's hooks, per-project servers, and secret-read rules for Codex (`plasma init` sets this to `true` when it detects Codex). Setting `false` removes only those Plasma-managed files while keeping skill links.
+When `true` alongside `integrations.codex: true`, also writes Plasma's hooks, per-project servers, and secret-read rules for Codex (`plasma init` sets this to `true` when it detects Codex). Setting `false` removes only those, and keeps the skill links and the hook for sensitive files.
 
 ## `projects_dir`
 
@@ -106,7 +106,7 @@ How many days a version has to be out before [`plasma update`](/docs/update/#new
 
 In a new file: `{}`.
 
-Keys merged into `~/.claude/settings.json` across all projects (including `env` for environment variables), leaving unlisted keys untouched; values are written verbatim without resolving secrets. Removing a key here does not remove it from `~/.claude/settings.json` on the next sync.
+Keys merged into `~/.claude/settings.json` across all projects (including `env` for environment variables), leaving unlisted keys untouched; values are written verbatim without resolving secrets. Removing a key here does not remove it from `~/.claude/settings.json` on the next sync. `permissions` may hold `deny` alone, a list of rules for every Claude Code chat: they join the rules in that file one by one, and a rule removed here is removed there.
 
 ## `user_hooks`
 

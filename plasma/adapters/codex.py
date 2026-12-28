@@ -1,6 +1,6 @@
 """Codex, an optional harness (integrations.codex). With `codex_harness` true it is configured like Claude Code (its hook rows in
 ~/.codex/hooks.json, each project's MCP servers merged into .codex/config.toml, and secret-read deny rules in
-.codex/rules/plasma.rules); false, plasma writes none of those and takes out what it wrote.
+.codex/rules/plasma.rules); false, plasma writes of those only the hook for sensitive files and takes out the rest of what it wrote.
 Each project's skills reach it as links in .agents/skills either way. Off (integrations.codex), all of it goes, the links once agy,
 which reads them too, is off as well."""
 import json
@@ -14,7 +14,7 @@ ORDER = 10
 CAPABILITIES = {
     "skills": "partial: common_skills globally and project own + extras + listed plugins' skills in .agents/skills; cannot hide global skills per project (common_opt_out, common_exclude)",
     "mcp": "only with codex_harness true in config/plasma.json (.codex/config.toml, merged)",
-    "hooks": "only with codex_harness true in config/plasma.json (~/.codex/hooks.json, command + commandWindows); no command guard",
+    "hooks": "the one for sensitive files (~/.codex/hooks.json, command + commandWindows; approve it once with /hooks), the other rows only with codex_harness true in config/plasma.json; no command guard",
     "deny": "only with codex_harness true in config/plasma.json (.codex/rules/plasma.rules, Starlark prefix_rule)",
     "instructions": "no: AGENTS.md only, no AGENTS.local.md",
 }
@@ -376,7 +376,7 @@ def doctor_rows():
     from plasma import cli
     return [
         ("codex hooks", cli.codex_hooks_row, "plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
-         "(plasma's rows in with it true, out with it false); a file that does not parse is Codex's own to repair"),
+         "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair"),
         ("codex leftovers", leftovers_row, ""),
         ("codex trust", trust_row, ""),
         ("codex skill gaps", skill_gaps_row, ""),

@@ -239,7 +239,7 @@ project with `shared` pointing at it), so a `git pull` brings later changes of t
 not yours to edit through Plasma.
 
 On Windows Plasma writes Claude Code's hooks in exec form (the Python that runs Plasma, no shell), renders its deny rules in the form
-Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project it manages (Claude uses Git Bash, whose commands
+Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project with the command guard or the worktree guard (Claude uses Git Bash, whose commands
 the guard reads) and keeps secret files private to your account. Profiles (`plasma start @NAME`), the toolchain and the memory check run there too.
 What stays Linux-only for now: the consent window, skill-bench, the shell completion and the prune timer (on Windows a scheduled task, see
 [Cleaning up](#cleaning-up)); `plasma doctor` says so. What each harness gets is in `docs/harness-support.md`, and every command and doctor row is
@@ -393,7 +393,7 @@ and their types are `PROJECT_FIELDS` in `plasma/lib.py`, and `plasma sync` names
 or one it does not know, instead of guessing.
 
 A folder of agents, with one folder for each, takes a single file for all of them (`"type": "bots"`): every folder directly
-below gets the same guard, plugins and permissions, a new one at its first chat. Start from `examples/bots.claude.json`;
+below gets the same plugins and permissions, a new one at its first chat. Start from `examples/bots.claude.json`;
 [the agent guide](docs/agent-guide.md#a-folder-of-bots) says what such a file may hold.
 
 `plasma sync` writes the per-project keys in `~/.claude.json`, each project's `.claude/settings.local.json`,
@@ -423,8 +423,8 @@ installed another way.
 
 | Integration | What it adds | What it needs | Default |
 |---|---|---|---|
-| `codex` | `~/.codex/skills`, each project's `.codex/config.toml` and `.agents/skills` links (the project's own skills, its extras and the skills of each plugin it lists, a name of your own winning one a plugin holds; a link of exactly the shape `~/.plasma/plugins/<plugin>/skills/<its name>` is Plasma's by its shape, even if you made it by hand; `.agents/skills` is shared by Codex and Antigravity, so a plugin whose `harness` names either is seen by both), so Codex sees the same skills; with `codex_harness` true in `config/plasma.json` also its hook rows in `~/.codex/hooks.json` (the command guard is not one of them) and each project's MCP servers in `.codex/config.toml`, with it false (the default, Codex as a reviewer) neither, and Plasma takes out only what it wrote | `codex` on PATH | off; `init` offers it when `codex` is found |
-| `agy` | for Antigravity: your common skills in `~/.gemini/config/skills.json`, the command guard in `~/.gemini/config/hooks.json` (in every folder), read-deny rules for your secret stores in `~/.gemini/antigravity-cli/settings.json`, each project's MCP servers in `.agents/mcp_config.json` (git-ignored) and its `.agents/skills` links, and the agents of a listed plugin whose `harness` names agy in `~/.gemini/config/agents/` | `agy` on PATH | off; `init` offers it when `agy` is found |
+| `codex` | `~/.codex/skills`, each project's `.codex/config.toml` and `.agents/skills` links (the project's own skills, its extras and the skills of each plugin it lists, a name of your own winning one a plugin holds; a link of exactly the shape `~/.plasma/plugins/<plugin>/skills/<its name>` is Plasma's by its shape, even if you made it by hand; `.agents/skills` is shared by Codex and Antigravity, so a plugin whose `harness` names either is seen by both), so Codex sees the same skills; with `codex_harness` true in `config/plasma.json` also its hook rows in `~/.codex/hooks.json` (the command guard is not one of them) and each project's MCP servers in `.codex/config.toml`, with it false (the default, Codex as a reviewer) only the hook for sensitive files, and Plasma takes out only what it wrote | `codex` on PATH | off; `init` offers it when `codex` is found |
+| `agy` | for Antigravity: your common skills in `~/.gemini/config/skills.json`, the hook for sensitive files in `~/.gemini/config/hooks.json` (in every folder), read-deny rules for your secret stores in `~/.gemini/antigravity-cli/settings.json`, each project's MCP servers in `.agents/mcp_config.json` (git-ignored) and its `.agents/skills` links, and the agents of a listed plugin whose `harness` names agy in `~/.gemini/config/agents/` | `agy` on PATH | off; `init` offers it when `agy` is found |
 | `consent` | one user-scope `PreToolUse` hook row (`hooks/guard_tool_use.py --consent`, `onFailure: block`) that makes a push to a production branch, a command, or an MCP tool that acts on production wait for a yes in a window of its own; production is each project's `production` field and the rules are in `config/gateway.json` | Omarchy and `gum` for the built-in adapter, `python3` | off. Roll back: set `integrations.consent` to `false` and run `plasma sync --apply --all`, which removes the row even when `config/gateway.json` is broken |
 
 ## Bring your own skills
@@ -480,32 +480,34 @@ licences in `SOURCES.md`.
 
 ## Security
 
-Secrets are kept from an agent by two layers:
+Agents do not see sensitive files: `.env` files, keys, the login files of installed programs, browser profiles and Plasma's own `credentials/`. One hook with one list
+(`hooks/sensitive_files.py`) does this in every Claude Code session, in a project or not, and in every Codex and Antigravity session while its integration is on. A program still reads its own `.env`, `ls` says whether a file is there, and
+`.env.example` is open. In Codex, approve the hook once with `/hooks`. To let agents see such files, run `plasma secrets off` in your own terminal: it holds at once, for every agent, for one hour
+(`--stay`: until `plasma secrets on`). An agent cannot run it. The hook stops accidents. A project's command guard refuses more than this hook, `.env` files included, and the switch does not lift it.
+
+Two more layers:
 
 - **The harness's native deny rules are the primary control.** Plasma writes them for the file tools
   (`SECRET_DENY` in `plasma/hooks.py`); the harness itself refuses the read, whatever the agent typed.
 - **The guard is a second, weaker layer** (`hooks/guard_tool_use.py`, a `PreToolUse` hook). It runs in Claude Code, in each
-  project whose `command_guard` is true, and in Antigravity (agy), in every folder, while `integrations.agy` is true. **A Codex session has
-  no guard**: Plasma never writes it for Codex. With `codex_harness` true a Codex session has only the rules of `.codex/rules/plasma.rules`,
-  which forbid common shell reads of the secret stores; with it false it has neither layer. The guard reads the
+  project whose `command_guard` is true, and nowhere else. With `codex_harness` true a Codex session also has the rules of `.codex/rules/plasma.rules`,
+  which forbid common shell reads of the secret stores. The guard reads the
   words of a command or the path of a file tool and refuses a credential store, a git-hook bypass, a write to the harness's own files, a command that prints a
   stored credential (a keyring entry, a login token as `gh auth token` does, or a server's environment as `claude mcp get` does) and a Plasma command that switches a
   guard off (`plasma config --off option:command_guard` and `plasma uninstall`, with `--apply`): a person runs those two in
   their own terminal. A call it cannot read, or a crash, is refused.
 
-The `Edit` deny rules are native to Claude Code and cover the built-in file tools only; a shell command is not one. K4 in `hooks/guard_tool_use.py`
+The `Edit` deny rules are native to Claude Code and cover the built-in file tools, and in a shell only a command that names the file (a redirect, `cp`, `rm`). K4 in `hooks/guard_tool_use.py`
 is the word-matching extra layer for Bash, on while a project's `command_guard` is true: the default for new projects, and
 `--no-command-guard` of `plasma project add` opts out. A session of the Plasma project writes `~/stack` and `~/.plasma` with the file tools only: K4 refuses a
 shell write into them, and Plasma's own commands (`plasma init`, `plasma sync`, `plasma plugin add`) do the writes a setup needs.
 
-The two layers overlap only for the file tools of Claude Code and Antigravity. For a shell command they run (a read in Bash or
-PowerShell), the guard is the only layer.
+Rules for every Claude Code chat on the machine, projects or not, stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": [...]}}`. `plasma sync` writes them into `~/.claude/settings.json`
+beside its own `Read` rules. A `deny` is the one rule that holds in every permission mode, full access included.
 
 On Windows the shell is Bash (Git for Windows). The guard refuses another shell started from any tool, Claude's Bash
 included (`powershell`, `pwsh`, `cmd`, `wsl`, `%COMSPEC%`), and Claude Code's PowerShell tool outright; the Claude
-adapter renders the native deny rule for that tool in every managed project, so there it has two layers. A command that agy runs, which goes to cmd or PowerShell there, is judged by coarse rules on its whole
-text: it is refused when it names a protected path or store anywhere, prints a stored credential, starts another shell (`cmd /c`, `powershell`,
-`pwsh`, `-EncodedCommand`) or carries a hook-bypass word (`--no-verify`, `core.hooksPath`, `HUSKY=0`).
+adapter renders the native deny rule for that tool in every project with the command guard or the worktree guard, so there it has two layers.
 On Windows any 8.3-shaped word (`CLAUDE~1`, `MCP~1.JSO`) is refused, git revisions included (write `HEAD~~` or a hash): it opens a protected file
 under another spelling.
 
@@ -539,6 +541,7 @@ plasma switch @NAME                                          inside a session st
 plasma run @NAME "PROMPT" [--model M] [--cwd DIR] [--permission-mode MODE] [--timeout SECONDS] [--json]       one headless session with profile NAME (an agent launching another): only its final answer on stdout (with --json, claude's whole JSON result), `sonnet` unless --model; MODE is default, plan, acceptEdits or dontAsk; the child is sent TERM after --timeout seconds (default 1800) and KILL KILL_AFTER (15 s) later if it ignores it, exit 124, and a plasma run inside a plasma run inside a plasma run is refused
 plasma shim [--shell fish|zsh|bash] | --check @NAME         print a shell function `claude`: `claude @NAME` runs `plasma start @NAME` when this project offers that profile (or it is the default label); any other `claude`, `claude @notes.md` (a file mention) included, is the real one, and a plain `claude` is never wrapped nor probed (the probe costs about 33 ms), so in a project with profiles it starts the default as before
 plasma completion fish|zsh|bash                          print the completion script of a shell (nothing is installed): commands and flags from the parser, and the projects, this directory's `@` profiles and the `--on`/`--off` values (`plasma config --names`) asked of `plasma` at each tab; `claude @` completes too, every other `claude` word is left to what completed it before
+plasma secrets [on|off [--stay]]                             whether agents see sensitive files; `off` lets them for one hour (`--stay`: until `on`), run by a person
 plasma lock [--apply]                                        record the versions mise does not install (plugins, outside skills, MCP packages)
 plasma update [--dry-run]                                    everything to its newest version (the engine, the plugins, the stack and the tools, a tool once its release is old enough), the setup written and checked, and back to the old version when the new one is broken; `--dry-run` shows what would move and writes nothing (see Updating Plasma)
 plasma update NAME... [--apply]                              only these: an entry of config/toolchain.json, a plugin or `plasma` (the engine); a dry-run unless `--apply`
