@@ -1,5 +1,7 @@
 # 5.2b Tick, PR pass and acceptance
 
+> The parts of Apex that this text builds on are gone since 2026-12-29, and the factory is built fresh: see [what Apex had for it](what-apex-had-for-it.md).
+
 The second half of the factory. A tick (a process that ends; 5.3 launches it) claims the issues with `factory` (5.2a U5), launches for each one an unattended orchestrator (5.2a U4) in its container (5.2a U16) and, without a model, watches its PR, evaluates the merge with `fwx decide` (in Trial it never merges), notifies and resumes after a crash. It depends on 5.2a (state, outbox, sessions, container, UI image); 5.2a does not depend on this one.
 5.3 (`fwx factory tick --check`) and 5.1 (`pr`, `end`) use it.
 It enforces, each rule in the strongest layer that holds it: the factory does not merge (none of its code calls a merge and `decide` does not return `merge` in `trial`); everything it fixes on its own spends from the same cap of 3 rounds per job; the owner's work without `factory` is not touched; a skipped, neutral or cancelled check is never green, and one with skipped tests is.

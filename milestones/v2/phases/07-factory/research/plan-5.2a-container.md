@@ -1,5 +1,7 @@
 # 5.2a State, sessions and container
 
+> The parts of Apex that this text builds on are gone since 2026-12-29, and the factory is built fresh: see [what Apex had for it](what-apex-had-for-it.md).
+
 The first half of the factory: what makes an unattended job safe and resumable. A tick (5.2b) claims the issues with `factory` and launches for each one an orchestrator in its sibling worktree and inside its own container; this part builds what that job needs in order to exist: the measurements (U0 to U0e), the state and the mailbox (U1), the cost and the stops (U2), the launcher and the watchdog (U4), the claim (U5), the base image with its launcher (U16) and the `forge doctor` row for the token (U16b) and the per-project UI image with its single check (U17).
 5.2b (PR pass, tick, texts and acceptance) depends on this part, never the other way round. It is used by 5.2b, 5.3 (`ui_ready`), 6.1 (`job.json`, the ledger, `transcripts.py`, `launch.py`), 3.2 (`fwx factory path`) and 3.5, which consumes the UI image and builds no other (contract in Appendix C).
 It enforces: inside the container there is no path to production, and the push and the PR leave from the host; the owner's work without `factory` is not touched; a UI image that has not been seen to fail is not used.

@@ -1,5 +1,7 @@
 # 5.3 Entry to the factory
 
+> The parts of Apex that this text builds on are gone since 2026-12-29, and the factory is built fresh: see [what Apex had for it](what-apex-had-for-it.md).
+
 What starts the factory and what gives it work, so that the owner does not write tickets or label. Issues come in by four routes: what
 he sends from his discuss (the skill of 3.1 labels it, not this part), Dependabot PRs (a fixed rule), CI bots (skill
 `findings`, which he invokes) and the classifier, which judges the rest and puts `factory` itself with a comment saying why.

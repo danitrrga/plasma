@@ -1,5 +1,7 @@
 # 5.1 Autonomous intake and plan
 
+> The parts of Apex that this text builds on are gone since 2026-12-29, and the factory is built fresh: see [what Apex had for it](what-apex-had-for-it.md).
+
 The first half of the factory: a claimed issue (stage `claimed`, which 5.2 leaves) is classified, understood and planned without the owner, and comes out with `plan.md` and its post-mortem green, or with `needs-owner` and a comment in Linear that says what is missing. What is deterministic lives in `fwx factory next`, which reads only the disk and says the next step; the agents only judge what a script cannot judge.
 It enforces the inverted pyramid (`discuss.md` «La pirámide invertida de pstack»): what gets in, what is structural or UI, the size, the cap on rounds, the freshness of each file and the scope of the plan are code with its control; an agent's prompt does not repeat them as an order.
 Who uses it: 5.2 (`workflows/factory.js` drives the loop with `next`, `facts` and `hand_to_owner`) and 3.1 (the `factory-issue` skill reads the same closed list). It uses from 3.3 `fwx plan brief|status|check` and `plan.py`; from 2.4, `linear.Client`, `core.stages`, `core.decide` and `core.trusted`.

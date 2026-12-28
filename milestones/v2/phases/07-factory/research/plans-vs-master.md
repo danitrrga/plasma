@@ -1,5 +1,7 @@
 # The factory (plan phase 5) as planned, against what master has
 
+> The parts of Apex that this text builds on are gone since 2026-12-29, and the factory is built fresh: see [what Apex had for it](what-apex-had-for-it.md).
+
 Master at `6619164` (branch `feat/forge-update`, one modified file: `config/forge.lock.json`). Plan paths are relative to
 `framework-discuss/plan/`; master paths are relative to the forge checkout (`plugins/fwx/...` is fwx). "Plan" cites `file:line`.
 The plans are English already (no Spanish text had to be translated here, apart from quoted `discuss.md` anchors, which are Spanish titles).
