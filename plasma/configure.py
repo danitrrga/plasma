@@ -7,7 +7,8 @@ and `--json` prints the dict, so the two views say the same. `plasma list @` and
 Changing: plan() applies the flags to in-memory copies of the two files that can hold the answer and returns what would
 change; commit() writes it. A flag is `(op, type, name)`, op `on` or `off`, type one of TYPES. The rule that matters: a
 change is written in the layer that owns the data. What a project keeps is its file's `skills_keep` with the tables of
-config/plasma.json (skill_keep) on it, computed when the project is read (skills.layered) and never written back, so:
+config/plasma.json (skill_keep) on it, computed when the project is read (skills.layered) and never written back, so a field
+is read with the defaults of skill_keep under it (Plan.view) and written as a plain field of the project file, and:
 
   a common skill (common_skills)       off -> skill_keep.common_opt_out[<project file>]       on -> taken out of it again
   a skill of the project's extras row  off -> removed from skill_keep.extras[<project file>]   on -> appended to it
@@ -286,13 +287,20 @@ class Plan:
         """A table of skill_keep for writing: made when it is not there."""
         return self.plasma.setdefault("skill_keep", {}).setdefault(key, default)
 
+    def view(self):
+        """The project file with the defaults of skill_keep under it (skills.with_defaults): what is read. What is written is self.proj.
+        A field its shared file sets is the team's, so no default of it is here."""
+        team = (lib.shared_fields(self.proj)[0] or {}) if "shared" in self.proj else {}
+        seen = skills.with_defaults(self.proj, self.sk(), team.get("plugins"))
+        return {k: v for k, v in seen.items() if k == "plugins" or k not in team}
+
     def row(self):
         return (self.sk().get("extras") or {}).get(self.fn)
 
     def listed(self):
         """The list a person wrote for this project, where `@NAME` is a set: its extras row, else the file's own skills_keep."""
         row = self.row()
-        return (self.proj.get("skills_keep") or []) if row is None else row
+        return (self.view().get("skills_keep") or []) if row is None else row
 
     def written(self, prof):
         """listed(), or the list of the shared file when it has one: skills.layered keeps it in `prof` where it could read that file."""
@@ -318,12 +326,13 @@ class Plan:
         skills.expand_keep does: an opt-out does not reach a skill of such a set. A skill not installed here stays: it may be installed
         on another machine that shares config/ (the doctor's `skill refs` row names it)."""
         sk, sets, common = self.sk(), _groups(), self.sk().get("common_skills") or []
-        own, row, opt, excluded = self.proj.get("skills_keep"), self.row(), self.opted_out(), self.excluded()
+        view, row, opt, excluded = self.view(), self.row(), self.opted_out(), self.excluded()
+        own = view.get("skills_keep")
         if row is not None:
             names = [n for item in row for n in (sets.get(item[1:], []) if item.startswith("@") else [item])]
             if not excluded:
                 names += [n for n in common if n not in opt]
-        elif "*" in (own or []) or (own is None and not self.proj.get("plugins_keep")):
+        elif "*" in (own or []) or (own is None and not view.get("plugins_keep")):
             return None
         else:
             names = list(own or [])  # no skills_keep and plugins_keep: the project gets the common skills
@@ -336,11 +345,13 @@ class Plan:
         file's: what plugins.merge adds to a project that keeps nothing. No flag changes these, so kept() leaves them out. Of two plugins
         the first by name has the skill, as in the skills folder."""
         team = (lib.shared_fields(self.proj)[0] or {}) if "shared" in self.proj else {}
-        lists = {self.project_rel(): self.proj.get("plugins") or [], self.proj.get("shared"): team.get("plugins") or []}
+        view = self.view()
+        mine = self.project_rel() if "plugins" in self.proj else PLASMA_REL
+        lists = {mine: view.get("plugins") or [], self.proj.get("shared"): team.get("plugins") or []}
         out = {}
         for plugin in sorted({n for names in lists.values() for n in names}):
             listed = " and ".join(f for f, names in lists.items() if plugin in names)
-            for skill in plugins.merge({**self.proj, "skills_keep": []}, [plugin])["skills_keep"]:
+            for skill in plugins.merge({**view, "skills_keep": []}, [plugin])["skills_keep"]:
                 out.setdefault(skill, (plugin, listed))
         return out
 
@@ -419,7 +430,7 @@ class Plan:
         kept = self.kept()
         if kept is None:
             raise Refusal("project '%s' keeps every global skill (%s), so one cannot be switched off alone" % (
-                self.name, 'its skills_keep is ["*"]' if self.proj.get("skills_keep") else "it has no skills_keep list"))
+                self.name, 'its skills_keep is ["*"]' if self.view().get("skills_keep") else "it has no skills_keep list"))
         if name not in kept:
             self.need_skill(name)
             self.record("off", "skill", name, changed=False, note=self.still_on(name) or "already off")
@@ -458,7 +469,7 @@ class Plan:
         return servers if isinstance(servers, dict) else {}
 
     def server_off(self, name):
-        listed = self.proj.get("servers", [])
+        listed = self.view().get("servers", [])
         if name in listed:
             self.proj["servers"] = [s for s in listed if s != name]
             self.record("off", "server", name, "servers in %s" % self.project_rel())
@@ -479,7 +490,7 @@ class Plan:
 
     def server_on(self, name):
         self.need("server", name, self.registry(), " in config/mcp-registry.json")
-        listed = self.proj.get("servers", [])
+        listed = self.view().get("servers", [])
         if name in listed:
             self.record("on", "server", name, changed=False, note="already in this project's servers")
         else:
@@ -491,7 +502,7 @@ class Plan:
         if name == "framework":
             raise Refusal('option:framework is gone: apex is a plugin, switched on by "plugins": ["apex"] in the project file (`plasma plugin list` says what is installed)')
         self.need("option", name, OPTIONS)
-        now = self.proj.get(name) is True
+        now = self.view().get(name) is True
         if now == (op == "on"):
             self.record(op, "option", name, changed=False, note="already %s" % op)
         else:
@@ -501,11 +512,13 @@ class Plan:
 
     # -- a profile's row
     def profile_row(self):
+        if "profiles" not in self.proj:  # a default's: the row a flag changes is written in the project file
+            self.proj["profiles"] = self.view()["profiles"]
         return self.proj["profiles"]["offered"][self.profile]
 
     def resolved(self):
         try:
-            return set(profiles.resolve(self.name, self.proj, self.profile)["skills_keep"])
+            return set(profiles.resolve(self.name, self.view(), self.profile)["skills_keep"])
         except profiles.ProfileError as e:
             raise Refusal(str(e))
 
@@ -580,7 +593,7 @@ class Plan:
         both = sorted({(t, n) for o, t, n in changes if o == "on"} & {(t, n) for o, t, n in changes if o == "off"})
         if both:
             raise Refusal("%s:%s is given both --on and --off" % both[0])
-        if self.proj.get("frozen"):
+        if self.view().get("frozen"):
             raise Refusal("project '%s' is frozen: plasma writes nothing for it, so a change here would do nothing" % self.name)
         if "shared" in self.proj and not self.profile and any(t in ("skill", "set") for _, t, _ in changes):
             fields, why = lib.shared_fields(self.proj)
@@ -931,10 +944,11 @@ def sections(name, profile):
     if note:
         out[0] = ("%s (%s)" % (out[0][0], note), out[0][1])
     out.append(("sets", [("set:" + s, s, s in carried) for s in sets]))
-    listed = p.proj.get("servers", [])
+    view = p.view()
+    listed = view.get("servers", [])
     out.append(("servers", [("server:" + s, s, s in listed) for s in sorted(set(p.registry()) | set(listed))]))
-    out.append(("options", [("option:" + o, o, p.proj.get(o) is True) for o in OPTIONS]))
-    given = p.proj.get("profiles")
+    out.append(("options", [("option:" + o, o, view.get(o) is True) for o in OPTIONS]))
+    given = view.get("profiles")
     offered = given["offered"] if isinstance(given, dict) else {}
     # The rows of the offered profiles are read-only (a toggle of them is dropped, the command is the way in). The first row is the one that
     # does something: toggled, it asks a name and the questions of `plasma new @NAME` once the screen is closed. It goes first so the offered

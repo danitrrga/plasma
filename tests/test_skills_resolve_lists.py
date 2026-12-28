@@ -177,7 +177,9 @@ want("an empty event turns a default's off", sorted(out.get("hooks", {})), ["Sto
 out = layer({"project": "d", "hooks": {"SessionStart": []}}, DEFAULTS)
 want("nothing empty is left", "hooks" in out, False)
 out = layer({"project": "d", "hooks": {"SessionStart": []}}, {"common_fields": {"ui": True}})
-want("an empty event of a file without a default for hooks stays", out.get("hooks"), {"SessionStart": []})
+want("an empty event is not written once the default it turned off is gone", "hooks" in out, False)
+out = layer({"project": "d", "hooks": {"SessionStart": []}}, {})
+want("without the tables a file's empty event stays", out.get("hooks"), {"SessionStart": []})
 want("a bots file takes nothing", layer({"type": "bots"}, DEFAULTS), {"type": "bots"})
 
 # `[]` lists as common fields are what a file that says `[]` gets
@@ -228,6 +230,9 @@ for name in ("one", "two"):
 with open(os.path.join(cfg, "plasma.json"), encoding="utf-8") as fh:
     doc = json.load(fh)
 doc["integrations"] = {}
+os.makedirs(os.path.join(home, ".plasma", "credentials"))
+with open(os.path.join(home, ".plasma", "credentials", "secrets.json"), "w", encoding="utf-8") as fh:
+    fh.write("{}")
 sandbox.git(engine, "init", "-q")
 sandbox.git(engine, "add", "-A")
 sandbox.git(engine, "commit", "-q", "-m", "sandbox")
@@ -253,6 +258,23 @@ for p in written:
         with open(p, encoding="utf-8") as fh:
             got.append(json.load(fh).get("env", {}).get("B"))
 want("sync, good default: it reaches both projects", got, ["from-default", "from-default"])
+
+
+def session_start(path):
+    """The commands settings.local.json at `path` runs at SessionStart, or None when it has no such key."""
+    with open(path, encoding="utf-8") as fh:
+        hooks = json.load(fh).get("hooks", {})
+    return [h["command"] for g in hooks["SessionStart"] for h in g["hooks"]] if "SessionStart" in hooks else None
+
+
+# a default's hook that was written is taken out once the file turns its event off, and no empty event stays
+HOOK = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "toy-default-hook"}]}]}}
+want("sync, a default hook: exit 0", sync(HOOK).returncode, 0)
+want("sync, a default hook reaches both projects", [session_start(p) for p in written], [["toy-default-hook"], ["toy-default-hook"]])
+with open(os.path.join(cfg, "projects", "one.claude.json"), "w", encoding="utf-8") as fh:
+    json.dump({"project": "one", "project_path": os.path.join(world, "one"), "hooks": {"SessionStart": []}}, fh)
+want("sync, the event off: exit 0", sync(HOOK).returncode, 0)
+want("sync, the event off in one project only", [session_start(p) for p in written], [None, ["toy-default-hook"]])
 sandbox.cleanup()
 
 for f in failures:

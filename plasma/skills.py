@@ -1413,11 +1413,65 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
     return d, notes
 
 
+# What a project has whose file does not say it: skill_keep.common_fields for every project, skill_keep.plugin_fields.PLUGIN for one that
+# lists PLUGIN in `plugins` (it goes first). common_exclude does not reach them.
+def _unnoted(table):
+    """`table` without its `_` notes."""
+    return {k: v for k, v in table.items() if not k.startswith("_")}
+
+
+def _defaults(skill_keep):
+    """(common_fields, {plugin: its plugin_fields}) of `skill_keep`, without notes. A fault in either ends the run here, naming
+    config/plasma.json: laid under a project it would read as the fault of every project file."""
+    def table(where, value):
+        if not isinstance(value, dict):
+            sys.exit("! config/plasma.json: skill_keep.%s is not a JSON object" % where)
+        return _unnoted(value)
+
+    def fields(where, value):
+        out = {k: _unnoted(v) if isinstance(v, dict) else v for k, v in table(where, value).items()}
+        why = lib.project_error({"project": "default", **out})
+        alone = "production" if "production" in out else "worktree_guard" if isinstance(out.get("worktree_guard"), dict) else None
+        if not why and alone:
+            why = "%s is read by its hook from the project file alone, so it cannot be a default" % alone
+        if why:
+            sys.exit("! config/plasma.json: skill_keep.%s: %s" % (where, why))
+        return out
+
+    by_plugin = table("plugin_fields", skill_keep.get("plugin_fields", {}))
+    return (fields("common_fields", skill_keep.get("common_fields", {})),
+            {name: fields("plugin_fields.%s" % name, value) for name, value in by_plugin.items()})
+
+
+def with_defaults(prof, skill_keep, team=None):
+    """`prof` (a project file's dict, not changed) with the defaults of `skill_keep` under it: a field the file lacks takes the default, two
+    objects are joined key by key (the file's key wins), else the file's value stands. `team` is the `plugins` of its shared file. An empty
+    event of `hooks` turns a default's off, so where there are defaults no empty one is kept. A bots file takes nothing."""
+    if lib.is_bots(prof):
+        return prof
+    common, by_plugin = _defaults(skill_keep or {})
+    own = prof.get("plugins", common.get("plugins"))
+    listed = [n for names in (own, team) if isinstance(names, list) for n in names if isinstance(n, str)]
+    d = copy.deepcopy(prof)
+    for row in [by_plugin[n] for n in dict.fromkeys(listed) if n in by_plugin] + [common]:
+        for field, value in copy.deepcopy(row).items():
+            if field not in d:
+                d[field] = value
+            elif isinstance(d[field], dict) and isinstance(value, dict):
+                d[field] = {**value, **d[field]}
+    if (common or by_plugin) and isinstance(d.get("hooks"), dict):
+        d["hooks"] = {event: groups for event, groups in d["hooks"].items() if groups != []}
+        if not d["hooks"]:
+            del d["hooks"]
+    return d
+
+
 def layered(prof, fn):
-    """`prof` (a project file's dict, as written) with the layers of config/plasma.json's skill_keep on it, computed here at every load and
-    never written back. A project with a shared file is resolved with the fields that file sets and only its own keys keep the result:
-    a key the shared file sets is the team's, whole (the shared file's merge overrides it afterwards). `_skills_written` is the list a person
-    wrote for this project (its extras row, else its skills_keep), before the common skills joined it: unknown_names reads it.
+    """`prof` (a project file's dict, as written) with the layers of config/plasma.json's skill_keep on it, the defaults (with_defaults)
+    first, computed here at every load and never written back. A project with a shared file is resolved with the fields that file sets and
+    only its own keys keep the result: a key the shared file sets is the team's, whole (the shared file's merge overrides it afterwards).
+    `_skills_written` is the list a person wrote for this project (its extras row, else its skills_keep), before the common skills joined
+    it: unknown_names reads it.
     A bots file comes back as it is: it takes nothing from a project, the common tables included."""
     if lib.is_bots(prof):
         return prof
@@ -1425,8 +1479,10 @@ def layered(prof, fn):
     if why:  # a refused shared file: the loader names why, on the project as it is written
         return prof
     shared = shared or {}
+    team = shared.get("plugins")
     shared = {k: v for k, v in shared.items() if k != "plugins"}  # the member's own plugins add to the team's (lib.with_shared)
-    table, written = lib.settings().get("skill_keep") or {}, {**prof, **shared}
+    table = lib.settings().get("skill_keep") or {}
+    written = {**with_defaults(prof, table, team), **shared}
     d, _ = resolve_lists(written, table, fn)
     own = (table.get("extras") or {}).get(fn) or written.get("skills_keep")
     if own:
