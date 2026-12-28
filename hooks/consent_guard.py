@@ -813,10 +813,6 @@ def read_shell(text, shell=False, expanded=False, clean=False):
     return "".join(out), "".join(mask), tuple(found)
 
 
-# What may run the text of a heredoc: a shell, a script's name (`p.sh`), or making a file runnable.
-SHELL_NAME = re.compile(r"(?<![\w-])(?:%s|ssh|eval|source|chmod)(?![\w-])|(?:^|[\s;&|(])\.\s" % "|".join(CONSENT_SHELLS))
-
-
 def consent_commands(text, dirs, env=None, depth=0, shell=False):
     """Every command `text` runs, as (its words with the prefixes stripped, the directories it may run in,
     the variables it sees); (None, dirs, env) stands for a nested body deeper than CONSENT_DEPTH. The
