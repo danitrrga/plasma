@@ -13,14 +13,15 @@
 // It counts three things:
 //   1. Session-start attachments (hook stdout, the skill and agent listings, MCP
 //      instructions) read from the session transcript.
-//   2. The always-on instruction chain: project CLAUDE.md (and CLAUDE.local.md),
-//      every CLAUDE.md or CLAUDE.local.md in a directory above the repo (Claude
-//      Code loads ancestors too), user CLAUDE.md, and every .claude/rules file with
-//      no `paths:` frontmatter. Rules WITH `paths:`
+//   2. The always-on instruction chain: the CLAUDE.md, CLAUDE.local.md and
+//      .claude/CLAUDE.md of the repo and of every directory above it (with none of
+//      them anywhere there, every AGENTS.md instead), user CLAUDE.md, every
+//      .claude/rules file with no `paths:` frontmatter, and the files an `@path`
+//      line of any of these names, one level deep. Rules WITH `paths:`
 //      are path-gated and cost nothing at startup, so they are reported separately.
 //   3. The auto-memory index, which loads every session.
 
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -107,33 +108,46 @@ const always = [];
 const gated = [];
 walkRules(join(REPO, '.claude', 'rules'), always, gated);
 
-// CLAUDE.md imports AGENTS.md with an `@AGENTS.md` line, so AGENTS.md loads every
-// session too. Missing it undercounted the chain by the whole of AGENTS.md
-// (found in an independent review).
-const claudeMd = join(REPO, 'CLAUDE.md');
-const importsAgents = existsSync(claudeMd) && /^@AGENTS\.md\s*$/m.test(readFileSync(claudeMd, 'utf8'));
+// Claude Code also loads the instructions of every directory above the working directory.
+const chain = [REPO];
+while (dirname(chain.at(-1)) !== chain.at(-1)) chain.push(dirname(chain.at(-1)));
 
-// Claude Code also loads the CLAUDE.md of every directory above the working directory:
-// ~/dev/CLAUDE.md, 804 B, reached every session of that project and was left out until
-// an independent review found it (PR #23, ci-hooks-tooling m6).
-const ancestors = {};
-for (let d = dirname(REPO); ; d = dirname(d)) {
-  for (const name of ['CLAUDE.md', 'CLAUDE.local.md']) {
-    if (existsSync(join(d, name))) ancestors[`${join(d, name)} (ancestor)`] = size(join(d, name));
-  }
-  if (d === dirname(d)) break;
-}
-if (!existsSync(claudeMd)) console.error(`warning: ${claudeMd} does not exist, so the project chain reads 0 B`);
+const isFile = (p) => existsSync(p) && statSync(p).isFile();
+const USER_MD = join(homedir(), '.claude', 'CLAUDE.md');
+// A directory above the repo may be the home folder, whose .claude/CLAUDE.md is the user's file
+// and not one of the project's: it does not stop AGENTS.md from loading.
+const isHome = (d) => realpathSync.native(d) === realpathSync.native(homedir());
+const found = (names) => chain.flatMap((d) => names
+  .map((name) => ({ d, name, p: join(d, name) }))
+  .filter((f) => isFile(f.p) && !(f.name === '.claude/CLAUDE.md' && isHome(f.d))));
+// One Claude file anywhere on the chain and no AGENTS.md is read (docs/harness-facts.md).
+const claude = found(['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md']);
+const read = claude.length ? claude : found(['AGENTS.md']);
+if (!read.length) console.error(`warning: no CLAUDE.md or AGENTS.md in ${REPO} or above it, so the project chain reads 0 B`);
 
+const agentsLabel = claude.length ? 'AGENTS.md (imported by CLAUDE.md)' : 'AGENTS.md (project)';
 const instructions = {
-  'CLAUDE.md (project)': size(claudeMd),
+  'CLAUDE.md (project)': size(join(REPO, 'CLAUDE.md')),
   'CLAUDE.local.md (project)': size(join(REPO, 'CLAUDE.local.md')),
-  ...ancestors,
-  'AGENTS.md (imported by CLAUDE.md)': importsAgents ? size(join(REPO, 'AGENTS.md')) : 0,
-  'CLAUDE.md (user)': size(join(homedir(), '.claude', 'CLAUDE.md')),
+  [agentsLabel]: 0,
+  'CLAUDE.md (user)': size(USER_MD),
   'MEMORY.md (auto-memory index)': size(MEMORY),
   'rules with no paths: (always on)': always.reduce((n, [, b]) => n + b, 0),
 };
+for (const f of read) instructions[f.d === REPO ? `${f.name} (project)` : `${f.p} (ancestor)`] = size(f.p);
+
+// An `@path` line loads that file as well; a file counted once is not counted again.
+const documents = [...read.map((f) => f.p), USER_MD, ...always.map(([p]) => p)].filter(isFile);
+const counted = new Set(documents);
+for (const doc of documents) {
+  for (const [, at] of readFileSync(doc, 'utf8').matchAll(/^[ \t]*@([^\s[\]()]+)[ \t\r]*$/gm)) {
+    const p = resolve(dirname(doc), at.replace(/^~(?=[\\/])/, () => homedir()));
+    if (counted.has(p) || !isFile(p)) continue;
+    counted.add(p);
+    const agents = p === join(REPO, 'AGENTS.md') && doc === join(REPO, 'CLAUDE.md');
+    instructions[agents ? agentsLabel : `${p} (@ import)`] = size(p);
+  }
+}
 
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const total = sum(attachments) + sum(instructions);
