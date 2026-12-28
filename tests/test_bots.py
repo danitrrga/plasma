@@ -46,6 +46,8 @@ Seen failing while a bot got what a plugin's manifest asks of a project:
 Seen failing while the plugin of a new folder waited for the next start:
   FAIL claude in the first chat of a new folder = [['plugin marketplace add ...']], want the marketplace added, then the plugin installed in ...
   FAIL a failed install: (exit code, [(the reason, a ! line)] of the lines that say next start, settings written) = (0, [], True), want (0, [(True, False)], True)
+Seen failing while the record of a deleted folder counted for the folder made again under its name:
+  FAIL claude in the first chat of a folder made again = [], want the install
 Seen failing with the uninstall planted as a dry-run (a real one already took every claimed key out):
   FAIL deleted: files that still hold the plugin's keys = ['bot-a/.claude/settings.local.json', 'bot-b/.claude/settings.local.json'], want []
 Planted in every run of `write`, each has to fail with its line:
@@ -536,6 +538,11 @@ def first_chats(env):
         got = chat(folder)
         if got:
             bad.append("claude in %s = %r, want no call" % (what, got))
+    sandbox.rmtree(a)
+    os.makedirs(a)
+    got = [l.split("\t")[0] for l in chat(a)]
+    if got != ["plugin install toyplug@toyplug --scope local"]:
+        bad.append("claude in the first chat of a folder made again = %r, want the install" % (got,))
     # the dry-run is told that a chat is starting there, so that only its being a dry-run stops the install
     for what, folder, run, written in (("a dry-run", d, lambda: sync_bots(d, CLAUDE_PROJECT_DIR=d), False),
                                        ("a sync by hand", c, lambda: sync_bots(c, "--apply"), True)):

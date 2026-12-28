@@ -130,7 +130,9 @@ def _sync_bots(p):
     chat, first = os.environ.get("CLAUDE_PROJECT_DIR"), []  # Claude Code sets it for its hooks only: a sync by hand has none
     for folder in folders:
         slp = os.path.join(folder, ".claude", "settings.local.json")
-        if refused and owned.previous(slp)[0]:
+        # Set up before: asked before the write, which records the file. The record outlives a folder that is deleted and made again.
+        known = os.path.isfile(slp) and owned.previous(slp)[0]
+        if refused and known:
             out.append("   %s: what the last sync wrote stays until the plugin is fixed" % lib.short(folder))
             continue
         try:
@@ -138,10 +140,9 @@ def _sync_bots(p):
             if isinstance(inputs, str):
                 out.append(inputs)
                 continue
-            new = not owned.previous(slp)[0]  # asked before the write, which records the file
             lines, _, written = _write_settings(p, inputs)
             out += inputs.notes + lines
-            if p.ctx.apply and written and new and chat and sysutil.same(folder, chat):
+            if p.ctx.apply and written and not known and chat and sysutil.same(folder, chat):
                 first = [(plan, folder) for plan in inputs.plans]
         except Exception as e:  # an agent writes in its own folder: whatever is wrong there must not keep the setup from the others
             out.append("   ! %s: not set up (%s: %s)" % (lib.short(folder), type(e).__name__, e))

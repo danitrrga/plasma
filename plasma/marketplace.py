@@ -25,6 +25,7 @@ from plasma import lib, sysutil
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 CLAUDE_TIMEOUT = 120
+INSTALL_TIMEOUT = 30  # install() runs inside the session-start hook, which Claude Code cuts at 60 s (lib.SESSION_START_TIMEOUT)
 TEMP = "a temporary folder"
 
 
@@ -60,7 +61,7 @@ def registered(name, path):
     return registry_path(name) == os.path.normpath(path)
 
 
-def _claude(cmd, cwd=None):
+def _claude(cmd, cwd=None, timeout=CLAUDE_TIMEOUT):
     """Run `cmd`, a `claude` command line, in `cwd`, or in a temporary folder removed afterwards: None when it exited 0, "" when `claude`
     is not on PATH, else what came of it."""
     exe = sysutil.which(cmd[0])
@@ -68,7 +69,7 @@ def _claude(cmd, cwd=None):
         return ""
     try:
         with contextlib.nullcontext(cwd) if cwd else tempfile.TemporaryDirectory(prefix="plasma-marketplace-") as where:
-            r = subprocess.run([exe] + cmd[1:], cwd=where, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
+            r = subprocess.run([exe] + cmd[1:], cwd=where, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return "did not finish (%s)" % type(e).__name__
     if r.returncode:
@@ -102,7 +103,7 @@ def install(label, plugin, folder):
     A failure is no `!` line: the settings file is written, so the plugin loads from the next start."""
     cmd = ["claude", "plugin", "install", plugin, "--scope", "local"]
     text = " ".join(shlex.quote(a) for a in cmd)
-    why = _claude(cmd, folder)
+    why = _claude(cmd, folder, INSTALL_TIMEOUT)
     if why is None:
         return ["   %s -> installed for this first chat: `%s`" % (label, text)]
     return ["   %s -> loads from the next start: %s" % (label, "`%s` %s" % (text, why) if why else "`claude` is not on PATH")]
