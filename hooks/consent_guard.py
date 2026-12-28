@@ -787,20 +787,145 @@ def consent_bodies(words):
     return out + [b for b in nested_bodies(words) if b not in out]
 
 
+CONTINUATION = re.compile(r"\\\r?\n")
+
+
+def _past(text, i, quote):
+    """The index past the next `quote` from i that no backslash escapes, or past the end of text."""
+    while i < len(text) and text[i] != quote:
+        i += 2 if text[i] == "\\" else 1
+    return i + 1
+
+
+# referent: substitution_spans and drop_comments of hooks/worktree_guard.py. Differs: one reader for both, since a `#`
+# starts a comment or not by the quotes, substitutions and heredocs around it, and a live command taken for a comment
+# would never be asked about.
+def shell_marks(text, i=0, nested=False, closers=None, expanded=False):
+    """(marks, end): the comments ("#", start, end, "") and the outermost substitutions ("$", start, end, the command
+    line inside) of text from i, single quotes respected. `nested`: text from i is the body of a `$(`, and end is the
+    index past the `)` that closes it. What is never closed ends past the end of text. `closers`: _heredoc_marks' index
+    of the lines of text, built at the first heredoc. `expanded`: text is a heredoc body the shell expands, where no
+    quote and no `#` keeps a substitution from running."""
+    closers = {} if closers is None else closers
+    marks, heredocs, dq, word, parens, braces = [], [], expanded, True, 0, 0
+    while i < len(text):
+        at, c, two, starts = i, text[i], text[i:i + 2], word
+        i, word = at + 1, False
+        if c == "\\":
+            joined = CONTINUATION.match(text, at)
+            i, word = (joined.end(), starts) if joined else (at + 2, False)
+        elif c == "'" and not dq:
+            i = text.find("'", i) + 1 or len(text) + 1
+        elif two == "$'" and not dq:
+            i = _past(text, at + 2, "'")
+        elif c == '"':
+            dq = expanded or not dq
+        elif c == "`":
+            i = _past(text, i, "`")
+            marks.append(("$", at, i, re.sub(r'\\([\\`$"])' if dq else r"\\([\\`$])", r"\1", text[at + 1:i - 1])))
+        elif two == "$(" or two in ("<(", ">(") and not dq:
+            inner, i = shell_marks(text, at + 2, True, closers)
+            marks += [m for m in inner if m[0] == "#"] + [("$", at, i, text[at + 2:i - 1])]
+        elif two == "${":
+            braces += 1
+        elif c == "}" and braces:
+            braces -= 1
+        elif dq:
+            pass
+        elif c == "#" and starts and not braces:
+            i = text.find("\n", at)
+            i = i if i >= 0 else len(text)
+            marks.append(("#", at, i, ""))
+        elif c == ")" and nested and not parens:
+            return marks, i
+        elif two == "<<" and HEREDOC_OPENER.match(text, at):
+            heredocs.append(HEREDOC_OPENER.match(text, at))
+            i = heredocs[-1].end()
+        else:
+            parens += {"(": 1, ")": -1}.get(c, 0)
+            word = c in " \t\r\n;&|("
+            if c == "\n" and heredocs:
+                for opener in heredocs:
+                    if _UNDONE_QUOTING.search(opener.group(2)):
+                        return marks, len(text) + 1
+                    found, i = _heredoc_marks(text, i, opener, closers)
+                    marks += found
+                heredocs = []
+    return marks, len(text) + 1
+
+
+def _heredoc_marks(text, i, opener, closers):
+    """(the marks in the body, which starts at i, of the heredoc that `opener` matched; the index where its closing line
+    ends, or i when it has none): the substitutions the shell expands in it, else what it holds as a command line of its
+    own, since it may be fed to a shell."""
+    delim = _DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), opener.group(2))
+    if not closers:
+        at = 0
+        for line in text.split("\n"):
+            closers.setdefault(("", line), []).append((at, at + len(line)))
+            closers.setdefault(("-", line.lstrip("\t")), []).append((at, at + len(line)))
+            at += len(line) + 1
+    rows = closers.get((opener.group(1), delim), [])
+    k = bisect.bisect_left(rows, (i,))
+    if k == len(rows):
+        return [], i
+    start, end = rows[k]
+    body = text[i:start]
+    marks = (shell_marks(body, expanded=True)[0] if delim == opener.group(2) else []) or shell_marks(body)[0]
+    return [(kind, i + a, i + min(b, len(body)), inner) for kind, a, b, inner in marks], end
+
+
+def drop_comments(text):
+    out, i = [], 0
+    for kind, a, b, _ in shell_marks(text)[0]:
+        if kind == "#":
+            out.append(text[i:a])
+            i = b
+    return "".join(out) + text[i:]
+
+
+def _consent_cut(text, substitutions):
+    """(text cut at each separator outside quotes and substitutions, the separators)."""
+    masked = list(text)
+    for _, a, b, _ in substitutions:
+        b = min(b, len(text))
+        masked[a:b] = "x" * (b - a)
+    pieces, seps = split_unquoted_seps("".join(masked), SEGMENT_SPLIT)
+    segs, at = [], 0
+    for piece, sep in zip(pieces, seps + [""]):
+        segs.append(text[at:at + len(piece)])
+        at += len(piece) + len(sep)
+    return segs, seps
+
+
+def _consent_placed(segs, seps, substitutions):
+    """For each segment, the command lines of the substitutions that start in it."""
+    out, end, k = [], 0, 0
+    for seg, sep in zip(segs, seps + [""]):
+        end += len(seg) + len(sep)
+        first = k
+        while k < len(substitutions) and substitutions[k][1] < end:
+            k += 1
+        out.append([body for _, _, _, body in substitutions[first:k]])
+    return out
+
+
 def consent_commands(text, dirs, env=None, depth=0):
     """Every command `text` runs, as (its words with the prefixes stripped, the directories it may run in,
     the variables it sees); (None, dirs, env) stands for a nested body deeper than CONSENT_DEPTH. The
     directories follow `cd` as the shell does: after `cd X &&` the command is in X, and after `cd X ;` it
     may be in X or where it was, because a cd that fails changes nothing."""
-    text = re.sub(r"\\\r?\n", " ", text)
+    text = CONTINUATION.sub(" ", drop_comments(text))
     items, seen = [], set()
     blind = (SEGMENT_SPLIT.split(text), SEGMENT_SPLIT.findall(text))
-    for (segs, seps), split_pipes in ((split_unquoted_seps(text, SEGMENT_SPLIT), pipeline), (blind, PIPE.split)):
-        _consent_walk(segs, seps, split_pipes, dirs, env or {"HOME": HOME}, depth, items, seen)
+    substitutions = [m for m in shell_marks(text)[0] if m[0] == "$"]
+    for (segs, seps), split_pipes in ((_consent_cut(text, substitutions), pipeline), (blind, PIPE.split)):
+        _consent_walk(segs, seps, _consent_placed(segs, seps, substitutions), split_pipes, dirs,
+                      env or {"HOME": HOME}, depth, items, seen)
     return items
 
 
-def _consent_walk(segs, seps, split_pipes, dirs, env, depth, items, seen):
+def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen):
     dirs, env, groups = list(dirs), dict(env), []
     for i, seg in enumerate(segs):
         seg, opens, closes = group_marks(seg)
@@ -811,6 +936,15 @@ def _consent_walk(segs, seps, split_pipes, dirs, env, depth, items, seen):
             env["PWD"] = dirs[0]
         else:
             env.pop("PWD", None)
+        for body in bodies[i]:
+            key = (body, tuple(dirs), tuple(env.items()))
+            if key in seen:
+                continue
+            seen.add(key)
+            if depth >= CONSENT_DEPTH:
+                items.append((None, list(dirs), dict(env)))
+            else:
+                items.extend(consent_commands(body, dirs, env, depth + 1))
         if len(words) == 1 and ASSIGNMENT.match(words[0]):
             k, v = words[0].split("=", 1)
             v = expand(v, env)
@@ -1004,6 +1138,12 @@ def consent_push(args, d, branches):
             changes.append("refspec %r cannot be read before it runs; treated as a push to production (%s)" % (
                 s, ", ".join(branches)))
             continue
+        if body == ":":
+            changes.append("refspec %r is matching: every branch the remote also has is pushed, %s included" % (
+                s, ", ".join(branches)))
+            if "force" in flags or plus:
+                changes.append("--force: rewrites them on %s" % rem)
+            continue
         src, _, dst = body.partition(":") if ":" in body else (body, "", body)
         if "delete" in flags and ":" not in body:
             src = ""
@@ -1019,6 +1159,8 @@ def consent_push(args, d, branches):
             src, dst = "HEAD", cur
         if dst.startswith("refs/heads/"):
             dst = dst[len("refs/heads/"):]
+        elif dst.startswith("heads/") and dst not in branches:
+            dst = dst[len("heads/"):]
         if dst not in branches:
             continue
         if "delete" in flags or not src:
