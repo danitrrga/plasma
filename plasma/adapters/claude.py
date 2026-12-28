@@ -152,7 +152,7 @@ def sync_user(ctx):
 
 
 def deny_row(only=None):
-    """The `powershell deny` row: on Windows, each project with `command_guard` (not frozen, its folder there; `only` one name) whose
+    """The `powershell deny` row: on Windows, each project with the command guard or the worktree guard (not frozen, its folder there; `only` one name) whose
     settings.local.json lacks the PowerShell deny sync renders (sync.WINDOWS_TOOL_DENY) is a FAIL naming the fix; elsewhere a SKIP."""
     import json
     from plasma import lib, sync, sysutil
@@ -161,7 +161,7 @@ def deny_row(only=None):
     out, looked = [], 0
     for name, prof in sorted(lib.projects().items()):
         pp = prof.get("project_path") or ""
-        if (only and name != only) or prof.get("frozen") or prof.get("command_guard") is not True or not os.path.isdir(pp):
+        if (only and name != only) or prof.get("frozen") or not sync.guarded(prof) or not os.path.isdir(pp):
             continue
         looked += 1
         slp = os.path.join(pp, ".claude", "settings.local.json")
@@ -177,12 +177,12 @@ def deny_row(only=None):
             out.append(lib.Result("FAIL", "powershell deny", "%s does not deny %s, so Claude Code's PowerShell tool runs commands the "
                                   "guard does not read -- plasma sync --apply %s" % (slp, ", ".join(missing), name)))
     if not looked:
-        return lib.Result("SKIP", "powershell deny", lib.NOT_ARMED + "no folder of a project with command_guard to look at")
-    return out or lib.Result("PASS", "powershell deny", "%d project(s) with command_guard deny the PowerShell tool" % looked)
+        return lib.Result("SKIP", "powershell deny", lib.NOT_ARMED + "no folder of a project with a guard to look at")
+    return out or lib.Result("PASS", "powershell deny", "%d project(s) with a guard deny the PowerShell tool" % looked)
 
 
 def worktree_include_row(only=None, windows=None):
-    """The `worktree include` row: on Windows, each main checkout of a managed project (as deny_row counts them) whose .worktreeinclude
+    """The `worktree include` row: on Windows, each main checkout of a managed project whose .worktreeinclude
     does not name the settings file is a WARN with its fix; elsewhere a SKIP. `windows` None is this host."""
     from plasma import lib, skills, sysutil
     title = "worktree include"

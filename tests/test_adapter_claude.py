@@ -232,6 +232,10 @@ def world():
         doc = json.loads(read(path))
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(dict(doc, project="app", command_guard=True), fh)
+        path = os.path.join(os.path.dirname(path), "tool.claude.json")  # and one with the worktree guard alone, which reads no PowerShell either
+        doc = json.loads(read(path))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(dict(doc, project="tool", worktree_guard=True), fh)
     engine, env, paths = test_adapters.world(top, None, edit=guard_app)
     home = env["HOME"]
     code, out = test_adapters.plasma(engine, env, "sync", "--apply", "--all")
@@ -247,8 +251,11 @@ def world():
               and starts[0].get("command") == py and starts[0].get("args", [None])[-1] == "session-start"
               and starts[0]["args"][0] == "-P", starts)
         check("Windows: a project with the command guard denies the PowerShell tool", "PowerShell" in deny, deny)
+        # Seen failing: "FAIL Windows: and so does one with the worktree guard alone -- [...]".
+        tool = json.loads(read(os.path.join(next(p for p in paths if os.path.basename(p) == "tool"), ".claude", "settings.local.json")))["permissions"]["deny"]
+        check("Windows: and so does one with the worktree guard alone", "PowerShell" in tool, tool)
         others = {os.path.basename(p): json.loads(read(os.path.join(p, ".claude", "settings.local.json"))).get("permissions", {}).get("deny", [])
-                  for p in paths if os.path.basename(p) not in ("app", "hooked-app")}  # the two with the guard
+                  for p in paths if os.path.basename(p) not in ("app", "hooked-app", "tool")}  # those with a guard
         # Seen failing while every managed project got the rule: "FAIL Windows: a project without the guard keeps the PowerShell tool -- {...}".
         check("Windows: a project without the guard keeps the PowerShell tool", others and not [n for n, d in others.items() if "PowerShell" in d], others)
         check("Windows: ~/.claude.json is private to the user", sysutil.is_private(cj), cj)

@@ -23,7 +23,7 @@ Seen failing while a bots file could turn on the command guard, and brought the 
   FAIL a bots file with command_guard = None, want it refused with 'a bots file may not set it'
   FAIL keys of bot-a = ['enabledPlugins', 'extraKnownMarketplaces', 'hooks', 'permissions'], want ['enabledPlugins', 'extraKnownMarketplaces', 'permissions']
   FAIL the PowerShell tool is denied in bot-a = True, want False
-  FAIL the PowerShell row, asked for the bots file: powershell deny = PASS (looked at 2 folder(s) ...), want SKIP, no folder of a project with command_guard
+  FAIL the PowerShell row, asked for the bots file: powershell deny = PASS (looked at 2 folder(s) ...), want SKIP, no folder of a project with a guard
 Seen failing on Linux, where the toy home reads as a home path, while the toy's project files held absolute paths:
   FAIL lines of plasma doctor  that warn about the bots file = ['FAIL  portable config        3 value(s) with an absolute home path ...
 Seen failing while a sync took out the `env` and the `skillOverrides` that a folder's settings file had of its own:
@@ -526,7 +526,7 @@ def group_doctor():
             bad.append("lines of plasma doctor %s that warn about the bots file = %s, want none" % (name or "", named))
     with patched(sysutil, "WINDOWS", True):
         powershell = claude.deny_row("bots")
-    for what, row, words in (("Codex's trust row", codex.trust_row("bots"), "NOT RUN, NOT ARMED"), ("the PowerShell row", powershell, "no folder of a project with command_guard")):
+    for what, row, words in (("Codex's trust row", codex.trust_row("bots"), "NOT RUN, NOT ARMED"), ("the PowerShell row", powershell, "no folder of a project with a guard")):
         for got in row if isinstance(row, list) else [row]:
             if got.level != "SKIP" or words not in got.detail:
                 bad.append("%s, asked for the bots file: %s = %s (%s), want SKIP, %s" % (what, got.name, got.level, got.detail, words))

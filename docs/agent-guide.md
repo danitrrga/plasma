@@ -483,8 +483,8 @@ Linux only. While `integrations.consent` is off it is a SKIP. On, the first prob
 with no one to ask must exit 2 with `CONSENT_UNATTENDED:`) fails. On Windows and macOS the row is a SKIP, since the window is Linux-only.
 
 ### doctor: powershell deny
-Windows only: the `settings.local.json` of each project with `command_guard` has the deny rule for Claude Code's PowerShell tool (Claude uses Git Bash, whose commands the guard reads). A FAIL names the project; fix: `plasma sync --apply NAME`.
-A project without the guard keeps the tool. A SKIP elsewhere.
+Windows only: the `settings.local.json` of each project with `command_guard` or `worktree_guard` has the deny rule for Claude Code's PowerShell tool (Claude uses Git Bash, whose commands the guard reads). A FAIL names the project; fix: `plasma sync --apply NAME`.
+A project with neither guard keeps the tool. A SKIP elsewhere.
 
 ### doctor: worktree include
 Windows only, a SKIP elsewhere: the main checkout of each managed project names `.claude/settings.local.json` in `.worktreeinclude`, the list of files that Orca and Claude Code copy into each new worktree before the agent starts, so the

@@ -689,8 +689,9 @@ def write_user_settings(ctx):
     tools and instructions into context. It is honoured from user-scope `env` and cannot be
     overridden from a project's settings.local.json, so it is configured at user scope."""
     s = lib.read_owned(USER_SETTINGS)
-    wanted = lib.settings().get("user_settings")
-    wanted = wanted if isinstance(wanted, dict) else {}
+    wanted, slip = lib.settings().get("user_settings", {}), "user_settings.permissions may hold only deny, a list of rules"
+    if not isinstance(wanted, dict):
+        wanted, slip = {"permissions": None}, "user_settings is not an object"
     plain = [(k, v) for k, v in wanted.items() if k not in ("env", "permissions")]
     notes = []
     for k, v in plain:
@@ -701,7 +702,7 @@ def write_user_settings(ctx):
     warnings, perms = [], wanted.get("permissions", {"deny": []})
     rules = perms["deny"] if isinstance(perms, dict) and list(perms) == ["deny"] and isinstance(perms["deny"], list) else [None]
     if not all(isinstance(r, str) for r in rules):
-        warnings.append("! user_settings.permissions may hold only deny, a list of rules: what the last sync wrote stays until it is fixed")
+        warnings.append("! %s: the deny rules the last sync wrote stay until it is fixed" % slip)
         rules = [c["at"][2] for c in owned.previous(USER_SETTINGS)[0]
                  if c["kind"] == "item" and c["at"][:2] == ["permissions", "deny"] and c["at"][2] not in SECRET_DENY]
     if isinstance(wanted.get("env"), dict) and wanted["env"]:
@@ -719,8 +720,8 @@ def write_user_settings(ctx):
     warnings += hook_warnings
     deny_notes, deny_warnings = deny_secret_files(s)
     notes += deny_notes
-    if not deny_warnings:  # a permissions or deny of the wrong shape was left alone: nothing of ours is in it
-        added = [r for r in rules if r not in s["permissions"]["deny"]]
+    if isinstance(s["permissions"], dict) and isinstance(s["permissions"].get("deny"), list):  # else it was left alone: nothing of ours is in it
+        added = [r for r in dict.fromkeys(rules) if r not in s["permissions"]["deny"]]
         s["permissions"]["deny"].extend(added)
         notes += ["permissions.deny +%d (user_settings)" % len(added)] if added else []
         key_claims += [owned.claim("item", ["permissions", "deny", r], r, "core") for r in dict.fromkeys(SECRET_DENY + rules)]

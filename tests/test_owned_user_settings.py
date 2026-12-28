@@ -223,6 +223,17 @@ for wrong in ({"allow": ["Bash(ls:*)"]}, {"deny": "Bash(rm:*)"}, ["Bash(rm:*)"],
         line = run(world(dict(WANTED, permissions=wrong), keep=True))
         check("user_settings.permissions = %r after a good run%s: the rules stay" % (wrong, again), set(RULES) < set(doc()["permissions"]["deny"])
               and "! user_settings.permissions" in line, (line, doc()["permissions"]["deny"]))
+# Nor does a user_settings that is no object, or a path plasma cannot name in a rule. Seen failing: "FAIL user_settings = ['x'] after a good
+# run: ..." and "FAIL a path no rule can name: the rules of user_settings are written and claimed -- ...".
+for whole in (["x"], None, "x"):
+    run(world(with_rules))
+    line = run(world(whole, keep=True))
+    check("user_settings = %r after a good run: a '!' line, and the rules stay" % (whole,), set(RULES) < set(doc()["permissions"]["deny"]) and "! user_settings" in line, line)
+h = world(dict(with_rules, permissions={"deny": RULES + RULES}))
+h.SECRET_DENY_ERROR = "! toy: a path no rule can name"
+line = run(h)
+check("a path no rule can name: the rules of user_settings are written once and claimed", [r for r in doc()["permissions"]["deny"] if r in RULES] == RULES
+      and all(("item", ("permissions", "deny", r)) in claimed() for r in RULES) and "! toy" in line, (line, doc()["permissions"]["deny"]))
 
 # 9. The mode of a file the user kept 0600 survives plasma's rewrite, and so does the .bak's: hooks._commit wrote at
 # the umask default (0644), widening a settings.json that can hold an env token, and its once-ever .bak with it.

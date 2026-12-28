@@ -245,7 +245,7 @@ FAIL  consent                no project in config/projects declares `production`
 
 Runs in `plasma doctor` and `plasma doctor NAME`.
 
-On Windows only, checks that each project with the command guard denies Claude Code's PowerShell tool, because Plasma's guard reads Git Bash commands rather than PowerShell commands. Run `plasma sync NAME --apply` for the named project to restore the deny rule.
+On Windows only, checks that each project with the command guard or the worktree guard denies Claude Code's PowerShell tool, because Plasma's guards read Git Bash commands rather than PowerShell commands. Run `plasma sync NAME --apply` for the named project to restore the deny rule.
 
 Example:
 
