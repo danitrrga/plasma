@@ -1,9 +1,11 @@
-"""What a plasma command writes into the stack ~/stack ends up in git, the same way for every command: main() of plasma/cli.py
-runs it through around(). The stack paths that are not saved are read before the command, the write log (lib.record) says what the
-command and its children wrote, and what differs now and was saved before is committed. A file that already held unsaved changes is
-somebody's work and is never committed, and nothing is saved that may hold a secret. A stack whose default branch is protected
-(its committed .claude/plasma-project.json says default_branch_protected) is saved by a pull request from a branch of this machine,
-built without touching the checkout, its index or its branch; refs/plasma/saved keeps the last commit pushed there."""
+"""What a plasma command writes into the stack ~/stack ends up in git, the same way for every command: main() of plasma/cli.py runs
+it through around(). Saved are the stack files the write log (lib.record) says the command and its children wrote, those an
+earlier command left and could not save (the state folder keeps what each held) and those undone while their pull request was
+open. A file that holds neither HEAD's content, nor the pull request's, nor what a command left there is somebody's work and is
+never committed, and nothing is saved that may hold a secret: the objects written once are what is scanned and committed. A stack
+whose default branch is protected (its committed .claude/plasma-project.json says default_branch_protected) is saved by a pull
+request from a branch of this machine, built without touching the checkout, its index or its branch; refs/plasma/saved keeps the
+last commit pushed there (for an unprotected stack, the last one that was plasma's to push)."""
 import contextlib
 import functools
 import hashlib
@@ -85,10 +87,6 @@ def is_repo():
     return os.path.exists(os.path.join(lib.STACK, ".git"))
 
 
-def _nul(paths):
-    return b"".join(os.fsencode(p) + b"\0" for p in paths)
-
-
 def _tree(rev):
     """{path: "mode sha"} of a commit, {} for a repository that has none."""
     if not rev:
@@ -110,7 +108,7 @@ def _index(rev):
 def _read(rev, paths, *flags):
     """{path: "mode sha" or None when it is gone} of `paths` as they stand on disk, for a repository at the commit `rev`."""
     with _index(rev) as env:
-        _git("update-index", "--add", "--remove", *flags, "-z", "--stdin", data=_nul(paths), **env)
+        _git("update-index", "--add", "--remove", *flags, "-z", "--stdin", data=b"".join(os.fsencode(p) + b"\0" for p in paths), **env)
         now = {path: "%s %s" % tuple(meta.split()[:2])
                for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
     return {p: now.get(p) for p in paths}
@@ -159,8 +157,8 @@ def _remember(left):
 def state():
     """(the stack's paths that are not saved, those that differ from HEAD and wait in the pull request, what each path read holds,
     what HEAD holds). A path is saved when what it holds is what HEAD or REF holds; one that REF changes and that is back as HEAD has
-    it is not, since merging the pull request would bring the change back. An ignored file is not looked at. A path ending in / is a folder that is its own git
-    repository: nothing in it is ever saved."""
+    it is not, since merging the pull request would bring the change back. An ignored file is not looked at. A path ending in / is a
+    folder that is its own git repository: nothing in it is ever saved."""
     listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
     from . import guard
@@ -312,11 +310,11 @@ def _scan(frozen):
     blobs = _blobs(list(shas.values()))
     data = {p: blobs[sha] for p, sha in shas.items()}
     present = list(data)
-    if REGISTRY in present:
+    if REGISTRY in data:
         try:
             servers = json.loads(data[REGISTRY].decode("utf-8"))["servers"]
             found = [f for f in (stack_io.literal_secret(n, d) for n, d in servers.items() if isinstance(d, dict)) if f]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             raise Unsaved("%s cannot be read, so it was not looked at for secrets" % REGISTRY)
         if found:
             raise Unsaved("%s holds a secret written out at %s; write it as ${VAR}" % (REGISTRY, found[0]))
