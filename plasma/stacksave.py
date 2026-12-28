@@ -377,6 +377,8 @@ def row():
     name = "stack saved"
     if not is_repo():
         return lib.Result("SKIP", name, lib.NOT_ARMED + "%s is no git repository, so no file was looked at" % lib.short(lib.STACK))
+    if os.environ.get(CHILD):  # the doctor of `plasma init` or `plasma update`: their files are saved when they end
+        return lib.Result("SKIP", name, lib.NOT_ARMED + "the command that runs this doctor saves the stack when it ends")
     files = len([p for p in _git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if p])
     unsaved, waiting = state()
     if unsaved:

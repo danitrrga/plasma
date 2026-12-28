@@ -424,6 +424,11 @@ for i in range(7):
 check("doctor: files not saved", row(), ("WARN", "stack saved",
       "not saved: config/n0.json, config/n1.json, config/n2.json, config/n3.json, config/n4.json +2 more -- "
       "plasma sync --apply NAME saves a project file, git the rest"))
+# The doctor that `plasma init` and `plasma update` run is read before their files are saved. Red: "doctor inside a command that saves:
+# got ('WARN', 'stack saved'), want ('SKIP', 'stack saved')".
+os.environ["PLASMA_STACK_SAVE"] = "1"
+check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
+del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
 
 if failures:

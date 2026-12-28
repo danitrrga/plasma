@@ -2692,7 +2692,8 @@ def stack_ignore_gaps(example):
     except OSError as e:  # a dangling link or a folder named .gitignore in a cloned stack: every line is then lacking
         print("!      the stack's .gitignore cannot be read (%s) -- init does not know what it ignores" % type(e).__name__)
         have = set()
-    return [l for l in example.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have]
+    # `__pycache__/` holds no secret, and this list is what init warns about before a first push.
+    return [l for l in example.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have | {"__pycache__/"}]
 
 
 def init_write(integrations):

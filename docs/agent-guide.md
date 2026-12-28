@@ -633,4 +633,4 @@ a FAIL when it lists no worktree at all.
 
 ### doctor: stack saved
 Whether each file of the stack is saved in git: its content is the one in HEAD, or in `refs/plasma/saved` (waiting in the pull request of a protected stack). Offline, and ignored files are not looked at.
-A PASS says how many files it looked at and how many wait. A WARN names the first five files that are not saved, with a count: `plasma sync --apply NAME` saves a project file, git the rest. A SKIP when the stack is no git repository.
+A PASS says how many files it looked at and how many wait. A WARN names the first five files that are not saved, with a count: `plasma sync --apply NAME` saves a project file, git the rest. A SKIP when the stack is no git repository, and in the doctor that `plasma init` or `plasma update` runs, before their files are saved.
