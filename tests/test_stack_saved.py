@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""What a plasma command writes into the stack ends up in git (plasma/stacksave.py, called from main() of plasma/cli.py, and the
+`stack saved` row of plasma doctor).
+
+In-process against a toy HOME: the stack is a clone of a local bare repository, `gh` is a fake that keeps its pull requests in a file
+(it takes the arguments of gh 2.106.0 that plasma gives, and refuses any other), and gitleaks is the real one, copied alone into the
+toy PATH (no mise, which would fetch it under the toy HOME).
+
+Seen failing before the code: "ImportError: cannot import name 'stacksave' from 'plasma'".
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import argparse
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import fakebin  # noqa: E402
+import sandbox  # noqa: E402
+
+TOY = sandbox.mkdtemp("stack-saved-")
+HOME = os.path.join(TOY, "home")
+os.makedirs(HOME)
+sandbox.set_home(HOME)
+for var in ("CLAUDE_PROJECT_DIR", "PLASMA_WRITE_LOG", "PLASMA_STACK_SAVE"):
+    os.environ.pop(var, None)
+os.environ.update(sandbox.GIT_ENV)
+os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.test", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.test")
+sys.argv = sys.argv[:1]
+sys.path.insert(0, sandbox.PLASMA)
+from plasma import cli, lib, stacksave, update  # noqa: E402
+
+sandbox.assert_toy_homes(lib, HOME)
+lib.may_write = lambda: (True, "")  # this checkout is not the toy machine's installed one
+
+
+def real_gitleaks():
+    """The gitleaks program itself on this machine's PATH, not a shim of mise."""
+    for d in os.environ["PATH"].split(os.pathsep):
+        p = os.path.realpath(os.path.join(d, "gitleaks.exe" if os.name == "nt" else "gitleaks"))
+        if os.path.isfile(p) and os.path.getsize(p) > 1 << 20 and "shims" not in d and os.path.basename(p).startswith("gitleaks"):
+            return p
+
+
+GITLEAKS = real_gitleaks()
+if not GITLEAKS:
+    sandbox.not_run("no gitleaks program on PATH")
+BIN = os.path.join(TOY, "bin")
+NOTOOLS = os.path.join(TOY, "empty")
+os.makedirs(NOTOOLS)
+BASE_PATH = fakebin.path_with(os.path.join(TOY, "tools"), ("git",))
+if os.name == "nt":
+    BASE_PATH += os.pathsep + os.path.join(os.environ["SYSTEMROOT"], "System32")
+LEAKS = os.path.join(TOY, "leaks")
+os.makedirs(LEAKS)
+shutil.copy(GITLEAKS, os.path.join(LEAKS, os.path.basename(GITLEAKS)))
+os.chmod(os.path.join(LEAKS, os.path.basename(GITLEAKS)), 0o755)
+PRS = os.path.join(TOY, "prs.json")
+fakebin.script(BIN, "gh", """import json, subprocess, sys
+PRS = %r
+a = sys.argv[1:]
+with open(PRS) as f:
+    doc = json.load(f)
+def tip(head):
+    return subprocess.run(["git", "--git-dir=" + doc["remote"], "rev-parse", "refs/heads/" + head], capture_output=True, text=True).stdout.strip()
+def opt(name):
+    return a[a.index(name) + 1]
+if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") == "url,state,headRefOid":
+    print(json.dumps([{"url": p["url"], "state": p["state"], "headRefOid": tip(p["head"]) if p["state"] == "OPEN" else p["oid"]}
+                      for p in doc["prs"] if p["head"] == opt("--head")]))
+elif a[:2] == ["pr", "create"] and all(x in a for x in ("--base", "--head", "--title", "--body")):
+    url = "https://github.example.test/o/stack/pull/%%d" %% (len(doc["prs"]) + 1)
+    doc["prs"].append({"url": url, "state": "OPEN", "head": opt("--head"), "base": opt("--base"), "oid": None})
+    with open(PRS, "w") as f:
+        json.dump(doc, f)
+    print(url)
+else:
+    sys.exit("fake gh: not a command it knows: %%s" %% a)
+""" % PRS)
+
+
+def tools(gh=True, leaks=True):
+    os.environ["PATH"] = os.pathsep.join([BIN] * gh + [LEAKS] * leaks + [NOTOOLS, BASE_PATH])
+
+
+failures, looked = [], [0]
+
+
+def check(label, got, want):
+    looked[0] += 1
+    if got != want:
+        failures.append("%s: got %r, want %r" % (label, got, want))
+
+
+def git(cwd, *args):
+    return sandbox.git(cwd, *args).rstrip("\n")
+
+
+def put(root, rel, text):
+    path = os.path.join(root, *rel.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def read(root, rel):
+    with open(os.path.join(root, *rel.split("/")), encoding="utf-8") as f:
+        return f.read()
+
+
+def status(repo):
+    return sorted(git(repo, "status", "--porcelain", "-uall").splitlines())
+
+
+class World:
+    """A bare remote, the stack cloned from it as ~/stack, and a second clone that plays GitHub and the other machine."""
+    count = 0
+
+    def __init__(self, protected=False, files=None, repo=True):
+        World.count += 1
+        base = os.path.join(TOY, "w%d" % World.count)
+        self.remote, self.stack, self.other = os.path.join(base, "remote.git"), os.path.join(base, "stack"), os.path.join(base, "other")
+        lib.STACK = self.stack
+        lib.SETTINGS = os.path.join(self.stack, "config", "plasma.json")
+        lib.PROJECTS = os.path.join(self.stack, "config", "projects")
+        files = dict({"config/plasma.json": "{}\n", "config/a.json": "1\n2\n3\n4\n5\n", "config/b.json": "b\n", ".gitignore": "*.ignored\n"},
+                     **(files or {}))
+        if protected:
+            files[".claude/plasma-project.json"] = '{"default_branch_protected": true}\n'
+        with open(PRS, "w") as f:
+            json.dump({"remote": self.remote, "prs": []}, f)
+        if not repo:
+            for rel, text in files.items():
+                put(self.stack, rel, text)
+            return
+        os.makedirs(self.remote)
+        git(self.remote, "init", "-q", "--bare")
+        seed = os.path.join(base, "seed")
+        os.makedirs(seed)
+        git(seed, "init", "-q")
+        git(seed, "config", "core.autocrlf", "false")
+        for rel, text in files.items():
+            put(seed, rel, text)
+        git(seed, "add", ".")
+        git(seed, "commit", "-q", "-m", "seed")
+        git(seed, "push", "-q", self.remote, "HEAD:master")
+        for clone in (self.stack, self.other):
+            git(base, "clone", "-q", "-c", "core.autocrlf=false", self.remote, clone)
+
+    def head(self):
+        return git(self.stack, "rev-parse", "HEAD")
+
+    def branch(self):
+        """The one plasma-saved/ branch of the remote, or None."""
+        found = git(self.remote, "for-each-ref", "--format=%(refname:short)", "refs/heads/plasma-saved/").split()
+        return found[0] if found else None
+
+    def shows(self, rev, rel):
+        """What the remote's `rev` holds at `rel`, or None."""
+        try:
+            return subprocess.run(["git", "--git-dir=" + self.remote, "show", "%s:%s" % (rev, rel)], capture_output=True, text=True,
+                                  check=True).stdout
+        except subprocess.CalledProcessError:
+            return None
+
+    def prs(self):
+        with open(PRS) as f:
+            return json.load(f)["prs"]
+
+    def merge(self, squash=False):
+        """GitHub merges the open pull request: master of the remote takes the branch, and the pull request reads MERGED."""
+        branch = self.branch()
+        git(self.other, "fetch", "-q")
+        git(self.other, "checkout", "-q", "master")
+        git(self.other, "merge", "-q", "--ff-only", "origin/master")
+        if squash:
+            git(self.other, "merge", "-q", "--squash", "origin/" + branch)
+            git(self.other, "commit", "-q", "-m", "squashed")
+        else:
+            git(self.other, "merge", "-q", "--no-ff", "-m", "merged", "origin/" + branch)
+        git(self.other, "push", "-q")
+        with open(PRS) as f:
+            doc = json.load(f)
+        for p in doc["prs"]:
+            if p["state"] == "OPEN":
+                p["state"], p["oid"] = "MERGED", git(self.remote, "rev-parse", branch)
+        with open(PRS, "w") as f:
+            json.dump(doc, f)
+
+
+def run(writes=(), deletes=(), cmd="config", code=0, raises=None, **args):
+    """(exit code, output) of a command that writes `writes` ({rel: text}) and deletes `deletes` as the engine does, inside the save."""
+    def fn():
+        for rel, text in dict(writes).items():
+            lib.write_text(os.path.join(lib.STACK, *rel.split("/")), text)
+        for rel in deletes:
+            lib.unlink(os.path.join(lib.STACK, *rel.split("/")))
+        if raises:
+            raise raises
+        return code
+    a = argparse.Namespace(cmd=cmd, **args)
+    out = io.StringIO()
+    got = None
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            got = stacksave.around(a, lambda: fn())
+        except (RuntimeError, KeyboardInterrupt):
+            got = "raised"
+        except SystemExit as e:
+            got = e.code
+    return got, out.getvalue().strip()
+
+
+tools()
+
+# unprotected: a modified, a new and a deleted file are committed and pushed, what is not ignored only
+w = World()
+code, out = run({"config/a.json": "new\n", "config/projects/p.claude.json": "{}\n", "config/x.ignored": "i\n"}, ["config/b.json"])
+check("unprotected: exit code and line", (code, out),
+      (0, "saved  config/a.json, config/b.json, config/projects/p.claude.json (committed and pushed)"))
+check("unprotected: the remote has them", (w.shows("master", "config/a.json"), w.shows("master", "config/b.json"),
+      w.shows("master", "config/projects/p.claude.json"), w.shows("master", "config/x.ignored")), ("new\n", None, "{}\n", None))
+check("unprotected: the stack is clean", status(w.stack), [])
+
+# somebody's unsaved file is left out and named; somebody's staged file stays staged
+w = World()
+put(w.stack, "config/a.json", "half done\n")
+put(w.stack, "config/staged.json", "staged\n")
+git(w.stack, "add", "config/staged.json")
+code, out = run({"config/a.json": "half done\nand plasma's\n", "config/b.json": "mine\n"})
+check("somebody's file: the lines", out.splitlines(),
+      ["! not saved: config/a.json held unsaved changes before this command, so it is yours to commit",
+       "saved  config/b.json (committed and pushed)"])
+check("somebody's file: not committed", w.shows("master", "config/a.json"), "1\n2\n3\n4\n5\n")
+check("somebody's staged file stays staged", status(w.stack), [" M config/a.json", "A  config/staged.json"])
+
+# the exception: `sync --apply NAME` ends a hand edit of that project file, and only that file
+w = World(files={"config/projects/app.claude.json": "{}\n"})
+put(w.stack, "config/projects/app.claude.json", '{"project": "app"}\n')
+put(w.stack, "config/a.json", "half done\n")
+code, out = run(cmd="sync", apply=True, project="app")
+check("sync --apply NAME: the hand edit is saved", (out, status(w.stack)),
+      ("saved  config/projects/app.claude.json (committed and pushed)", [" M config/a.json"]))
+
+# no push over local commits, none without an upstream
+w = World()
+git(w.stack, "commit", "-q", "--allow-empty", "-m", "local work")
+code, out = run({"config/b.json": "2\n"})
+check("local commits before: committed, not pushed", out,
+      "saved  config/b.json (committed, not pushed: the branch had local commits before)")
+git(w.stack, "branch", "--unset-upstream")
+code, out = run({"config/b.json": "3\n"})
+check("no upstream: committed, not pushed", out, "saved  config/b.json (committed, not pushed: the branch has no upstream)")
+
+# a failing push keeps the exit code
+w = World()
+git(w.stack, "remote", "set-url", "origin", os.path.join(TOY, "nowhere.git"))
+code, out = run({"config/b.json": "2\n"}, code=3)
+check("a failing push: exit code and line", (code, out.startswith("saved  config/b.json (committed, not pushed: ")), (3, True))
+
+# nothing is saved after an exception; a SystemExit is an exit code like any other; no git repository says nothing
+w = World()
+code, out = run({"config/b.json": "2\n"}, raises=RuntimeError("boom"))
+check("after an exception", (code, out, status(w.stack)), ("raised", "", [" M config/b.json"]))
+code, out = run({"config/a.json": "2\n"}, raises=SystemExit(1))
+check("after sys.exit", (code, out), (1, "saved  config/a.json (committed and pushed)"))
+World(repo=False)
+code, out = run({"config/b.json": "2\n"})
+check("no git repository: silent", (code, out), (0, ""))
+
+# detached HEAD and a merge in progress
+w = World()
+git(w.stack, "checkout", "-q", "--detach")
+code, out = run({"config/b.json": "2\n"})
+check("detached HEAD", out, "! not saved: the stack is on a detached HEAD")
+w = World()
+put(w.stack, ".git/MERGE_HEAD", w.head() + "\n")
+code, out = run({"config/b.json": "2\n"})
+check("merge in progress", out, "! not saved: a merge or a rebase is in progress in the stack")
+
+# a secret is not saved, and its value is not printed. Built here, so that no token-shaped literal sits in this file.
+# Without the scan: "a secret: nothing committed: got '...ghp_...', want '1...'".
+TOKEN = "gh" + "p_" + "R7mQ2xKd9LpW4vTz8NbC3yHf6JsA1eUg5oXi"
+for rel, text in (("skills/s/SKILL.md", "the token is %s\n" % TOKEN), ("skills/s/uv.lock", "token = \"%s\"\n" % TOKEN)):
+    w = World()
+    before = w.head()
+    code, out = run({rel: text, "config/b.json": "2\n"})
+    check("a secret in %s: nothing committed" % rel, (w.head(), w.shows("master", "config/b.json")), (before, "b\n"))
+    check("a secret in %s: the file is named, the value is not printed" % rel,
+          (out.startswith("! not saved: %s holds a secret" % rel), TOKEN in out, code), (True, False, 0))
+w = World()
+registry = json.dumps({"servers": {"s": {"command": "x", "env": {"API_KEY": "literal-value"}}}}) + "\n"
+code, out = run({"config/mcp-registry.json": registry})
+check("a literal secret of the registry", (out, "literal-value" in out, w.shows("master", "config/mcp-registry.json")),
+      ("! not saved: config/mcp-registry.json holds a secret written out at servers.s.env.API_KEY; write it as ${VAR}", False, None))
+
+# no gitleaks
+w = World()
+tools(leaks=False)
+code, out = run({"config/b.json": "2\n"})
+check("no gitleaks", (out.startswith("! not saved: config/b.json: no gitleaks"), w.shows("master", "config/b.json")), (True, "b\n"))
+tools()
+
+# protected: the checkout, its index and its branch stay; a branch and one pull request carry the files; a second save goes on top
+w = World(protected=True)
+before = w.head()
+put(w.stack, "config/staged.json", "staged\n")
+git(w.stack, "add", "config/staged.json")
+code, out = run({"config/a.json": "new\n"}, ["config/b.json"])
+branch = w.branch()
+url = "https://github.example.test/o/stack/pull/1"
+check("protected: the line", (code, out), (0, "saved  config/a.json, config/b.json in pull request %s (merge it)" % url))
+check("protected: no local commit, the index and the files stay", (w.head(), status(w.stack)),
+      (before, [" D config/b.json", " M config/a.json", "A  config/staged.json"]))
+check("protected: the branch", (w.shows(branch, "config/a.json"), w.shows(branch, "config/b.json"), w.shows(branch, "config/staged.json"),
+      git(w.remote, "rev-parse", branch + "^"), w.shows("master", "config/a.json")), ("new\n", None, None, before, "1\n2\n3\n4\n5\n"))
+first = git(w.remote, "rev-parse", branch)
+code, out = run({"config/c.json": "c\n"})
+check("a second save: on the open pull request", (len(w.prs()), git(w.remote, "rev-parse", branch + "^"), w.shows(branch, "config/a.json"),
+      w.shows(branch, "config/c.json"), out), (1, first, "new\n", "c\n", "saved  config/c.json in pull request %s (merge it)" % url))
+code, out = run({"config/a.json": "newer\n"})
+check("a file that waits in the pull request is saved again", (w.shows(branch, "config/a.json"), out.split()[1]), ("newer\n", "config/a.json"))
+
+# a start again after it was merged, and `plasma update`'s move of the stack to the merged commit works
+for squash in (False, True):
+    label = "squash" if squash else "merge commit"
+    w = World(protected=True)
+    old = w.head()
+    run({"config/a.json": "new\n"})
+    w.merge(squash)
+    git(w.stack, "fetch", "-q")
+    new = git(w.stack, "rev-parse", "origin/master")
+    check("%s: the stack moves to the merged commit" % label, (update.move_stack(old, new), w.head(), status(w.stack)), (None, new, []))
+    code, out = run({"config/b.json": "2\n"})
+    check("%s: a start again from HEAD, a new pull request" % label,
+          (len(w.prs()), git(w.remote, "rev-parse", w.branch() + "^"), w.shows(w.branch(), "config/b.json"), out.split()[0]),
+          (2, new, "2\n", "saved"))
+
+# HEAD behind the upstream does not undo the upstream's change. With the branch built on the upstream's newest commit:
+# "behind the upstream: both changes are in master: got '1\n2\n3\n4\nmine\n', want 'theirs\n2\n3\n4\nmine\n'".
+w = World(protected=True)
+put(w.other, "config/a.json", "theirs\n2\n3\n4\n5\n")
+git(w.other, "commit", "-q", "-am", "the other machine")
+git(w.other, "push", "-q")
+git(w.stack, "fetch", "-q")
+run({"config/a.json": "1\n2\n3\n4\nmine\n"})
+w.merge()
+check("behind the upstream: both changes are in master", w.shows("master", "config/a.json"), "theirs\n2\n3\n4\nmine\n")
+
+# a protected stack on another branch; no gh
+w = World(protected=True)
+git(w.stack, "checkout", "-q", "-b", "side")
+code, out = run({"config/b.json": "2\n"})
+check("protected, another branch", (out, w.branch()), ("! not saved: the stack is on side, not on its default branch master", None))
+w = World(protected=True)
+tools(gh=False)
+code, out = run({"config/b.json": "2\n"})
+check("no gh: the branch is pushed and said so", (out, w.shows(w.branch(), "config/b.json")),
+      ("saved  config/b.json on branch %s (gh is not on PATH: open its pull request yourself)" % w.branch(), "2\n"))
+code, out = run({"config/a.json": "2\n"})
+check("no gh: a second save goes on top of the first", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json")),
+      ("2\n", "2\n"))
+tools()
+
+# which commands save, and a child of one does not
+def ns(cmd, **kw):
+    return argparse.Namespace(cmd=cmd, **kw)
+
+
+check("the commands that save", [stacksave.saves(ns(c)) for c in ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")],
+      [True] * 9)
+check("sync saves only as sync --apply NAME", [stacksave.saves(ns("sync", apply=x, project=p)) for x, p in ((True, "a"), (False, "a"), (True, None))],
+      [True, False, False])
+check("session-start and doctor never save", [stacksave.saves(ns(c)) for c in ("session-start", "doctor")], [False, False])
+os.environ["PLASMA_STACK_SAVE"] = "1"
+check("a child never saves", stacksave.saves(ns("config")), False)
+del os.environ["PLASMA_STACK_SAVE"]
+
+# through main(): an import is saved, its dry-run is not; the write log of a caller still gets every line
+w = World()
+source = os.path.join(TOY, "source")
+put(source, "skills/web/x/SKILL.md", "x\n")
+log = os.path.join(TOY, "caller.log")
+
+
+def plasma(*argv):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = cli.main(list(argv))
+    return code, out.getvalue()
+
+
+code, out = plasma("import", source, "--group", "web")
+check("a dry-run saves nothing", (code, "saved" in out, status(w.stack)), (0, False, []))
+os.environ["PLASMA_WRITE_LOG"] = log
+code, out = plasma("import", source, "--group", "web", "--apply")
+check("import through main: saved", (code, out.strip().splitlines()[-1], status(w.stack)),
+      (0, "saved  config/imports.json, skills/web/x/SKILL.md (committed and pushed)", []))
+check("the caller's write log", (os.environ.get("PLASMA_WRITE_LOG"), "SKILL.md" in read(TOY, "caller.log")), (log, True))
+del os.environ["PLASMA_WRITE_LOG"]
+
+
+# the doctor row
+def row():
+    r = stacksave.row()
+    return r.level, r.name, r.detail
+
+
+w = World(repo=False)
+check("doctor: no git repository", row()[:2], ("SKIP", "stack saved"))
+w = World(protected=True)
+check("doctor: all saved", row(), ("PASS", "stack saved", "looked at 5 file(s), each is saved"))
+run({"config/a.json": "new\n"})
+check("doctor: one waits in the pull request", row(), ("PASS", "stack saved", "looked at 5 file(s), each is saved, 1 waiting in the pull request"))
+for i in range(7):
+    put(w.stack, "config/n%d.json" % i, "n\n")
+check("doctor: files not saved", row(), ("WARN", "stack saved",
+      "not saved: config/n0.json, config/n1.json, config/n2.json, config/n3.json, config/n4.json +2 more -- "
+      "plasma sync --apply NAME saves a project file, git the rest"))
+check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
+
+if failures:
+    print("\n".join("FAIL " + f for f in failures))
+print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
+sys.exit(1 if failures or not looked[0] else 0)
