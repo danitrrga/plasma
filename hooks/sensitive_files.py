@@ -4,8 +4,7 @@
 It refuses a call that shows such a file: a file tool on it, or a shell command whose program prints it. It refuses nothing else. A text that
 names the file, a search pattern, a look whether it exists, a template (`.env.example`) and a program that reads its own `.env` all run.
 
-It stops accidents and is no wall: it reads the words of a call, not what a script does. A crash lets the call through, because a fault here must not
-stop every agent; `plasma doctor` runs it on a canary.
+It stops accidents. A fault in it must not stop every agent, so it never refuses a call it could not judge; `plasma doctor` runs it on a canary.
 
 The payload is Claude Code's and Codex's (tool_name, tool_input: refused with exit 2 and a line on stderr) or agy's (toolCall: a decision on
 stdout). `plasma secrets off` writes OFF, which is read at every call, so the switch holds at once and in every chat."""
@@ -47,7 +46,7 @@ COPIES = set("cp mv ln copy move copy-item move-item cpi mi".split())
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! {".split())
-SWITCH = "the switch itself"
+SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
 TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mcp get)\b")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.

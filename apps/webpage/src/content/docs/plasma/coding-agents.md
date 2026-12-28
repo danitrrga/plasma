@@ -11,7 +11,7 @@ Plasma always sets up Claude Code, while Codex and Antigravity are configured on
 |---|---|---|---|
 | Skills: share folders from `~/stack/skills` and filter them per project | yes | Common skills and project skills; cannot hide common skills per project. | Common skills globally and project skills via links; cannot hide common skills per project, and following links without Developer Mode on Windows is unproven. |
 | Tool servers (MCP servers): extra tools per project, from your server list | yes | With `codex_harness: true`, written to `.codex/config.toml` while keeping your own entries. | Per project in `.agents/mcp_config.json`; omits servers with missing secrets, and `agy mcp list` does not show them. |
-| Hooks: programs run before or after agent steps; the command guard runs in Claude Code and Antigravity | yes | With `codex_harness: true`, written to `~/.codex/hooks.json`; gets the [read scanner](/docs/the-guard/#the-read-scanner) and `user_hooks`, no command guard or session-start sync. | Plasma's guard before each step across all projects; does not run `user_hooks`. |
+| Hooks: programs run before or after agent steps; the one for [sensitive files](/docs/the-guard/#sensitive-files) runs in all three | yes | The one for sensitive files, in `~/.codex/hooks.json`. With `codex_harness: true` also the [read scanner](/docs/the-guard/#the-read-scanner) and `user_hooks`, no command guard or session-start sync. | The one for sensitive files, across all projects; does not run `user_hooks`. |
 | Deny rules: built-in agent rules blocking secret reads even without hooks | yes | With `codex_harness: true`, as command rules in `.codex/rules/plasma.rules` for `cat`, `head`, `grep`, and similar. | In `~/.gemini/antigravity-cli/settings.json` for built-in file tools; shell commands such as `cat` rely on the guard hook. |
 | Instructions: team rules in `AGENTS.md` and personal rules in `AGENTS.local.md`; see [which file Claude Code reads](#claude-code) below | yes | Reads `AGENTS.md` only; ignores `AGENTS.local.md`. | Reads `AGENTS.md` up to about 24 KB; ignores `AGENTS.local.md`. |
 
@@ -46,7 +46,7 @@ Keep `AGENTS.local.md` out of git by listing it in `.gitignore`. In a project wi
 
 Switch: `integrations.codex`.
 
-Links common skills in `~/.codex/skills` and project skills in `.agents/skills`; `codex_harness: true` adds `.codex/config.toml`, `.codex/rules/plasma.rules`, and `~/.codex/hooks.json`. The command guard runs in Claude Code and Antigravity. In Codex, Plasma sets deny rules when `codex_harness` is on, and no command guard. Open Codex once per project to trust it; after setting the switch to `false`, `plasma sync --all --apply` removes what Plasma wrote in `.codex/` and `~/.codex/hooks.json`, while skill links in `.agents/skills` stay as long as Antigravity is on.
+Links common skills in `~/.codex/skills` and project skills in `.agents/skills`; writes the hook for [sensitive files](/docs/the-guard/#sensitive-files) in `~/.codex/hooks.json`, which you approve once with `/hooks`; `codex_harness: true` adds `.codex/config.toml`, `.codex/rules/plasma.rules`, and more hooks. Codex has no command guard. Open Codex once per project to trust it; after setting the switch to `false`, `plasma sync --all --apply` removes what Plasma wrote in `.codex/` and `~/.codex/hooks.json`, while skill links in `.agents/skills` stay as long as Antigravity is on.
 
 ## Antigravity
 

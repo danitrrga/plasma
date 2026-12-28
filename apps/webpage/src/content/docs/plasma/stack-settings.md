@@ -19,7 +19,7 @@ Switches for optional integrations (Claude Code is always on and has no switch);
 
 In a new file: `false`.
 
-Links skills into each project's `.agents/skills` for Codex (`plasma init` turns it on when `codex` is found; hooks, servers, and deny rules also require `codex_harness`). Leaving it `true` on a machine without `codex` on `PATH` fails the `integrations` check.
+Links skills into each project's `.agents/skills` for Codex (`plasma init` turns it on when `codex` is found; the hook for sensitive files comes with it, other hooks, servers, and deny rules also require `codex_harness`). Leaving it `true` on a machine without `codex` on `PATH` fails the `integrations` check.
 
 ### `integrations.agy`
 

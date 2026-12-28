@@ -56,7 +56,7 @@ Plasma removes its claims, links, and `~/.plasma/state`, while keeping your own 
 
 Two effects take place immediately:
 
-- Plasma's command guard, secret-file deny rules, and [read scanner](/docs/the-guard/#the-read-scanner) are turned off. Add your own rules in `~/.claude/settings.json` if you still want them.
+- Plasma's command guard, the hook for sensitive files, secret-file deny rules, and [read scanner](/docs/the-guard/#the-read-scanner) are turned off. Add your own rules in `~/.claude/settings.json` if you still want them.
 - Tool servers you had before installing Plasma do not return on their own; see [Connect a tool server](/docs/connect-a-tool-server/#servers-you-added-with-claude-mcp-add) for why they were moved. Find them in `~/.plasma/credentials/user-scope-mcp-servers.json` or `~/.claude.json.bak` before deleting `~/.plasma`, then add them back with `claude mcp add`.
 
 ## What stays behind

@@ -1,21 +1,39 @@
 ---
 title: The guard
-description: What Plasma stops coding agents from doing across its three protection layers, and where those checks stop.
+description: What Plasma keeps from coding agents, how to switch it off, and where those checks stop.
 ---
 
 Anything a coding agent reads enters its saved transcript, so a secret printed once is out. Under pressure, an agent can also skip hooks with `git commit --no-verify` or edit your stack.
 
-Plasma adds three layers to inspect agent *tool calls* (commands and file reads or edits). A fourth check, the read scanner, only warns. Your own terminal is never checked. `plasma guard` is separate and protects GitHub branches.
+Plasma adds four layers to inspect agent *tool calls* (commands and file reads or edits). A fifth check, the read scanner, only warns. Your own terminal is never checked. `plasma guard` is separate and protects GitHub branches.
 
-## Three layers
+## Sensitive files
 
-- **Deny rules** are file and tool lists Claude Code refuses to open or edit. Plasma writes read-deny rules for credential stores and private SSH keys into `~/.claude/settings.json`, blocks edits to `~/stack` and `~/.plasma` in each project except [`plasma`](/docs/your-stack/#the-project-called-plasma), and denies PowerShell on Windows in a project with the command guard or the worktree guard. Rules of your own for every Claude Code chat go in [`user_settings`](/docs/stack-settings/#user_settings). `.env`, and a shell command that no rule covers, are left to the command guard.
+No agent on your computer sees your `.env` files, keys, the login files of your programs or your browser profiles. This holds in every Claude Code, Codex, and Antigravity session, in a project or not. In Codex, approve the hook once with `/hooks`.
+
+| Agent call | Result |
+|---|---|
+| Read on `.env`, `cat .env`, `cat ~/.ssh/id_ed25519`, `gh auth token` | Refused |
+| `ls -la .env`, `cat .env.example`, `cp .env.example .env` | Allowed |
+| `npm start`, `docker compose --env-file .env up` | Allowed: the program reads its own file |
+
+To let agents see these files, run this in your own terminal. It works at once, for every agent, for one hour:
+
+```sh
+plasma secrets off
+```
+
+`plasma secrets on` ends it earlier, `plasma secrets off --stay` keeps it off until then, and `plasma secrets` tells you how it stands. An agent cannot run the switch. The login files in Plasma's deny rules stay closed in Claude Code and Antigravity. This check stops accidents.
+
+## The other layers
+
+- **Deny rules** are file and tool lists Claude Code refuses to open or edit. Plasma writes read-deny rules for credential stores and private SSH keys into `~/.claude/settings.json`, blocks edits to `~/stack` and `~/.plasma` in each project except [`plasma`](/docs/your-stack/#the-project-called-plasma), and denies PowerShell on Windows in a project with the command guard or the worktree guard. Rules of your own for every Claude Code chat go in [`user_settings`](/docs/stack-settings/#user_settings).
 - **The command guard** is a *hook* run before each tool call when `"command_guard": true` is set (`plasma project add` enables it by default). It checks file tools and shell commands, staying silent on normal work.
 - **The consent window** is a Linux-only prompt, off by default. After you list branches or commands under `production` in a project file, enable `integrations.consent` in `plasma.json`, and run `plasma sync --all --apply`, it asks before those commands run. It requires the Omarchy desktop. On a Linux computer without Omarchy, leave the switch off, because each of those commands would be refused; see [Stack settings](/docs/stack-settings/#integrationsconsent).
 
-The command guard runs in Claude Code and Antigravity. In Codex, Plasma sets deny rules when `codex_harness` is on, with no command guard.
+The command guard runs in Claude Code only. In Codex, Plasma also sets deny rules when `codex_harness` is on.
 
-## What the guard stops and allows
+## What the command guard stops and allows
 
 | Agent call | Result | Why |
 |---|---|---|
@@ -103,4 +121,4 @@ The guard steers agents away from mistakes; it checks command text without runni
 
 It does not judge whether an allowed command is wise. Deleting project files (`rm -rf src`), force-pushing, and publishing packages pass unless you add `permissions.deny` rules. Git and backups do not stop those commands; they only help afterward.
 
-Leave the guard on even in small projects. If a project works directly on credential or hook files, turn it off from your own terminal with `plasma config shop --off option:command_guard --apply` and start a new session. The guard blocks an agent from running that command. In Antigravity, this switch has no effect: while `integrations.agy` is on, the guard runs in every folder.
+Leave the guard on even in small projects. If a project works directly on credential or hook files, turn it off from your own terminal with `plasma config shop --off option:command_guard --apply` and start a new session. The guard blocks an agent from running that command.
