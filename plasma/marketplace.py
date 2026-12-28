@@ -76,7 +76,8 @@ def _claude(cmd, cwd=None, timeout=CLAUDE_TIMEOUT):
         return "%s did not finish (%s)" % (text, type(e).__name__)
     if r.returncode:
         last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or ["no output"]
-        return "%s exited %d (%s)" % (text, r.returncode, last[0][:200])
+        said = last[0][:200].encode("ascii", "replace").decode()  # the line is printed into the hook's pipe, the code page's on Windows
+        return "%s exited %d (%s)" % (text, r.returncode, said)
     return ""
 
 

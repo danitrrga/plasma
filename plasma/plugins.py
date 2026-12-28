@@ -769,9 +769,9 @@ def _ask(plugin, cmd, project_path):
 
 def busy():
     """(open, unanswered, not_asked): the `busy` command of every plugin that a project on this machine lists, a frozen one too, run in that
-    project's folder; a bots file is left out, its folder is no checkout.`open` has (project, plugin, line) for each line printed, `unanswered` (project, plugin, why) for each command that gave
-    no answer and (project, None, its file and why) for each project that cannot be read, and `not_asked` (plugin, why) once for each plugin
-    that has no `busy` or whose file cannot be read."""
+    project's folder; a bots file is left out, its folder is no checkout. `open` has (project, plugin, line) for each line printed, `unanswered`
+    (project, plugin, why) for each command that gave no answer and (project, None, its file and why) for each project that cannot be read, and
+    `not_asked` (plugin, why) once for each plugin that has no `busy` or whose file cannot be read."""
     skipped = []
     projects = lib.projects(skipped)
     running, not_asked = [], {}

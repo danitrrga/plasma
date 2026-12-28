@@ -53,6 +53,8 @@ Seen failing while `plasma update` asked a bots file's plugins whether they have
 Seen failing on Windows while `claude`'s output was read by the code page, and then while it could read the caller's input:
   FAIL a failed install that printed a sign says '' -- ... AttributeError: 'NoneType' object has no attribute 'strip'
   FAIL a failed install that printed a sign says "[... exited 1 (\u274ctyped): loads from the next start']" --
+Seen failing on Windows while the line held the sign itself, which the hook's pipe cannot take:
+  FAIL a failed install that printed a sign says '' -- ... UnicodeEncodeError: 'charmap' codec can't encode character '\u274c' ...
 Planted in every run of `write`, each has to fail with its line:
   Plasma's own exemption given to the bots file: deny rules on Plasma's folders in bot-a = 0, want 2 or more
   the skip of links and other projects' folders taken out: the other project's folder was written = True, want False
@@ -409,11 +411,12 @@ def install_fails():
     bad = [] if "not on PATH: loads from the next start" in line and not lib.BANG.match(line) else ["a failed install says %r" % line]
     # a sign whose UTF-8 bytes cp1252 cannot decode, then whatever the stand-in could read; a child, to be without Python's UTF-8 mode
     fakebin.script(BIN, "claude", "import sys\nsys.stderr.buffer.write(b'\\xe2\\x9d\\x8c' + sys.stdin.buffer.read())\nsys.exit(1)\n")
-    code = "from plasma import marketplace; print(ascii(marketplace.install('plugin toy', 'toy@toy', %r)))" % TOY
-    r = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, PYTHONUTF8="0", PYTHONPATH=sandbox.PLASMA), cwd=TOY, input="typed",
+    code = "from plasma import marketplace; print(marketplace.install('plugin toy', 'toy@toy', %r)[0])" % TOY  # into a pipe, as the hook's is
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONIOENCODING"}
+    r = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONUTF8="0", PYTHONPATH=sandbox.PLASMA), cwd=TOY, input="typed",
                        capture_output=True, text=True)
     sandbox.stub_claude(BIN, CALLS)
-    if r"(\u274c): loads from the next start" not in r.stdout:
+    if "exited 1 (?): loads from the next start" not in r.stdout:
         bad.append("a failed install that printed a sign says %r -- %s" % (r.stdout, r.stderr[-700:]))
     return bad
 

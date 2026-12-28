@@ -19,7 +19,7 @@ and unpacks it itself into `~/.plasma/data/plugins/NAME/COMMIT` (no mise, so Win
 and links `~/.plasma/plugins/NAME` to it. A plugin's `plasma-plugin.json` declares what it brings, from the keys in `plasma/plugins.py` `KEYS`: `skills`,
 `scripts`, `instructions`, `harness`, `permissions_file`, `ignore`, `settings`, `setup`, `guide`, `worktrees`, `env`, `catalogue`, `busy` and `gate`.
 `busy` is how `plasma update` learns that work is running: a list whose first word is a Python file of the plugin (`["scripts/runs.py", "--open"]`), run in the
-folder of every project on this machine that lists the plugin, a frozen one too. It prints one line for each open run, with how to carry it on or drop it, and
+folder of every project on this machine that lists the plugin, a frozen one too, but not for a bots file. It prints one line for each open run, with how to carry it on or drop it, and
 nothing when there is none, and exits 0. Another exit code, or 30 seconds without an end, is no answer.
 plasma names no plugin in its code: every doctor row below that concerns plugins is written for any of them.
 
