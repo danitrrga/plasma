@@ -86,6 +86,8 @@ RUNS = [(B, c) for c in (
     "echo 'see .env and ~/.npmrc'", "echo 'run `cat .env` once'", "grep -rn 'process.env' src", "grep -rn '\\.env' README.md src", "grep -rn -v -E 'node_modules|\\.env' src", "sed -n '/\\.env/p' README.md", "rg -n 'secrets.json' docs", "git log --oneline --grep '.env'",
     "git commit -m 'docs: say that .env is read at start'", "gh issue comment 1 --body 'the hook refuses `cat .env` and \\`gh auth token\\`'", "echo 'node_modules\n.env' > .gitignore",
     "cat > note.md <<'E'\nput the key into .env, not .mcp.json; > and rm, credentials/ and `cat ~/.npmrc`\nE", "cat > edit.py <<'E'\nprint(open('.env').read())\nE", "python - <<'E'\nprint('.mcp.json', 'secrets.json')\nE",
+    "python3 - <<'EOF'\nnote = 'the app reads its settings (.env), then starts'\nopen('note.md', 'w').write(note)\nEOF",
+    "python3 - <<'EOF'\nt = open('README.md').read()\nt = t.replace('x', 'the key file (`.env`), secrets.json and the rest')\nopen('README.md', 'w').write(t)\nEOF",
     # what the command guard refused beside these
     "git log --oneline HEAD~1", "git config user.name", "wsl -l -v", "powershell -NoProfile -Command Get-Date", "echo x > ~/stack/note.md", "sed -i s/a/b/ .claude/settings.json", "ls hooks credentials", "git commit --no-verify -m x", "rm -rf build",
     "grep -n 'credentials' docs/x.md", "cat plasma/hooks.py | head", "echo \"it's\" .env", "plasma secrets", "plasma secrets on")] + [(P, c) for c in (
@@ -138,6 +140,9 @@ for name, args, want in (("read_file", {"Path": os.path.join(APP, ".env")}, "den
                          ("run_command", {"CommandLine": "cat .env", "Cwd": APP}, "deny"), ("run_command", {"CommandLine": "ls .env", "Cwd": APP}, "allow"), ("write_file", {"Path": ".env", "Content": "A=1"}, "allow")):
     code, out, err = run(agy(name, args))
     check("agy: %s %s is %s" % (name, sorted(args.items())[0][1][-12:], want), code == 0 and json.loads(out)["decision"] == want, (code, out, err))
+
+r = subprocess.run([sys.executable, "-P", os.path.join(ROOT, "plasma", "adapters", "agy.py"), "--guard-hook"], input=json.dumps(agy("run_command", {"CommandLine": "cat .env", "Cwd": APP})), capture_output=True, text=True)
+check("agy: the entry of an older plasma refuses too, until the next sync", r.returncode == 0 and '"deny"' in r.stdout, (r.returncode, r.stdout, r.stderr[-300:]))
 
 # ------------------------------------------------------------------ the switch
 soon, past = str(int(time.time()) + 60), str(int(time.time()) - 60)

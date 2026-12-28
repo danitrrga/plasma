@@ -28,7 +28,12 @@ import subprocess
 import sys
 import tempfile
 
-from plasma import lib, owned
+if __name__ == "__main__":  # the hook entry of an older plasma (`agy.py --guard-hook`), until the next sync writes today's
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "hooks", "sensitive_files.py"), run_name="__main__")
+    sys.exit(0)
+
+from plasma import lib, owned  # noqa: E402
 
 TITLE = "Antigravity"
 OPTIONAL = True
