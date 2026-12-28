@@ -11,9 +11,10 @@ Why a temporary folder: `--scope local` writes <cwd>/.claude/settings.local.json
 file is generated whole and plasma's own is a generated file too. A fresh folder that is removed afterwards changes none.
 `--scope user` would write extraKnownMarketplaces in ~/.claude/settings.json, which plasma generates from user_settings.
 
-Nothing here removes a registration, and nothing calls `claude plugin install` (it writes enabledPlugins in the user's
-settings, so a project that does not list the plugin would get it) or `claude plugin list` (it shows nothing for a plugin
-loaded without install, so it is no check)."""
+Nothing here removes a registration. Only install() calls `claude plugin install`, with `--scope local` in a bot's folder
+(its default, the user scope, would switch the plugin on in every project), and nothing calls `claude plugin list` (it
+shows nothing for a plugin loaded without install, so it is no check)."""
+import contextlib
 import os
 import re
 import shlex
@@ -23,7 +24,7 @@ import tempfile
 from plasma import lib, sysutil
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-ADD_TIMEOUT = 120
+CLAUDE_TIMEOUT = 120
 TEMP = "a temporary folder"
 
 
@@ -59,6 +60,23 @@ def registered(name, path):
     return registry_path(name) == os.path.normpath(path)
 
 
+def _claude(cmd, cwd=None):
+    """Run `cmd`, a `claude` command line, in `cwd`, or in a temporary folder removed afterwards: None when it exited 0, "" when `claude`
+    is not on PATH, else what came of it."""
+    exe = sysutil.which(cmd[0])
+    if exe is None:
+        return ""
+    try:
+        with contextlib.nullcontext(cwd) if cwd else tempfile.TemporaryDirectory(prefix="plasma-marketplace-") as where:
+            r = subprocess.run([exe] + cmd[1:], cwd=where, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "did not finish (%s)" % type(e).__name__
+    if r.returncode:
+        last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or ["no output"]
+        return "exited %d (%s)" % (r.returncode, last[0][:200])
+    return None
+
+
 def register(apply, label, name, path):
     """The lines for one `claude plugin marketplace add <path> --scope local` while the registry lacks it: none when it is
     there; the line it would run in a dry-run; on --apply the run (in a temporary folder removed afterwards) and what came
@@ -69,16 +87,22 @@ def register(apply, label, name, path):
     text = " ".join(shlex.quote(a) for a in cmd)
     if not apply:
         return ["   %s -> would run `%s` in %s: the marketplace is not in the machine's registry" % (label, text, TEMP)]
-    exe = sysutil.which("claude")
+    why = _claude(cmd)
     fix = "run `%s` in %s" % (text, TEMP)
-    if exe is None:
+    if why == "":
         return ["   ! %s -> `claude` is not on PATH, so the marketplace is not registered on this machine: %s" % (label, fix)]
-    try:
-        with tempfile.TemporaryDirectory(prefix="plasma-marketplace-") as tmp:
-            r = subprocess.run([exe] + cmd[1:], cwd=tmp, capture_output=True, text=True, timeout=ADD_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return ["   ! %s -> `%s` did not finish (%s): %s" % (label, text, type(e).__name__, fix)]
-    if r.returncode:
-        last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or ["no output"]
-        return ["   ! %s -> `%s` exited %d (%s): %s" % (label, text, r.returncode, last[0][:200], fix)]
+    if why:
+        return ["   ! %s -> `%s` %s: %s" % (label, text, why, fix)]
     return ["   %s -> registered the marketplace on this machine: `%s`" % (label, text)]
+
+
+def install(label, plugin, folder):
+    """The line of one `claude plugin install <plugin> --scope local` in `folder`, where a chat is starting. Claude Code reads the settings file
+    the session-start hook has just written too late for its plugins; installed by that same hook, the plugin is there from the first message.
+    A failure is no `!` line: the settings file is written, so the plugin loads from the next start."""
+    cmd = ["claude", "plugin", "install", plugin, "--scope", "local"]
+    text = " ".join(shlex.quote(a) for a in cmd)
+    why = _claude(cmd, folder)
+    if why is None:
+        return ["   %s -> installed for this first chat: `%s`" % (label, text)]
+    return ["   %s -> loads from the next start: %s" % (label, "`%s` %s" % (text, why) if why else "`claude` is not on PATH")]

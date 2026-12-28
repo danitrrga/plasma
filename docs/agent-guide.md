@@ -98,12 +98,12 @@ A folder that holds one folder for each agent (the bots of a chat program, say) 
 `examples/bots.claude.json` to `config/projects/bots.claude.json` in the stack, write the folder that holds the agents' folders in `project_path`, and run `plasma sync --apply bots`.
 On each machine, add the file only after `plasma update` has brought a version that knows the type: an older one reads it as an ordinary project.
 
-- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. List no plugin that works on a repository or needs a secret (`settings`, `ignore`, `worktrees` or
-  `env` in its manifest). The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
-- **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins, the file's own permissions and the deny rules on
+- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. Any plugin may be listed: a bots file takes of it what Claude Code itself loads (its skills, commands and agents, and
+  its hooks and MCP servers if it ships any), while its settings file, ignore block, worktree setting, permission rules and secrets stay out. The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
+- **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins switched on, the file's own permissions and the deny rules on
   plasma's own folders. No server, secret, environment or skill choice of a project arrives there, and nothing else in the folder changes, but for one line in the `.git/info/exclude` of a folder that is a repository.
 - **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the rules follow a few seconds after the start,
-  and a plugin loads from the next start. A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
+  and its plugins are there from the first message (that start runs `claude plugin install --scope local` in the folder; should it fail, they load from the next start). A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
 - **A setup of its own for one bot:** give its folder a project file. It then has that one alone, and nothing of the bots file.
 - **Claude Code only.** A bot that runs on another agent program gets nothing from this file.
 - **No command guard.** What may never happen is a deny rule under `permissions.deny`: it holds in full access too, where a program that runs the agents may answer Claude Code's questions with yes, an `ask` rule's and

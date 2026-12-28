@@ -209,6 +209,15 @@ def load(name):
             "catalogue": list(doc.get("catalogue", [])), "busy": list(doc.get("busy", [])), "gate": dict(gate) if gate else None, "permissions_file": doc.get("permissions_file"), "setup": [cross(c, lambda n: lib.portable(folder(n))) for c in setup], "guide": guide}, None
 
 
+def load_for(prof, name):
+    """load(name), and for a bots file the same with nothing the manifest asks of a project: an agent's folder is no checkout, so it takes only
+    what Claude Code itself loads of the plugin (skills, commands, agents). The one place that says so."""
+    spec, why = load(name)
+    if spec and lib.is_bots(prof):
+        spec.update(allow=[], additionalDirectories=[], env={}, ignore=False, settings=False, worktrees=False, catalogue=[])
+    return spec, why
+
+
 def cross(text, where):
     """`text` with each `<PLUGIN:other>` written as `where("other")`, the form of that plugin's folder (`folder`, under the machine's plugins/)
     the text is kept in."""
@@ -266,7 +275,7 @@ def merge(prof, names):  # noqa: C901
     out = dict(prof)
     trims = "skills_keep" in out or bool(out.get("plugins_keep"))
     for name in names:
-        spec, _ = load(name)
+        spec, _ = load_for(prof, name)
         if spec is None or production_error(name, prof):
             continue
         here = home_form(folder(name))  # as sync_system_doc.py names it
@@ -513,7 +522,7 @@ def plans(prof):
     from plasma import marketplace  # here: relink_skills.py loads this module in a toy root with lib alone
     out = []
     for n in prof.get("plugins") or []:
-        spec, _ = load(n)
+        spec, _ = load_for(prof, n)
         mark, _ = marketplace.plugin_name(folder(n)) if spec and "claude" in spec["harness"] else (None, None)
         if mark:
             out.append(Plan("%s@%s" % (mark, mark), mark, {"source": "directory", "path": os.path.normpath(folder(n))}, spec["worktrees"]))
@@ -531,7 +540,7 @@ def with_env(prof, secrets):
     `${NAME}`); `prof` itself with nothing to add."""
     add = {}
     for n in prof.get("plugins") or []:
-        spec, _ = load(n)
+        spec, _ = load_for(prof, n)
         for var, field in (spec["env"] if spec else {}).items():
             secret = (prof.get(field) if field else None) or var
             if secrets.get(secret):
@@ -632,7 +641,7 @@ def write(ctx, name, prof, secrets=None):
     from plasma import ignoreblock, marketplace  # here: relink_skills.py loads this module in a toy root with lib alone
     out, ppath, keep, ignore = [], prof["project_path"], set(), False
     for n in prof.get("plugins") or []:
-        spec, why = load(n)
+        spec, why = load_for(prof, n)
         if spec is None:
             out.append("   ! plugin %s -> %s" % (n, why) if os.path.isdir(folder(n)) else
                        "   plugin %s -> %snot installed here, so the project gets nothing of it: `plasma plugin add OWNER/REPO` installs it" % (n, lib.NOT_ARMED))
@@ -658,7 +667,7 @@ def _asks(key, only=None):
     for n, p in sorted(lib.projects().items()):
         if only is not None and n != only:
             continue
-        have = [x for x in p.get("plugins") or [] if (load(x)[0] or {}).get(key)]
+        have = [x for x in p.get("plugins") or [] if (load_for(p, x)[0] or {}).get(key)]
         if have:
             out[n] = (p, have)
     return out
