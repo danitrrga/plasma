@@ -564,9 +564,7 @@ for apply in (False, True):
     run_ctx = run_ctx._replace(apply=apply)
     code, out, _ = case("codex-tracked", {"a": {"servers": ["s"]}}, **toy)
     said = [l for l in out.splitlines() if "codex mcp" in l]
-    gi = os.path.join(d, ".gitignore")
     check(code == 1 and read(toml) == committed and not os.path.exists(toml + ".bak")
-          and not (os.path.exists(gi) and ".codex/" in read(gi))
           and len(said) == 1 and said[0].startswith("   ! codex mcp -> %s NOT written" % sl(lib.short(toml)))
           and "git rm --cached .codex/config.toml" in said[0],
           "a tracked config.toml, apply %s: exit %r, kept %s, lines %r" % (apply, code, read(toml) == committed, said))

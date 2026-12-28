@@ -477,6 +477,10 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
     where = os.path.realpath(path)
     if sysutil.canonical(where) != sysutil.canonical(os.path.join(os.path.realpath(ppath), ".codex", "config.toml")):
         return "   ! codex mcp -> %s NOT written: it resolves to %s" % (short, lib.short(where))
+    # An ignore line has no effect on a file git already tracks.
+    if lib.in_git_repo(ppath) and lib.git_tracks(ppath, ".codex/config.toml"):
+        return ("   ! codex mcp -> %s NOT written: git tracks it (file left alone); run `git rm --cached .codex/config.toml` "
+                "in the project, then sync again" % short)
     repo_owned = lib.repo_owns_tracked_files(prof)
     ignored, gi_line = lib.ensure_ignored(ctx.apply, ppath, ".codex/", repo_owned)
     owned.claim_ignore_line(ctx.apply, ppath, ".codex/", gi_line, repo_owned, "codex", "codex")
