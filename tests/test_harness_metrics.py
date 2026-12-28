@@ -9,6 +9,9 @@
 Seen failing with an AGENTS.md above the temp folder, before it was looked for there: "no instruction file: warns = False, want
 True".
 
+Seen failing before fenced blocks were dropped and files were counted by real path: the instruction rows also held
+"...\\example.md (@ import)", the file a fenced line names, and "...\\linked\\one.md (@ import)", docs/one.md a second time.
+
 Seen failing on the script before its repair: "AGENTS.md alone: instruction rows = {'AGENTS.md (imported by CLAUDE.md)': 0,
 'CLAUDE.md (user)': 55}" and "AGENTS.md alone: warns of missing instructions = True, want False"."""
 import atexit
@@ -116,6 +119,15 @@ def agents_only(tmp):
     want("AGENTS.md alone: warns of missing instructions", "warning:" in err, False)
 
 
+def link_dir(target, link):
+    """A second name for the folder `target`: a junction on Windows, where a symlink takes a privilege."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(target, link)
+    else:
+        os.symlink(target, link)
+
+
 def claude_imports_agents(tmp):
     """A CLAUDE.md that imports AGENTS.md: the rows as they were before the repair, and the attachments."""
     skills = {"type": "skill_listing", "content": "- skill: " * 20}
@@ -123,13 +135,18 @@ def claude_imports_agents(tmp):
     later = {"type": "skill_listing", "content": "again " * 99}  # a type counts once, at its first appearance
     w = World(tmp, "claude", (skills, hook, later))
     rows = {
-        "CLAUDE.md (project)": write(os.path.join(w.repo, "CLAUDE.md"), "project rules\n" "@AGENTS.md\n"),
+        # A line in a fenced example imports nothing, and docs/one.md under a second name is not counted twice.
+        "CLAUDE.md (project)": write(os.path.join(w.repo, "CLAUDE.md"), "project rules\n" "@AGENTS.md\n"
+                                     "````md\n" "```\n" "@example.md\n" "````\n" "@docs/one.md\n" "@linked/one.md\n"),
+        "%s (@ import)" % os.path.join(w.repo, "docs", "one.md"): write(os.path.join(w.repo, "docs", "one.md"), "one\n"),
         "AGENTS.md (imported by CLAUDE.md)": write(os.path.join(w.repo, "AGENTS.md"), "agents text " * 7),
         "%s (ancestor)" % os.path.join(w.work, "CLAUDE.md"): write(os.path.join(w.work, "CLAUDE.md"), "above the repo " * 4),
         "CLAUDE.md (user)": write(os.path.join(w.home, ".claude", "CLAUDE.md"), "user rules " * 5),
         "MEMORY.md (auto-memory index)": write(os.path.join(w.sessions, "memory", "MEMORY.md"), "- a memory\n" * 3),
         "rules with no paths: (always on)": write(os.path.join(w.repo, ".claude", "rules", "always.md"), "always on " * 11),
     }
+    write(os.path.join(w.repo, "example.md"), "only named in an example " * 4)
+    link_dir(os.path.join(w.repo, "docs"), os.path.join(w.repo, "linked"))
     write(os.path.join(w.repo, ".claude", "rules", "gated.md"), "---\npaths:\n  - src/**\n---\n" + "gated " * 40)
     rep, _ = w.baseline()
     want("CLAUDE.md that imports AGENTS.md: instruction rows", rep["instructions"], rows)

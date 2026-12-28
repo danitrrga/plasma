@@ -17,7 +17,7 @@
 //      .claude/CLAUDE.md of the repo and of every directory above it (with none of
 //      them anywhere there, every AGENTS.md instead), user CLAUDE.md, every
 //      .claude/rules file with no `paths:` frontmatter, and the files an `@path`
-//      line of any of these names, one level deep. Rules WITH `paths:`
+//      line of any of these names outside a fenced block, one level deep. Rules WITH `paths:`
 //      are path-gated and cost nothing at startup, so they are reported separately.
 //   3. The auto-memory index, which loads every session.
 
@@ -136,14 +136,25 @@ const instructions = {
 };
 for (const f of read) instructions[f.d === REPO ? `${f.name} (project)` : `${f.p} (ancestor)`] = size(f.p);
 
-// An `@path` line loads that file as well; a file counted once is not counted again.
+// As _unfenced in plasma/cli.py: an `@` line in a fenced example is not a directive.
+function unfenced(text) {
+  let fence = '';
+  return text.split('\n').filter((line) => {
+    const [all, mark] = line.match(/^\s*(`{3,}|~{3,})/) ?? [];
+    if (!fence) { fence = mark ?? ''; return !mark; }
+    if (mark?.startsWith(fence) && !line.slice(all.length).trim()) fence = '';
+    return false;
+  }).join('\n');
+}
+
+// An `@path` line loads that file as well; a file counted once, by its real path, is not counted again.
 const documents = [...read.map((f) => f.p), USER_MD, ...always.map(([p]) => p)].filter(isFile);
-const counted = new Set(documents);
+const counted = new Set(documents.map((p) => realpathSync.native(p)));
 for (const doc of documents) {
-  for (const [, at] of readFileSync(doc, 'utf8').matchAll(/^[ \t]*@([^\s[\]()]+)[ \t\r]*$/gm)) {
+  for (const [, at] of unfenced(readFileSync(doc, 'utf8')).matchAll(/^[ \t]*@([^\s[\]()]+)[ \t\r]*$/gm)) {
     const p = resolve(dirname(doc), at.replace(/^~(?=[\\/])/, () => homedir()));
-    if (counted.has(p) || !isFile(p)) continue;
-    counted.add(p);
+    if (!isFile(p) || counted.has(realpathSync.native(p))) continue;
+    counted.add(realpathSync.native(p));
     const agents = p === join(REPO, 'AGENTS.md') && doc === join(REPO, 'CLAUDE.md');
     instructions[agents ? agentsLabel : `${p} (@ import)`] = size(p);
   }
