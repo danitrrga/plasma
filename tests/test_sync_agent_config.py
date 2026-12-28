@@ -549,6 +549,30 @@ if CAN_SYMLINK:
 else:
     UNARMED.append('a config.toml or .codex that is a symlink')
 
+# 8b. An ignore line has no effect on a file git tracks, so a tracked config.toml is left byte for byte, and the '!' line
+# names the command that takes it out of git: after that command the same project's file is written.
+# Control, without the question to git: "a tracked config.toml, apply True: exit 0, kept False".
+reset_home()
+d = os.path.join(TOY, "codex-tracked", "projects", "a")
+repo(d)
+toml, committed = os.path.join(d, ".codex", "config.toml"), 'model = "x"\n'
+seed(toml, committed)
+subprocess.run(["git", "-C", d, "add", ".codex/config.toml"], check=True)
+subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "x"], check=True)
+toy = {"registry": json.dumps({"servers": {"s": {"command": "true", "env": {"KEY": "${TOY_KEY}"}}}}), "secrets": {"TOY_KEY": "toy-value"}}
+for apply in (False, True):
+    run_ctx = run_ctx._replace(apply=apply)
+    code, out, _ = case("codex-tracked", {"a": {"servers": ["s"]}}, **toy)
+    said = [l for l in out.splitlines() if "codex mcp" in l]
+    check(code == 1 and read(toml) == committed and not os.path.exists(toml + ".bak")
+          and len(said) == 1 and said[0].startswith("   ! codex mcp -> %s NOT written" % sl(lib.short(toml)))
+          and "git rm --cached .codex/config.toml" in said[0],
+          "a tracked config.toml, apply %s: exit %r, kept %s, lines %r" % (apply, code, read(toml) == committed, said))
+subprocess.run(["git", "-C", d, "rm", "-q", "--cached", ".codex/config.toml"], check=True)
+code, out, _ = case("codex-tracked", {"a": {"servers": ["s"]}}, **toy)
+check(code == 0 and "toy-value" in read(toml) and committed.strip() in read(toml),
+      "the same config.toml, no longer tracked: exit %r, lines %r" % (code, [l for l in out.splitlines() if "codex mcp" in l]))
+
 # 9. A .gitignore that cannot be read (not UTF-8, a directory) is that project's error, reported,
 # with nothing written under .codex/ or .agents/; it used to abort the run before the next project.
 for label, make in (("not UTF-8", lambda gi: open(gi, "wb").write(b"*.pyc\n\xff\xfe\n")), ("a directory", os.makedirs)):
