@@ -47,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 
 from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
@@ -1137,9 +1138,9 @@ def consent_row():
 
 
 def codex_hooks_row():
-    """The `codex hooks` row, by config/plasma.json's `codex_harness`. False (the default): Codex gets no hook
-    from plasma, so ~/.codex/hooks.json holding a command plasma wrote (plasma.hooks.codex_commands) is a FAIL.
-    True: Codex is configured like Claude Code, so the file must hold every row plasma writes there, and
+    """The `codex hooks` row, by config/plasma.json's `codex_harness`. False (the default): Codex gets only the hook for
+    sensitive files, so ~/.codex/hooks.json holding another command plasma wrote (plasma.hooks.codex_commands) is a FAIL.
+    True: Codex is configured like Claude Code, so the file must hold every row plasma writes there. Either way
     it is a FAIL while plasma's own writer (hooks.reconcile, run on a copy) would still change anything, and
     the PASS says how many rows it checked. Either way a file it could not read is a FAIL, and so is an
     entry of the wrong shape where the check looks: with the switch false every entry, with it true only
@@ -1154,26 +1155,80 @@ def codex_hooks_row():
         doc = lib.read_owned(hooks.CODEX_HOOKS, None)
     except lib.Unreadable as e:
         return lib.Result("FAIL", "codex hooks", "%s is unreadable, so what it holds was not checked: %s" % (where, e))
-    if lib.codex_harness():
-        n = sum(1 for row in hooks.USER_HOOKS if hooks.CODEX in row[5])
+    live = {hooks.codex_hook_fields(row[1])["command"] for row in hooks.rows_for(hooks.CODEX)}
+    n, state = len(live), "codex_harness is %s" % str(lib.codex_harness()).lower()
+    if lib.codex_harness() or doc is None or not lib.hook_entries(doc)[1]:
         pending = hooks.reconcile(copy.deepcopy(doc) if doc is not None else {}, hooks.CODEX)
         if pending:
-            return lib.Result("FAIL", "codex hooks", "codex_harness is true and %s %s: %s"
-                              % (where, "is not there" if doc is None else "is out of date", "; ".join(pending)))
+            return lib.Result("FAIL", "codex hooks", "%s and %s %s: %s"
+                              % (state, where, "is not there" if doc is None else "is out of date", "; ".join(pending)))
+    if lib.codex_harness():
         if not n:
             return lib.Result("SKIP", "codex hooks", NOT_ARMED + "codex_harness is true but no hook row lists codex")
         return lib.Result("PASS", "codex hooks", "codex_harness is true, and %s holds all %d row(s) plasma writes there" % (where, n))
-    if doc is None:
-        return lib.Result("PASS", "codex hooks", "%s is not there, so plasma left no hook in it" % where)
     entries, bad = lib.hook_entries(doc)
     if bad:
         return lib.Result("FAIL", "codex hooks", "%s has %d entr%s of the wrong shape, so what it holds was not checked"
                           % (where, bad, "y" if bad == 1 else "ies"))
-    ours = hooks.codex_commands()
+    ours = hooks.codex_commands() - live
     found = ["%s %s" % (event, lib.hook_line(hook)) for event, _, _, hook in entries if lib.hook_line(hook) in ours]
     if found:
         return lib.Result("FAIL", "codex hooks", "%s still holds %d hook(s) plasma wrote: %s" % (where, len(found), "; ".join(found)))
-    return lib.Result("PASS", "codex hooks", "%d entr%s in %s, none is plasma's" % (len(entries), "y" if len(entries) == 1 else "ies", where))
+    return lib.Result("PASS", "codex hooks", "%d entr%s in %s, plasma's is the hook for sensitive files alone (approve it once in Codex, with /hooks)"
+                      % (len(entries), "y" if len(entries) == 1 else "ies", where))
+
+
+def sensitive_row():
+    """The `sensitive files` row: the hook in the user-scope settings.json, run on a canary that is not there and on a harmless command. A WARN while
+    `plasma secrets off` holds, since every agent then sees such files."""
+    from plasma import hooks  # not at import: it reads config/plasma.json
+    where, fix = lib.short(hooks.USER_SETTINGS), "plasma sync --apply --all"
+    row = next(r for r in hooks.USER_HOOKS if r[3] == hooks.SENSITIVE)
+    try:
+        found = owned.hooks_with(lib.read_owned(hooks.USER_SETTINGS, {}), row[0], row[1], row[4])
+    except lib.Unreadable as e:
+        return lib.Result("FAIL", "sensitive files", "%s is unreadable: %s" % (where, e))
+    if not found:
+        return lib.Result("FAIL", "sensitive files", "%s lacks the hook, so agents see such files -- %s" % (where, fix))
+    until = secrets_until()
+    if until:
+        return lib.Result("WARN", "sensitive files", "switched off %s: every agent sees them -- plasma secrets on" % until)
+    argv, shell = lib.hook_argv(row[1])
+    for command, want in (("cat /plasma-canary/.env", 2), ("git status", 0)):
+        try:
+            got = subprocess.run(argv, shell=shell, input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": lib.HOME}), capture_output=True, text=True, timeout=15).returncode
+        except (OSError, subprocess.TimeoutExpired) as e:
+            got = type(e).__name__
+        if got != want:
+            return lib.Result("FAIL", "sensitive files", "the hook answered `%s` with %s, want %s -- %s" % (command, got, want, fix))
+    return lib.Result("PASS", "sensitive files", "the hook refused `cat /plasma-canary/.env` and let `git status` run")
+
+
+SECRETS_OFF = os.path.join(lib.MACHINE, "state", "sensitive-files-off.json")  # hooks/sensitive_files.py reads it at every call
+
+
+def secrets_until():
+    """Until when `plasma secrets off` holds, in words, or None when it does not."""
+    doc, _ = lib.json_or_error(SECRETS_OFF)
+    until = doc.get("until") if isinstance(doc, dict) else None
+    if until == "stay":
+        return "until `plasma secrets on`"
+    return time.strftime("until %H:%M", time.localtime(until)) if isinstance(until, int) and time.time() < until else None
+
+
+def cmd_secrets(a):
+    try:
+        if a.state == "off":
+            lib.write_json(SECRETS_OFF, {"until": "stay" if a.stay else int(time.time()) + 3600})
+        elif a.state == "on" and os.path.exists(SECRETS_OFF):
+            lib.unlink(SECRETS_OFF)
+    except lib.StoreRefused as e:
+        print("! plasma secrets: %s" % e)
+        return 1
+    until = secrets_until()
+    print("Agents see sensitive files %s. The logins that Claude Code's and agy's own rules name, and what a project's command guard refuses, stay closed." % until
+          if until else "Agents do not see sensitive files.")
+    return 0
 
 
 def memory_row(only=None):
@@ -1970,6 +2025,7 @@ CHECKS = [
     *adapters.doctor_rows(),
     # Its failures carry their own fix (plasma sync --apply --all), so the row's is empty.
     ("secret deny", secret_deny_row, ""),
+    ("sensitive files", sensitive_row, ""),
     # Its failures and its warning carry their own fix, so the row's is empty.
     ("secret store", secret_store_row, ""),
     # Its failures carry their own fix, so the row's is empty.
@@ -3005,6 +3061,10 @@ def build_parser():
                    "nothing and writes nothing (--dry-run asks upstream what would move)")
     t.add_argument("--md", action="store_true", help="with --check: markdown tables")
     t.set_defaults(fn=update.cmd)
+    t = sub.add_parser("secrets", help="whether agents see sensitive files (.env, keys, logins): off lets every agent see them for one hour, on ends that; an agent cannot run it")
+    t.add_argument("state", nargs="?", choices=("on", "off"), help="without it: how it stands")
+    t.add_argument("--stay", action="store_true", help="with off: until `plasma secrets on`")
+    t.set_defaults(fn=cmd_secrets)
     sub.add_parser("session-start", help="the SessionStart hook").set_defaults(fn=cmd_session_start)
     c = sub.add_parser("lint", help="scan for personal data that must not be published")
     mode = c.add_mutually_exclusive_group(required=True)

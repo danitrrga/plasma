@@ -78,8 +78,8 @@ only rollback: a `.bak` file is written once, ever.
 
 What plasma denies an agent to write has layers that do not cover the same calls. The `Edit` deny rules are native to Claude Code and
 cover the built-in file tools, and in a shell only a command that names the file. K4 in `hooks/guard_tool_use.py` is the word-matching extra layer for Bash, on while a project's
-`command_guard` is true: the default for new projects, and `--no-command-guard` opts out. Antigravity runs K4 in every folder while
-`integrations.agy` is true, and a Codex session has no guard: plasma never writes it for Codex. K4 does not run or parse a language
+`command_guard` is true: the default for new projects, and `--no-command-guard` opts out. It runs in Claude Code alone. What no agent
+reads is one hook with one list, `hooks/sensitive_files.py`, in every Claude Code, Codex and Antigravity session (`plasma secrets off` lifts it). K4 does not run or parse a language
 (`KNOWN_GAPS` in `hooks/test_guard_tool_use.py` lists what gets past it), so full shell containment needs an OS sandbox, which Claude
 Code runs on Linux and macOS and not on native Windows. A session of the plasma project writes `~/stack` and `~/.plasma` with the file tools
 only: K4 refuses `>`, `cp`, `mv` and `git restore` into them, and plasma's own commands do the writes a setup needs. The reference is
@@ -110,7 +110,7 @@ switch, a SKIP line for the off state, and a FAIL naming the fix for on-but-brok
 
 `codex_harness` in `config/plasma.json` (read only with Codex on, default false) says whether Codex is set up like
 Claude Code: true, `plasma sync` writes its hook rows into `~/.codex/hooks.json` and each project's MCP servers into
-`.codex/config.toml`; false, it writes neither and takes out only what it wrote (hook entries by exact command, the
+`.codex/config.toml`; false, it writes only the row of `hooks/sensitive_files.py` and takes out only what it wrote (hook entries by exact command, the
 `[mcp_servers.<registry name>]` tables of `.codex/config.toml`, its `[shell_environment_policy]` table when it has the shape plasma writes, and the `.bak` of that file when it holds plasma's), keeping the `.agents/skills` links, and the `codex hooks`
 row of `plasma doctor` follows the switch.
 

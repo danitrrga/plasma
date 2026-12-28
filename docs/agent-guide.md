@@ -122,12 +122,14 @@ What plasma denies an agent to write is layered, and the layers do not cover the
   plasma writes `Edit(//<path>/**)` for the engine, the stack, `~/.plasma` and the harness's own files in every managed project but the one that is
   allowed to change them. A script that opens the file itself is not seen.
 - **K4 in `hooks/guard_tool_use.py` is the word-matching extra layer for Bash**, on while `command_guard` is true for the project. It is the default
-  for new projects (`plasma project add`), and `--no-command-guard` opts a project out. Antigravity runs it in every folder while `integrations.agy` is
-  true. A Codex session has no guard: plasma never writes it for Codex. The guard reads a command's words and refuses a write into a
+  for new projects (`plasma project add`), and `--no-command-guard` opts a project out. It runs in Claude Code alone. The guard reads a command's words and refuses a write into a
   protected folder (`>`, `cp`, `mv`, `rm`, `git restore`), a read of a credential store and a plasma command that switches a guard off
   (`plasma config --off option:command_guard` and `plasma uninstall`, with `--apply`: ask the person to run it). It does not run or fully parse a language:
   an interpreter one-liner that builds its path, obfuscation, a script written in one call and run in the next all get past it (`KNOWN_GAPS` in
   `hooks/test_guard_tool_use.py` lists them).
+- **No agent sees sensitive files**: `hooks/sensitive_files.py` runs before every call of Claude Code (a user-scope hook), Codex and Antigravity, and refuses one that shows an env file, a key, a login or a
+  browser profile. Its `NAMES` is the one list. A look whether the file exists, a template, a text that names it and a program that reads its own file run. It stops accidents. When it refuses a call, do not
+  read the file another way: let the program load it, or ask the person to run `plasma secrets off`.
 - **Rules for every Claude Code chat on the machine** stand in `config/plasma.json`: `"user_settings": {"permissions": {"deny": ["Bash(rm -* ~)", ...]}}`, `deny` alone. `plasma sync --apply --all` writes them into
   `~/.claude/settings.json` beside its own `Read` rules, and takes out one that is gone from the config. A deny holds in every permission mode and cannot be lifted by a project.
 - **Full shell containment needs an OS sandbox**, which Claude Code runs on Linux and macOS and not on native Windows. Where there is none, the deny
@@ -216,6 +218,10 @@ listed group cannot go off alone: the command refuses (exit 2) and prints the co
 `plasma run @NAME "PROMPT" [--model M] [--cwd DIR] [--permission-mode MODE] [--timeout SECONDS] [--json]` runs one headless session with a profile and prints only its final answer
 (with `--json`, claude's whole result). The model is `sonnet` unless given. After the timeout the child gets TERM and later KILL and the command exits 124. A `plasma run` inside
 a `plasma run` inside a `plasma run` is refused.
+
+### plasma secrets
+`plasma secrets` says whether agents see sensitive files. `plasma secrets off` lets every agent on the machine see them for one hour, at once and without a sync; with `--stay` until `plasma secrets on`. The person runs it in
+their own terminal: the hook refuses it to an agent. The logins that the native `Read` rules of Claude Code and Antigravity name stay closed, and so does what a project's command guard refuses.
 
 ### plasma shim
 `plasma shim [--shell fish|zsh|bash]` prints a shell function `claude` that runs `plasma start @NAME` for `claude @NAME` and the real claude for any other call; `plasma shim --check @NAME`
@@ -493,8 +499,9 @@ agent has the project's guard, permissions and plugins from its first message. `
 The row says how many main checkouts it looked at; a WARN names each one without the line. Fix: `plasma sync --apply NAME`; in a file that git tracks or that is a link plasma writes nothing, so add the line there by hand (and commit it).
 
 ### doctor: codex hooks
-By `codex_harness` in `config/plasma.json`: false (the default), `~/.codex/hooks.json` must hold no command plasma wrote; true, it must hold every row plasma writes. A FAIL names the difference or a file that does not parse.
+By `codex_harness` in `config/plasma.json`: false (the default), `~/.codex/hooks.json` must hold the hook for sensitive files and no other command plasma wrote; true, it must hold every row plasma writes. A FAIL names the difference or a file that does not parse.
 Fix: `plasma sync --apply --all` brings the file in line; a file that does not parse is Codex's own to repair. A SKIP while Codex is off.
+Codex runs a new hook only after the person approved it once, with `/hooks` in Codex.
 
 ### doctor: codex leftovers
 Only while Codex is off: what plasma wrote for it is gone from `~/.codex/hooks.json`, from `~/.codex/skills` and from each project's `.codex/` and `.agents/skills` (these links stay while Antigravity is on, which reads them too). A FAIL names what is still there.
@@ -510,7 +517,7 @@ Projects whose `common_opt_out` (on a common skill) or `common_exclude` Codex ca
 
 ### doctor: agy hooks
 With Antigravity on: plasma's PreToolUse entry in `~/.gemini/config/hooks.json` is the matcher and command plasma renders, and that command allows a benign `read_file` and denies one of a secrets path (a hook that always allows
-must not pass). Fix: `plasma sync --apply --all`. A SKIP while agy is off.
+must not pass). A WARN while `plasma secrets off` holds. Fix: `plasma sync --apply --all`. A SKIP while agy is off.
 
 ### doctor: agy deny
 With Antigravity on: every secret-read deny rule is in `~/.gemini/antigravity-cli/settings.json`. Fix: `plasma sync --apply --all`.
@@ -528,6 +535,10 @@ One SKIP per feature a harness that writes on this run does not get (its entry i
 ### doctor: secret deny
 Every rule of `SECRET_DENY` (`plasma/hooks.py`) is in `permissions.deny` of `~/.claude/settings.json`: the harness's own refusal of the secret stores, which no hook stands in for. A FAIL names each missing rule, or says the file
 is missing, unreadable or holds a `permissions` of the wrong shape (the fix is then by hand). A WARN when the checkout's path cannot be named in a rule. Fix: `plasma sync --apply --all`.
+
+### doctor: sensitive files
+The hook that keeps sensitive files from agents is in `~/.claude/settings.json`, refuses `cat` of a canary that is not there and lets `git status` run. A WARN while `plasma secrets off` holds: `plasma secrets on` ends it.
+Fix of a FAIL: `plasma sync --apply --all`.
 
 ### doctor: secret store
 `~/.plasma/credentials/secrets.json` is there and holds a JSON object: every reader opens it directly, so no `${VAR}` resolves without it. A FAIL when it is missing (a `config/secrets.json` beside it may hold the values:

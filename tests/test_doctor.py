@@ -1690,8 +1690,8 @@ def integrations_cases(tmp):
 
 
 def codex_hooks_cases(tmp):
-    """The `codex hooks` row. With `codex_harness` false or absent Codex gets no hook from plasma, so
-    ~/.codex/hooks.json holding a command plasma wrote is a FAIL naming the fix; with it true the file must
+    """The `codex hooks` row. With `codex_harness` false or absent Codex gets the hook for sensitive files alone, so
+    ~/.codex/hooks.json without it, or with another command plasma wrote, is a FAIL naming the fix; with it true the file must
     hold every row plasma writes there. Red before: every case on "AttributeError: module 'plasma.cli' has no
     attribute 'codex_hooks_row'". Negative control: with the check made to find nothing (the row returning
     PASS whatever the file holds) "a plasma entry in the file" = [('PASS', ...)], want a FAIL."""
@@ -1713,15 +1713,18 @@ def codex_hooks_cases(tmp):
             want("the row is registered", {n: c for n, c, _ in cli.CHECKS}.get("codex hooks") is getattr(cli, "codex_hooks_row", 0), True)
             if os.path.exists(target):
                 os.remove(target)
-            want("no hooks.json: PASS, and says there is none", call("codex_hooks_row"),
-                 [("PASS", "%s is not there, so plasma left no hook in it" % lib.short(target))])
+            want("no hooks.json: FAIL, the hook for sensitive files is missing", [(l[0], hooks.SENSITIVE in l[1]) for l in call("codex_hooks_row")], [("FAIL", True)])
+            mine = {}
+            hooks.reconcile(mine, hooks.CODEX)
+            pre = mine["hooks"]["PreToolUse"]
             put({"hooks": {"Stop": [entry("node /opt/herdr/notify.js")]}})
-            want("a file with only a foreign entry: PASS, and says how many it looked at", call("codex_hooks_row"),
-                 [("PASS", "1 entry in %s, none is plasma's" % lib.short(target))])
-            put({"hooks": {"SessionStart": [entry(plasma_cmd)], "Stop": [entry("node /opt/herdr/notify.js")]}})
+            want("a file with only a foreign entry: FAIL too", [l[0] for l in call("codex_hooks_row")], ["FAIL"])
+            put({"hooks": {"PreToolUse": pre, "Stop": [entry("node /opt/herdr/notify.js")]}})
+            want("the hook and a foreign entry: PASS, and says how many it looked at", [(l[0], l[1].startswith("2 entries in ")) for l in call("codex_hooks_row")], [("PASS", True)])
+            put({"hooks": {"PreToolUse": pre, "SessionStart": [entry(plasma_cmd)], "Stop": [entry("node /opt/herdr/notify.js")]}})
             want("a plasma entry in the file: FAIL, naming the event and the command", call("codex_hooks_row"),
                  [("FAIL", "%s still holds 1 hook(s) plasma wrote: SessionStart %s" % (lib.short(target), plasma_cmd))])
-            put({"hooks": {"SessionStart": [entry("node /elsewhere/read-injection-scanner.js")]}})
+            put({"hooks": {"PreToolUse": pre, "SessionStart": [entry("node /elsewhere/read-injection-scanner.js")]}})
             want("the same script under another path is not plasma's: PASS", [l[0] for l in call("codex_hooks_row")], ["PASS"])
             put("{bad")
             want("a file that does not parse: FAIL", [l[0] for l in call("codex_hooks_row")], ["FAIL"])

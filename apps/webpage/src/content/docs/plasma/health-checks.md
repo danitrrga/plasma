@@ -263,7 +263,7 @@ plasma sync shop --apply
 
 Runs in `plasma doctor`.
 
-Checks `~/.codex/hooks.json` so Plasma's hooks are present when `codex_harness` is `true` and absent when `false` (`SKIP` while Codex is off). Run `plasma sync --all --apply`, or fix `~/.codex/hooks.json` by hand if Codex's own file cannot be read.
+Checks `~/.codex/hooks.json` so the hook for sensitive files is present, and Plasma's other hooks only when `codex_harness` is `true` (`SKIP` while Codex is off). Run `plasma sync --all --apply`, or fix `~/.codex/hooks.json` by hand if Codex's own file cannot be read.
 
 Example:
 
@@ -323,7 +323,7 @@ SKIP  codex skill gaps       NOT RUN, NOT ARMED: partial: common_skills globally
 
 Runs in `plasma doctor`.
 
-Checks that `~/.gemini/config/hooks.json` registers Plasma's guard for Antigravity and verifies that harmless reads pass while secret reads are blocked. Run `plasma sync --all --apply` to write or repair the hook configuration.
+Checks that `~/.gemini/config/hooks.json` registers the hook for sensitive files for Antigravity and verifies that harmless reads pass while secret reads are blocked. Run `plasma sync --all --apply` to write or repair the hook configuration.
 
 Example:
 
@@ -407,6 +407,24 @@ Example:
 
 ```text
 FAIL  secret deny            2 of 27 secret-read deny rules are missing from ~/.claude/settings.json: [...]
+```
+
+What to run then:
+
+```sh
+plasma sync --all --apply
+```
+
+## `sensitive files`
+
+Runs in `plasma doctor`.
+
+Checks that `~/.claude/settings.json` holds the hook that keeps [sensitive files](/docs/the-guard/#sensitive-files) from agents, and tries it on a file that does not exist. It warns while `plasma secrets off` holds; `plasma secrets on` ends that.
+
+Example:
+
+```text
+FAIL  sensitive files        ~/.claude/settings.json lacks the hook, so agents see such files [...]
 ```
 
 What to run then:

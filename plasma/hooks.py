@@ -3,8 +3,8 @@
 Every hook plasma owns is one USER_HOOKS row, written for Claude Code and, when config/plasma.json's
 `codex_harness` is true (lib.codex_harness: Codex configured like Claude Code), for Codex from the same
 table. The plain defaults (`model` and the like) and the env keys sit beside the rows in one load and
-one write of settings.json. With `codex_harness` off, the default, Codex gets no hook from plasma (it is
-a reviewer, not an orchestrator): write_codex_hooks only takes out the entries plasma wrote there. These
+one write of settings.json. With `codex_harness` off, the default, Codex gets the hook for sensitive files alone (it is
+a reviewer, not an orchestrator) and write_codex_hooks takes out the other entries plasma wrote there. These
 files are shared by every session on the machine, so only a run whose scope includes the user files
 writes them (lib.context's `globals`)."""
 import os
@@ -27,7 +27,7 @@ BOTH = (CLAUDE, CODEX)
 #   (event, command, timeout, marker, matcher, targets)
 # `targets` says where plasma writes the command: CODEX in it is written into ~/.codex/hooks.json only
 # while `codex_harness` is true, and with it false names an entry write_codex_hooks takes out of that file
-# (see codex_commands).
+# (see codex_commands); SENSITIVE is written either way (rows_for).
 # `marker` is the substring that says an entry is ours; reconcile() keeps exactly one
 # entry per row per event and never touches one without its marker (herdr's, a plugin's).
 #
@@ -41,10 +41,10 @@ BOTH = (CLAUDE, CODEX)
 # interpreter running plasma, the script and its arguments, forward slashes), which Claude Code starts without a shell; an
 # unquoted shell line with a space in a path it cannot start, and lets the call through (docs/harness-facts.md).
 #
-# WHY ~/.codex/hooks.json GETS NONE BY DEFAULT: a Codex used as a reviewer, not as an orchestrator, should
+# WHY ~/.codex/hooks.json GETS ONLY SENSITIVE BY DEFAULT: a Codex used as a reviewer, not as an orchestrator, should
 # not be configured like Claude Code. `codex_harness` (config/plasma.json, only read with the codex
 # integration on) is the switch: true mirrors the rows that list CODEX into the file, false (the default)
-# writes none and write_codex_hooks removes exactly those commands, whether the row is on or off, and
+# writes none of them and write_codex_hooks removes exactly those commands, whether the row is on or off, and
 # nothing else.
 def _node_hook(script):
     """The identity of the hook that runs `script` with node. Without node (a stock Windows has none) the row is not written
@@ -59,6 +59,9 @@ def _node_hook(script):
 # plasma's own python rows start `python3 -P`; _PRE_P maps each to the spelling plasma wrote before, which reconcile() takes out by exact
 # command when its row is off (an old row would otherwise stay for ever), and uninstall recognises as its own.
 _PRE_P = {}
+
+
+SENSITIVE = "hooks/sensitive_files.py"  # the marker of the row that keeps sensitive files from every agent
 
 
 def _python_hook(script, *args, shell_tail=""):
@@ -91,6 +94,10 @@ _CODE_ROWS = [
     # gateway.json cannot stop that rollback.
     ("PreToolUse", _python_hook(HOOK_DIR + "/guard_tool_use.py", "--consent"), 300,
      "guard_tool_use.py --consent", "Bash|mcp__.*", (CLAUDE,)),
+
+    # Agents do not see sensitive files: one hook and one list for every chat, in every project and in none. Codex gets this row whenever it
+    # is on, `codex_harness` or not, and agy runs the same script (plasma/adapters/agy.py). `plasma secrets off` holds without a sync.
+    ("PreToolUse", _python_hook(HOOK_DIR + "/sensitive_files.py"), 15, SENSITIVE, "Bash|PowerShell|Monitor|Read|Grep", BOTH),
 
     # Session sync. A session brings its OWN project's generated config up to date and nothing
     # else; a plasma session also updates the user-scope files (plasma/lib.py context). Scoping
@@ -435,6 +442,11 @@ def deny_secret_files(s):
     return (["permissions.deny +%d (secret files)" % len(added)] if added else []), ([SECRET_DENY_ERROR] if SECRET_DENY_ERROR else [])
 
 
+def rows_for(agent):
+    """The rows written for `agent`. Codex gets SENSITIVE alone unless `codex_harness` is true."""
+    return [r for r in USER_HOOKS if agent in r[5] and (agent != CODEX or lib.codex_harness() or r[3] == SENSITIVE)]
+
+
 def prune_deny(s, prev, now):
     """Take out of s["permissions"]["deny"] each rule plasma claimed last run (`prev`) and no longer declares
     (`now`), while the file still holds it as plasma wrote it; returns one note, or none. Called only when
@@ -515,7 +527,7 @@ def reconcile(doc, agent):
             notes.append("hooks reset (was not an object)")
         hooks = doc["hooks"] = {}
 
-    for mark in HOOK_WARDS[agent]:
+    for mark in HOOK_WARDS[agent] if agent != CODEX or lib.codex_harness() else ():
         for event, groups in list(hooks.items()):
             if not isinstance(groups, list):
                 continue
@@ -543,9 +555,8 @@ def reconcile(doc, agent):
     # those rows lives is a row that was deleted or moved: the pass below only visits events that
     # still have a row, so without this it would fire forever.
     own = {}
-    for event, _, _, marker, _, targets in USER_HOOKS:
-        if agent in targets:
-            own.setdefault(marker, set()).add(event)
+    for event, _, _, marker, _, _ in rows_for(agent):
+        own.setdefault(marker, set()).add(event)
     for event, groups in list(hooks.items()):
         if not isinstance(groups, list):
             continue
@@ -556,9 +567,7 @@ def reconcile(doc, agent):
             if removed:
                 notes.append("dropped %d %s (%s: no row on this event)" % (removed, marker, event))
 
-    for event, cmd, timeout, marker, matcher, targets in USER_HOOKS:
-        if agent not in targets:
-            continue
+    for event, cmd, timeout, marker, matcher, _ in rows_for(agent):
         groups = hooks.get(event)
         malformed = 0
         if not isinstance(groups, list):
@@ -620,9 +629,9 @@ def reconcile_owned(doc, agent, file):
     prev, warn = owned.previous(file)
     warnings = [warn.strip()] if warn else []
     now = []
-    for event, cmd, _, marker, matcher, targets in USER_HOOKS:
-        want_line = _agent_line(cmd, agent) if agent in targets else None
-        found = owned.hooks_with(doc, event, want_line, matcher) if want_line is not None else []
+    for event, cmd, _, marker, matcher, _ in rows_for(agent):
+        want_line = _agent_line(cmd, agent)
+        found = owned.hooks_with(doc, event, want_line, matcher)
         if found:  # reconcile left exactly the conforming one
             now.append(owned.claim("hook", [event, matcher, want_line], found[0], _owner(marker)))
     hooks = doc["hooks"]
@@ -757,7 +766,7 @@ def drop_codex_entries(doc):
     hooks = doc.get("hooks")
     if not isinstance(hooks, dict):
         return notes
-    ours = codex_commands()
+    ours = codex_commands() - ({_agent_line(row[1], CODEX) for row in rows_for(CODEX)} if lib.on("codex") else set())
     for event, groups in list(hooks.items()):
         if not isinstance(groups, list):
             continue
@@ -771,10 +780,9 @@ def write_codex_hooks(ctx):
     """~/.codex/hooks.json, by config/plasma.json's `codex_harness` (lib.codex_harness).
 
     True: Codex is configured like Claude Code, the USER_HOOKS rows that list CODEX are mirrored into
-    the file (reconcile) and HOOK_WARDS[CODEX] is taken out. False, the default: no row is written and
-    the entries plasma wrote there are taken out (drop_codex_entries), the rest left as it is; a file that
-    is absent stays absent, and one with no entry of plasma's is not rewritten. Codex off (integrations.codex): as
-    false, and with nothing of plasma's to take out the line says NOT RUN; a file that cannot be read is then an
+    the file (reconcile) and HOOK_WARDS[CODEX] is taken out. False, the default: only the SENSITIVE row is written and
+    the other entries plasma wrote there are taken out (drop_codex_entries), the rest left as it is. Codex off (integrations.codex): every
+    entry of plasma's goes, an absent file stays absent, and with nothing of plasma's to take out the line says NOT RUN; a file that cannot be read is then an
     error only when the record says plasma wrote in it."""
     claimed = owned.previous(CODEX_HOOKS)[0]
     try:
@@ -783,14 +791,16 @@ def write_codex_hooks(ctx):
         if lib.on("codex") or claimed:
             raise
         return _not_run(lib.short(CODEX_HOOKS), "codex")
-    if lib.codex_harness():
-        n = sum(1 for row in USER_HOOKS if CODEX in row[5])
-        notes, warnings, claims = reconcile_owned(s, CODEX, CODEX_HOOKS)
-        line = _commit(ctx, CODEX_HOOKS, s, notes, "%d hooks, retired hooks kept out (a built-in list): %s" % (n, ", ".join(HOOK_WARDS[CODEX])), warnings)
+    if lib.on("codex"):
+        n = len(rows_for(CODEX))
+        notes = [] if lib.codex_harness() else drop_codex_entries(s)
+        more, warnings, claims = reconcile_owned(s, CODEX, CODEX_HOOKS)
+        current = "%d hooks, retired hooks kept out (a built-in list): %s" % (n, ", ".join(HOOK_WARDS[CODEX])) if lib.codex_harness() else "the hook for sensitive files"
+        line = _commit(ctx, CODEX_HOOKS, s, notes + more, current, warnings)
         owned.record(CODEX_HOOKS, claims, ctx.apply)
         return line
     notes = drop_codex_entries(s)
-    line = _commit(ctx, CODEX_HOOKS, s, notes, "no hook of plasma's") if notes or lib.on("codex") else _not_run(lib.short(CODEX_HOOKS), "codex")
+    line = _commit(ctx, CODEX_HOOKS, s, notes, "no hook of plasma's") if notes else _not_run(lib.short(CODEX_HOOKS), "codex")
     if claimed:  # the entries those claims name are out: an empty record, never a first one
         owned.record(CODEX_HOOKS, [], ctx.apply)
     return line
