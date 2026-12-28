@@ -430,11 +430,11 @@ def _prune_excludes(sl, c, slp_short):
 
 
 # settings_document's document: the file's path, the document, the file as it was read (lib.dumps), the claims to
-# record (plasma/owned.py), the summary line, and how many env values came from the secrets.
-Settings = collections.namedtuple("Settings", "path doc before claims summary from_secrets")
+# record (plasma/owned.py), the summary line, how many env values came from the secrets, and why none did (mcp.secrets_for).
+Settings = collections.namedtuple("Settings", "path doc before claims summary from_secrets held")
 
 
-def settings_document(prof, secrets=None, errors=None, plans=()):
+def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
     """What <project>/.claude/settings.local.json should hold, built in memory and written nowhere (write_settings_local
     writes it; the frozen drift row of `plasma doctor` compares it): everything the project says goes there, merged
     into the file. For a claude project carrying `plugins_keep` and/or `skills_keep`, that is:
@@ -493,13 +493,19 @@ def settings_document(prof, secrets=None, errors=None, plans=()):
     prof_env = prof.get("env")
     refs = {k: v for k, v in prof_env.items() if isinstance(v, str) and mcp.VARRE.search(v)} if prof_env else {}
     got = mcp.resolve_secrets(refs, secrets or {}, [], "") if refs else {}
-    from_secrets = len(got)
-    if from_secrets:
+    held = None
+    if got:
         # lib.write_text replaces a link's target, so a planted settings.local.json link, or a
         # .claude that is one, would send the resolved secrets wherever it points (write_codex_project_mcp).
         where = os.path.realpath(slp)
         if where != os.path.join(os.path.realpath(ppath), ".claude", "settings.local.json"):
             return "   ! overrides -> %s NOT written: it resolves to %s" % (lib.short(slp), lib.short(where))
+        _, held = mcp.secrets_for(apply, ppath, LOCAL_SETTINGS, secrets, refs)
+        if held:
+            got = {}
+            if errors is not None:
+                errors.append(held)
+    from_secrets = len(got)
     declared = (trim or plans or prof.get("permissions") or prof.get("env") or prof.get("hooks") or prof.get("command_guard")
                 or prof.get("worktree_guard") or prof.get("mcpjson_approved") is not None or prof.get("mcpjson_disabled") is not None
                 or prof.get("enableAllProjectMcpServers") is not None or prof.get("claude_md_excludes") is not None)
@@ -781,7 +787,7 @@ def settings_document(prof, secrets=None, errors=None, plans=()):
     summary = "overrides -> %s (%s%s%s%s%s%s%s)" % (
         slp_short, skill_summary, removed_summary, perm_summary, env_summary, hooks_summary, mcp_summary + excludes_summary,
         pruned_summary)
-    return Settings(slp, sl, sl_before, now, summary, from_secrets)
+    return Settings(slp, sl, sl_before, now, summary, from_secrets, held)
 
 
 LOCAL_SETTINGS = ".claude/settings.local.json"  # as git and .worktreeinclude spell it
@@ -825,29 +831,42 @@ def worktree_include(ctx, prof, windows=None):
     return "   %s.worktreeinclude (+%s)" % ("" if ctx.apply else "would write ", LOCAL_SETTINGS)
 
 
+def _hide_local_settings(prof):
+    """Whether git is made to ignore the settings file and its .bak. Generated, with resolved secrets in it, and its once-ever .bak
+    would be untracked in the project too (#485, #461: apex verify refuses a dirty tree): ONE line in the clone's own
+    .git/info/exclude covers both, for every project (a tracked .gitignore is never edited for them). False where git cannot be made
+    to (an unreadable .gitignore, an unwritable exclude)."""
+    entry, root = LOCAL_SETTINGS + "*", mcp.repo_path(prof["project_path"])
+    try:
+        hidden, gi = lib.ensure_ignored(True, root, entry, True)
+        owned.claim_ignore_line(True, root, entry, gi, True, "settings-local", prof.get("project") or "")
+    except lib.Unreadable:
+        return False
+    return hidden
+
+
 def write_settings_local(ctx, prof, secrets=None, errors=None, plans=()):
     """Owns <project>/.claude/settings.local.json: writes settings_document's document there and records its claims
     (plasma/owned.py). Returns a one-line summary string, or what settings_document returns instead of a document; the `NOT written`
     line too when a link takes the file out of the project, since lib.write_text replaces a link's target."""
-    built = settings_document(prof, secrets, errors, plans)
+    ppath = prof["project_path"]
+    hidden = None
+    # Before the document where a secret may go into it: what it may hold is what git ignores with the line in place.
+    if ctx.apply and any(isinstance(v, str) and mcp.VARRE.search(v) for v in (prof.get("env") or {}).values()) \
+            and not sysutil.leads_out(os.path.join(ppath, ".claude", "settings.local.json"), ppath):
+        hidden = _hide_local_settings(prof)
+    built = settings_document(prof, secrets, errors, plans, ctx.apply)
     if not isinstance(built, Settings):
         return built
-    slp, sl, sl_before, now, summary, from_secrets = built
-    where = sysutil.leads_out(slp, prof["project_path"])
+    slp, sl, sl_before, now, summary, from_secrets, held = built
+    where = sysutil.leads_out(slp, ppath)
     if where:
         return "   ! overrides -> %s NOT written: it resolves to %s" % (lib.short(slp), lib.short(where))
     keep_bak = False
     if ctx.apply:
-        # Generated, with resolved secrets in it, and its once-ever .bak would be untracked in the project too (#485, #461: apex verify
-        # refuses a dirty tree): ONE line in the clone's own .git/info/exclude covers both, for every project (a tracked .gitignore is
-        # never edited for them). Where git cannot be made to ignore them (an unreadable .gitignore, an unwritable exclude), the file is
-        # still written and no .bak is.
-        entry = LOCAL_SETTINGS + "*"
-        try:
-            keep_bak, gi = lib.ensure_ignored(True, prof["project_path"], entry, True)
-            owned.claim_ignore_line(True, prof["project_path"], entry, gi, True, "settings-local", prof.get("project") or "")
-        except lib.Unreadable:
-            keep_bak = False
+        if hidden is None:
+            hidden = _hide_local_settings(prof)
+        keep_bak = hidden and not held  # no .bak where git cannot hide it, nor one that keeps the values this write takes out
     # The file carries resolved secrets from here on, so it is 0600 (mcp.loose_secrets, the rule
     # ~/.claude.json follows): set when written, and corrected when the content is current but the
     # mode is not, since Claude Code rewrites this file too.

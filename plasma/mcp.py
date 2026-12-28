@@ -39,6 +39,45 @@ def resolve_secrets(env, secrets, errors, server, block="env"):
     return out
 
 
+def _references(value):
+    """The NAMEs of every `${NAME}` in the strings of `value` (a string, or lists and dicts of them)."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return {n for v in value for n in _references(v)}
+    return set(VARRE.findall(value)) if isinstance(value, str) else set()
+
+
+def repo_path(ppath):
+    """`ppath` as git is asked about it: its real path where a link is on the way (lib.in_git_repo walks the spelling it is given,
+    and a link to a subfolder of a repository has no .git above it), else as written."""
+    return os.path.realpath(ppath) if project_key(ppath) != written_key(ppath) else ppath
+
+
+def secrets_for(apply, ppath, rel, secrets, wanted):
+    """(the secrets that may be resolved into <ppath>/<rel>: `secrets` or none of them; why none, or None). `wanted` holds what the
+    caller would resolve there, and git is asked only when `secrets` has one of its `${NAME}`s. In a repository a file git does not
+    ignore gets none: an ignore line has no effect on a tracked file and a later line undoes it, so git is asked, after the line is
+    written. A dry run has not written it, so there only a tracked file counts. Where git cannot answer, the file gets none."""
+    names = sorted(n for n in _references(wanted) if secrets.get(n) not in ("", None))
+    root = repo_path(ppath)
+    if not names or not lib.in_git_repo(root) or (lib.git_ignores(root, rel) if apply else not lib.git_tracks(root, rel)):
+        return secrets, None
+    # -f: without it git refuses a file that is staged and differs from what is on the disk.
+    fix = ("run `git rm --cached -f %s` in the project" % rel if lib.git_tracks(root, rel)
+           else "run `git check-ignore -v %s` in the project to see why; once git ignores it" % rel)
+    why = "%s not written into %s, which git does not ignore: %s, and the next sync writes %s" % (
+        ", ".join(names), lib.short(os.path.join(ppath, *rel.split("/"))), fix, "it" if len(names) == 1 else "them")
+    try:
+        with open(os.path.join(ppath, rel), encoding="utf-8", errors="replace") as fh:
+            old = fh.read()
+    except OSError:
+        old = ""
+    if any(form in old for n in names for form in (lib.dumps(str(secrets[n]))[1:-1], toml_str(secrets[n])[1:-1])):
+        why += "; a value that was ever committed has to be replaced at its source"
+    return {}, why
+
+
 def written_key(path):
     """`path` in the form of a ~/.claude.json key: forward slashes, normalised, case kept. A project's `/x/proj/` used to become the
     key as written, which turned Claude Code's own `/x/proj` into the "duplicate" and deleted it every session."""
@@ -477,13 +516,10 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
     where = os.path.realpath(path)
     if sysutil.canonical(where) != sysutil.canonical(os.path.join(os.path.realpath(ppath), ".codex", "config.toml")):
         return "   ! codex mcp -> %s NOT written: it resolves to %s" % (short, lib.short(where))
-    # An ignore line has no effect on a file git already tracks.
-    if lib.in_git_repo(ppath) and lib.git_tracks(ppath, ".codex/config.toml"):
-        return ("   ! codex mcp -> %s NOT written: git tracks it (file left alone); run `git rm --cached .codex/config.toml` "
-                "in the project, then sync again" % short)
     repo_owned = lib.repo_owns_tracked_files(prof)
-    ignored, gi_line = lib.ensure_ignored(ctx.apply, ppath, ".codex/", repo_owned)
-    owned.claim_ignore_line(ctx.apply, ppath, ".codex/", gi_line, repo_owned, "codex", "codex")
+    root = repo_path(ppath)
+    ignored, gi_line = lib.ensure_ignored(ctx.apply, root, ".codex/", repo_owned)
+    owned.claim_ignore_line(ctx.apply, root, ".codex/", gi_line, repo_owned, "codex", "codex")
     if not ignored:
         # It carries resolved secrets: never written where git would pick it up.
         return "   ! codex mcp -> %s NOT written%s" % (short, gi_line)
@@ -515,6 +551,9 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
                     "be merged safely (file left alone)" % short)
         preserved = kept
 
+    servers = [registry[n] for n in sel if isinstance(registry.get(n), dict)]
+    secrets, held = secrets_for(ctx.apply, ppath, ".codex/config.toml", secrets,
+                                [prof.get("env")] + [s.get("env") for s in servers])
     old_pol = existing_doc.get(POLICY) if isinstance(existing_doc.get(POLICY), dict) else {}
     lines = ["[shell_environment_policy]", 'inherit = "core"']
     for k in sorted(k for k in old_pol if k not in ("inherit", "set") and not isinstance(old_pol[k], dict)):
@@ -555,7 +594,7 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
                 errors.append("codex mcp: registry entry '%s' is not an object (%r) -- skipped"
                               % (name, type(regdef).__name__))
             continue
-        d = resolved_server(name, regdef, secrets, errors)
+        d = resolved_server(name, regdef, secrets, [] if held else errors)  # held: none is missing from the store
         if d.get("headers"):
             skipped.append(name)
             continue
@@ -613,17 +652,18 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
         short, len(sel) - len(skipped),
         ", skipped %s: unexpressable headers" % skipped if skipped else "",
         gi_line)
+    bang = "\n   ! " + held if held else ""
     if ctx.apply and (changed or loose):
-        lib.write_text(path, content, mode=0o600, backup=True)
+        lib.write_text(path, content, mode=0o600, backup=not held)  # held: the .bak would keep the values this write takes out
     if ctx.apply:  # the file holds `content` now, whoever wrote it last: only its hash is kept
         owned.record(path, [owned.claim("file", [], content, "codex")], True, part="codex")
     if ctx.apply and (changed or loose):
         if not changed:
-            return msg + " (content current, chmod 600 %s)" % ", ".join(loose)
-        return msg + (" (updated)" if existed else " (created)")
+            return msg + " (content current, chmod 600 %s)" % ", ".join(loose) + bang
+        return msg + (" (updated)" if existed else " (created)") + bang
     if not changed:
-        return msg + (" (would chmod 600 %s)" % ", ".join(loose) if loose else " (already current)")
-    return msg + (" (would update)" if existed else " (would create)")
+        return msg + (" (would chmod 600 %s)" % ", ".join(loose) if loose else " (already current)") + bang
+    return msg + (" (would update)" if existed else " (would create)") + bang
 
 
 def _toml_header_path(line):
