@@ -22,7 +22,7 @@ HOME = os.path.realpath(os.path.expanduser("~")).replace("\\", "/")
 OFF = os.path.join(os.path.expanduser("~"), ".plasma", "state", "sensitive-files-off")  # the time it ends, or `stay`
 
 # Compared without case with a whole path, `/` as the separator. OPEN is looked at first: what it matches is no secret.
-OPEN = re.compile(r"[._-](example|sample|template|dist)(\.[a-z]+)?$|/(example|sample|template)\.env$|\.pub$|/node_modules/|/site-packages/", re.I)
+OPEN = re.compile(r"[._-](example|sample|template|dist)(\.(?!local$)[a-z]+)?$|/(example|sample|template)\.env$|\.pub$|/node_modules/|/site-packages/", re.I)
 NAMES = re.compile("|".join((
     r"/\.env([._-][^/]*|\d[^/]*)?$", r"/[^/]+\.env$", r"/\.envrc$", r"/\.dev\.vars[^/]*$",
     # keys and certificates that hold one
@@ -32,7 +32,7 @@ NAMES = re.compile("|".join((
     r"/(\.secrets|\.dev-credentials[^/]*|[^/]*credentials[^/]*\.local|[._]netrc|\.pgpass|\.pypirc|\.git-credentials|\.vault-token)$", r"/(\.mcp|mcp_config)\.json$", r"/\.claude\.json[^/]*$", r"/\.codex/config\.toml[^/]*$",
     # the stores of installed programs
     r"/\.aws/(credentials|config)$", r"/\.kube/config$", r"/\.docker/config\.json$", r"/(gh|github cli)/hosts\.yml$", r"/gcloud/(credentials\.db|legacy_credentials/.*)$",
-    r"/(\.codex|\.config|\.local|appdata|application support)/(.*/)?(auth|tokens?|[^/]*-token)\.json$", r"/codex-accounts/.*/auth\.json$", r"/\.(vercel/auth\.json|supabase/access-token)$", r"/\.mcp-auth/",
+    r"/(\.codex|\.config|\.local|appdata(?!/local/temp/)|application support)/(.*/)?(auth|tokens?|[^/]*-token)\.json$", r"/codex-accounts/.*/auth\.json$", r"/\.(vercel/auth\.json|supabase/access-token)$", r"/\.mcp-auth/",
     r"^" + re.escape(HOME) + r"/\.npmrc$", r"/\.orca/(bot-tool-credentials|google|linear-tokens)(/|$)", r"\.sealed$",
     # browser profiles
     r"/(login data|local state)[^/]*$", r"/(network|default|profile [^/]*)/cookies[^/]*$", r"/(key4\.db|logins\.json|cookies\.sqlite[^/]*)$",
@@ -165,7 +165,7 @@ def stage(words, cwd, values, windows, depth):
     if INTERPRETER.match(verb):
         return opened(" ".join(args), cwd)
     if verb in SHELLS and depth < 3:
-        inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"[-/](\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]
+        inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"(-|//?)(\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]
         return shown(" ".join(inner), cwd, windows or verb in ("powershell", "pwsh", "cmd"), depth + 1) if inner else None
     if verb == "git":
         sub = next((a for a in args if a in ("show", "diff", "log", "cat-file", "blame", "grep")), None)
