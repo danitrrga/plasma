@@ -4,14 +4,12 @@ earlier command left and could not save (the state folder keeps what each held) 
 open. A file that holds neither HEAD's content, nor the pull request's, nor what a command left there is somebody's work and is
 never committed, and nothing is saved that may hold a secret: the objects written once are what is scanned and committed. A stack
 whose default branch is protected (its committed .claude/plasma-project.json says default_branch_protected) is saved by a pull
-request from a branch of this machine, built without touching the checkout, its index or its branch; refs/plasma/saved keeps the
+request from a branch of its own, built without touching the checkout, its index or its branch; refs/plasma/saved keeps the
 last commit pushed there (for an unprotected stack, the last one that was plasma's to push)."""
 import contextlib
 import functools
-import hashlib
 import json
 import os
-import platform
 import re
 import shutil
 import subprocess
@@ -135,7 +133,8 @@ def _waiting():
 
 
 def _memory():
-    """{stack: {path: "mode sha" or None for a deletion}} of what commands left on disk that HEAD does not hold yet."""
+    """What plasma keeps in its state folder: "left", {path: "mode sha" or None for a deletion} of what commands left on disk that
+    HEAD does not hold yet, and "branch", the one REF was pushed to."""
     try:
         with open(os.path.join(lib.STATE, LEFT), encoding="utf-8") as fh:
             found = json.load(fh)
@@ -144,14 +143,8 @@ def _memory():
     return found if isinstance(found, dict) else {}
 
 
-def _left():
-    return dict(_memory().get(os.path.realpath(lib.STACK), {}))
-
-
-def _remember(left):
-    every = _memory()
-    every[os.path.realpath(lib.STACK)] = left
-    lib.write_json(os.path.join(lib.STATE, LEFT), every)
+def _remember(**new):
+    lib.write_json(os.path.join(lib.STATE, LEFT), dict(_memory(), **new))
 
 
 def state():
@@ -195,7 +188,7 @@ def around(a, run):
     try:
         if is_repo():
             unsaved, _, now, held = state()
-            left = _left()
+            left = _memory().get("left", {})
             before = {p for p in unsaved if now.get(p) != held.get(p) and left.get(p, False) != now.get(p)}
     except Exception as e:
         why = e
@@ -243,7 +236,7 @@ def _save(a, lines, before, why):
         written = {_key(p) for what, p in lines if what in WROTE} - {None}
         trees = tuple(k + "/" for k in (_key(p) for what, p in lines if what == "rmtree") if k)
         unsaved, _, now, held = state()
-        left, mine, theirs = _left(), [], []
+        left, mine, theirs = dict(_memory().get("left", {})), [], []
         for path in unsaved:
             if path.endswith("/"):
                 continue
@@ -257,7 +250,7 @@ def _save(a, lines, before, why):
                 mine.append(path)
         # Remembered before it is saved, so a save that does not happen leaves it plasma's; forgotten once HEAD holds it.
         left.update((p, now.get(p)) for p in mine if p not in before)
-        _remember({p: v for p, v in left.items() if v != held.get(p)})
+        _remember(left={p: v for p, v in left.items() if v != held.get(p)})
         if theirs:
             say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
         if mine:
@@ -412,54 +405,56 @@ def _default_branch(remote):
 
 
 def _pull_request(branch, remote, paths, cmd):
-    """The protected stack: a commit on the branch of this machine and a pull request for it, with the checkout left as it is. The
-    parent is the local HEAD, never the upstream's newest, which the files on disk are not based on: committing them on it would
-    silently undo what it changed. While the pull request is open the parent is its last commit (REF)."""
+    """The protected stack: a commit on a branch of its own and a pull request for it, with the checkout left as it is. The parent is
+    the local HEAD, never the upstream's newest, which the files on disk are not based on: committing them on it would silently
+    undo what it changed. While the pull request is open the parent is its last commit (REF). No push is forced."""
     default = _default_branch(remote)
     if branch != default:
         raise Unsaved("the stack is on %s, not on its default branch %s" % (branch, default))
     upstream = _rev("@{u}") or _rev("refs/remotes/%s/%s" % (remote, default))
     if not upstream or _git("rev-list", upstream + "..HEAD"):
         raise Unsaved("the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first")
-    name = "plasma-saved/" + hashlib.sha256(platform.node().encode()).hexdigest()[:8]
-    head, ref = _rev("HEAD"), _rev(REF)
-    gh, prs, trouble = sysutil.which("gh"), None, "gh is not on PATH"
-    if gh:
-        r = _run([gh, "pr", "list", "--head", name, "--state", "all", "--json", "url,state,headRefOid"], lib.STACK)
+    head, ref, name = _rev("HEAD"), _rev(REF), _memory().get("branch")
+    there = name and (_git("ls-remote", remote, "refs/heads/" + name).split() or [None])[0]
+    gh, prs, trouble = sysutil.which("gh"), [], None
+    if not gh:
+        trouble = "gh is not on PATH"
+    elif name:
+        r = _run([gh, "pr", "list", "--head", name, "--state", "all", "--json", "url,state"], lib.STACK)
         if r.returncode:
             trouble = "gh said %s" % _said(r)
         else:
             prs = json.loads(r.stdout or b"[]")
-    opened = next((p["url"] for p in prs or () if p["state"] == "OPEN"), None)
+    opened = next((p["url"] for p in prs if p["state"] == "OPEN"), None)
+    # On top of the branch only where plasma left it, and only while its pull request is open or it never got one.
+    parent = ref if ref and there == ref and (opened or not prs) else head
     held = _tree(head)
-    contained = ref and all(held.get(p) == v for p, (_, v) in _waiting().items())
-    # Open, or never seen as a pull request and not yet in HEAD: go on top of it. Merged or closed: start again from HEAD.
-    pending = ref and (opened or not contained and not any(p["headRefOid"] == ref for p in prs or ()))
-    parent = ref if pending else head
-    if not pending:  # what the merged or closed one held and the disk still holds goes along, or it would leave the branch
+    if parent == head:  # a new branch: what the last one held and the disk still holds goes along, or it would be left behind
         paths = sorted(set(paths) | set(state()[1]))
     message = "plasma %s: %s" % (cmd, _names(paths))
     frozen = _scanned(paths)
     with _index(parent) as env:
         _stage(frozen, **env)
         tree = _git("write-tree", **env).strip()
-    if not pending:
+    if parent == head:
+        stale, opened = opened, None  # open, but its branch is not where plasma left it: it gets nothing more
         undone = [p for p in frozen if frozen[p] == held.get(p)]  # only a path REF changes gets here as HEAD has it
-        if undone and any(p["state"] == "MERGED" and p["headRefOid"] == ref for p in prs or ()):
+        if undone and any(p["state"] == "MERGED" for p in prs):
             raise Unsaved("%s is back as before, but its pull request was merged and this machine has not pulled it: run `plasma update`, "
                           "then make the change again" % _names(undone))
         if len(undone) == len(frozen):
             _git("update-ref", "-d", REF)
-            return "saved  %s (its pull request was closed, so nothing is left to propose)" % _names(paths)
+            return "saved  %s (%s)" % (_names(paths), "close pull request %s, which still holds the change" % stale if stale else
+                                       "its pull request was closed, so nothing is left to propose")
     commit = _git("commit-tree", tree, "-p", parent, "-m", message).strip()
-    there = (_git("ls-remote", remote, "refs/heads/" + name).split() or [""])[0]
-    if there and there != ref and _try("merge-base", "--is-ancestor", there, "HEAD").returncode:
-        raise Unsaved("%s: the branch %s of %s holds commits that plasma did not push" % (_names(paths), name, remote))
-    r = _try("push", "-q", "--force-with-lease=refs/heads/%s:%s" % (name, there), remote, "%s:refs/heads/%s" % (commit, name))
+    if parent == head:
+        name = "plasma-saved/" + commit[:8]
+    r = _try("push", "-q", remote, "%s:refs/heads/%s" % (commit, name))
     if r.returncode:
         raise Unsaved("%s: push failed: %s" % (_names(paths), _said(r)))
     _git("update-ref", REF, commit)
-    if prs is not None and not opened:
+    _remember(branch=name)
+    if not opened and not trouble:
         r = _run([gh, "pr", "create", "--base", default, "--head", name, "--title", "plasma: saved changes of the stack",
                   "--body", "Written by plasma commands on one machine. Merge it to keep them."], lib.STACK)
         if r.returncode:

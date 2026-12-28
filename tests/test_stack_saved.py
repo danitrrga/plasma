@@ -61,21 +61,18 @@ os.makedirs(LEAKS)
 shutil.copy(GITLEAKS, os.path.join(LEAKS, os.path.basename(GITLEAKS)))
 os.chmod(os.path.join(LEAKS, os.path.basename(GITLEAKS)), 0o755)
 PRS = os.path.join(TOY, "prs.json")
-fakebin.script(BIN, "gh", """import json, subprocess, sys
+fakebin.script(BIN, "gh", """import json, sys
 PRS = %r
 a = sys.argv[1:]
 with open(PRS) as f:
     doc = json.load(f)
-def tip(head):
-    return subprocess.run(["git", "--git-dir=" + doc["remote"], "rev-parse", "refs/heads/" + head], capture_output=True, text=True).stdout.strip()
 def opt(name):
     return a[a.index(name) + 1]
-if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") == "url,state,headRefOid":
-    print(json.dumps([{"url": p["url"], "state": p["state"], "headRefOid": tip(p["head"]) if p["state"] == "OPEN" else p["oid"]}
-                      for p in doc["prs"] if p["head"] == opt("--head")]))
+if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") == "url,state":
+    print(json.dumps([{"url": p["url"], "state": p["state"]} for p in doc["prs"] if p["head"] == opt("--head")]))
 elif a[:2] == ["pr", "create"] and all(x in a for x in ("--base", "--head", "--title", "--body")):
     url = "https://github.example.test/o/stack/pull/%%d" %% (len(doc["prs"]) + 1)
-    doc["prs"].append({"url": url, "state": "OPEN", "head": opt("--head"), "base": opt("--base"), "oid": None})
+    doc["prs"].append({"url": url, "state": "OPEN", "head": opt("--head"), "base": opt("--base")})
     with open(PRS, "w") as f:
         json.dump(doc, f)
     print(url)
@@ -128,12 +125,14 @@ class World:
         lib.STACK = self.stack
         lib.SETTINGS = os.path.join(self.stack, "config", "plasma.json")
         lib.PROJECTS = os.path.join(self.stack, "config", "projects")
+        with contextlib.suppress(FileNotFoundError):  # a machine has one stack: each world starts with nothing remembered
+            os.remove(os.path.join(lib.STATE, stacksave.LEFT))
         files = dict({"config/plasma.json": "{}\n", "config/a.json": "1\n2\n3\n4\n5\n", "config/b.json": "b\n", ".gitignore": "*.ignored\n"},
                      **(files or {}))
         if protected:
             files[".claude/plasma-project.json"] = '{"default_branch_protected": true}\n'
         with open(PRS, "w") as f:
-            json.dump({"remote": self.remote, "prs": []}, f)
+            json.dump({"prs": []}, f)
         if not repo:
             for rel, text in files.items():
                 put(self.stack, rel, text)
@@ -155,10 +154,13 @@ class World:
     def head(self):
         return git(self.stack, "rev-parse", "HEAD")
 
+    def branches(self):
+        return git(self.remote, "for-each-ref", "--format=%(refname:short)", "refs/heads/plasma-saved/").split()
+
     def branch(self):
-        """The one plasma-saved/ branch of the remote, or None."""
-        found = git(self.remote, "for-each-ref", "--format=%(refname:short)", "refs/heads/plasma-saved/").split()
-        return found[0] if found else None
+        """The branch of the newest pull request, without one the remote's plasma-saved/ branch, or None."""
+        prs, found = self.prs(), self.branches()
+        return prs[-1]["head"] if prs else found[0] if found else None
 
     def shows(self, rev, rel):
         """What the remote's `rev` holds at `rel`, or None."""
@@ -173,8 +175,8 @@ class World:
             return json.load(f)["prs"]
 
     def merge(self, squash=False):
-        """GitHub merges the open pull request: master of the remote takes the branch, and the pull request reads MERGED."""
-        branch = self.branch()
+        """GitHub merges the open pull request: master of the remote takes its branch, and the pull request reads MERGED."""
+        branch = [p["head"] for p in self.prs() if p["state"] == "OPEN"][-1]
         git(self.other, "fetch", "-q")
         git(self.other, "checkout", "-q", "master")
         git(self.other, "merge", "-q", "--ff-only", "origin/master")
@@ -188,7 +190,7 @@ class World:
             doc = json.load(f)
         for p in doc["prs"]:
             if p["state"] == "OPEN":
-                p["state"], p["oid"] = "MERGED", git(self.remote, "rev-parse", branch)
+                p["state"] = "MERGED"
         with open(PRS, "w") as f:
             json.dump(doc, f)
 
@@ -491,18 +493,22 @@ for state_, want in (("CLOSED", "saved  config/a.json (its pull request was clos
     run({"config/a.json": "ON\n"})
     with open(PRS) as f:
         doc = json.load(f)
-    doc["prs"][0]["state"], doc["prs"][0]["oid"] = state_, git(w.remote, "rev-parse", w.branch())
+    doc["prs"][0]["state"] = state_
     with open(PRS, "w") as f:
         json.dump(doc, f)
     code, out = run({"config/a.json": ORIGINAL})
     check("F1: undone, the pull request %s" % state_, (out, len(w.prs()), row()[0]), (want, 1, "PASS" if state_ == "CLOSED" else "WARN"))
+    if state_ == "CLOSED":
+        code, out = run({"config/b.json": "2\n"})
+        check("F1: the command after it is saved", (out, len(w.prs()), w.shows(w.branch(), "config/b.json")),
+              ("saved  config/b.json in pull request https://github.example.test/o/stack/pull/2 (merge it)", 2, "2\n"))
 
 # F6: a pull request closed without a merge: its files go with the next one.
 w = World(protected=True)
 run({"config/a.json": "new\n"})
 with open(PRS) as f:
     doc = json.load(f)
-doc["prs"][0]["state"], doc["prs"][0]["oid"] = "CLOSED", git(w.remote, "rev-parse", w.branch())
+doc["prs"][0]["state"] = "CLOSED"
 with open(PRS, "w") as f:
     json.dump(doc, f)
 code, out = run({"config/b.json": "2\n"})
@@ -597,6 +603,47 @@ os.makedirs(os.path.join(w.stack, "skills", "n"))
 git(os.path.join(w.stack, "skills", "n"), "init", "-q")
 put(w.stack, "skills/n/SKILL.md", "n\n")
 check("F11: the doctor names it", (row()[0], "skills/n/" in row()[2]), ("WARN", True))
+
+# ---- the second review ----
+# F1: a branch of its own for each pull request, and no push is forced. Before: "somebody pushed to the branch: ... got ('!', 0, [])",
+# refused as "commits that plasma did not push".
+pushed, real_run = [], stacksave._run
+
+
+def recording(args, *rest, **env):
+    pushed.extend(a for a in args if a.startswith(("--force", "+")))
+    return real_run(args, *rest, **env)
+
+
+def moved(w, label):
+    """The next command after the remote branch is not where plasma left it: a new branch from HEAD with what the disk holds."""
+    old = {b: git(w.remote, "rev-parse", b) for b in w.branches()}
+    code, out = run({"config/b.json": "2\n"})
+    fresh = [b for b in w.branches() if b not in old]
+    check("%s: a new branch from HEAD carries what the disk holds" % label,
+          (out.split()[0], len(fresh), fresh and (git(w.remote, "rev-parse", fresh[0] + "^"), w.shows(fresh[0], "config/a.json"),
+                                                  w.shows(fresh[0], "config/b.json"))),
+          ("saved", 1, (w.head(), "new\n", "2\n")))
+    check("%s: the old branch is left as it is" % label, {b: git(w.remote, "rev-parse", b) for b in old if b in w.branches()},
+          {b: v for b, v in old.items() if b in w.branches()})
+
+
+stacksave._run = recording
+
+w = World(protected=True)
+run({"config/a.json": "new\n"})
+git(w.other, "fetch", "-q")
+git(w.other, "checkout", "-q", w.branch())
+git(w.other, "commit", "-q", "--allow-empty", "-m", "theirs")
+git(w.other, "push", "-q")
+moved(w, "F1: somebody pushed to the branch")
+
+w = World(protected=True)
+run({"config/a.json": "new\n"})
+git(w.remote, "update-ref", "-d", "refs/heads/" + w.branch())
+moved(w, "F1: the branch was deleted")
+check("F1: no push is ever forced", pushed, [])
+stacksave._run = real_run
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))
