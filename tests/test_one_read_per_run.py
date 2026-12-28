@@ -4,7 +4,9 @@ the machine's architecture, a program on PATH, the temporary folders, a question
 probe and the Ponytail probe. Each is counted in a toy world; an answer never outlives a write, so a second sync in the same process sees
 a skill added and a plugin's manifest changed between the two, and so does a read outside a run.
 
-Seen failing on the base (2e882a10), every count many times one."""
+Seen failing on the base (2e882a10), every count many times one, e.g. "a sync loads the plugin once -- 17 reads of its file".
+Negative control of check 2, with plugins.one_run keeping one dict across runs: "the second sync sees the skill added and the manifest
+changed -- [... skills off 2, kept-global 1, perms allow 0)']"."""
 import builtins
 import contextlib
 import io

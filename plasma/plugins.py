@@ -142,6 +142,30 @@ def _strings(v):
     return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
+_kept = None  # {key: answer} of the run in progress, None outside one
+
+
+@contextlib.contextmanager
+def one_run():
+    """A run of a command that writes no skills folder and no plugin's folder: inside it `kept` reads each once. Outside one nothing is
+    kept, so a command that does write them, or a caller that reads before and after, always gets the disk."""
+    global _kept
+    before, _kept = _kept, {}
+    try:
+        yield
+    finally:
+        _kept = before
+
+
+def kept(key, read):
+    """`read()`, asked once for `key` within a run. The caller copies an answer it could change."""
+    if _kept is None:
+        return read()
+    if key not in _kept:
+        _kept[key] = read()
+    return _kept[key]
+
+
 def load(name):
     """(the plugin's file as a dict with every key present, None), or (None, why): the folder or the file is missing, it is not JSON
     or not an object, a field has the wrong type, it has a `permissions` key, or a script is not a file of the folder. `<PLUGIN>` is
@@ -149,6 +173,11 @@ def load(name):
     why = name_error(name)
     if why:
         return None, why
+    return copy.deepcopy(kept(("plugin", name), lambda: _load(name)))
+
+
+def _load(name):
+    """load's read of the disk, for a name name_error takes."""
     if not os.path.isdir(folder(name)):
         return None, "no folder plugins/%s" % name
     try:

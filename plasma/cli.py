@@ -50,7 +50,7 @@ import tempfile
 import time
 import traceback
 
-from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
+from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, plugins, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
 from plasma import world as worlds
 from plasma import new as new_cmd
 
@@ -1400,19 +1400,16 @@ def doctor_extra_row():
 
 def framework_ignore_row(only=None):
     """The `framework ignore` row: plasma/plugins.py ignore_row, for every plugin a project lists whose manifest has an ignore block."""
-    from plasma import plugins
     return plugins.ignore_row(only)
 
 
 def framework_fields_row(only=None):
     """The `framework fields` row: plasma/plugins.py fields_row, for every plugin a project lists whose manifest has a settings file."""
-    from plasma import plugins
     return plugins.fields_row(only)
 
 
 def framework_tags_row(only=None):
     """The `framework tags` row: plasma/plugins.py tags_row, for every plugin a project lists whose manifest has a catalogue."""
-    from plasma import plugins
     return plugins.tags_row(only)
 
 
@@ -1517,7 +1514,6 @@ def _guard_pr_problems(guard, r, ask, eng):
 def local_plugins_row():
     """The `local plugins` row: a FAIL while config/plasma.json still has a non-empty `local_plugins`, which nothing reads any more
     (plugins.local_refusal); a SKIP, NOT RUN, NOT ARMED, with the key empty or missing."""
-    from plasma import plugins
     if not plugins.local_refusal():
         return lib.Result("SKIP", "local plugins", NOT_ARMED + "local_plugins in config/plasma.json is empty or missing, so no local plugin was looked at")
     return lib.Result("FAIL", "local plugins", "local_plugins in config/plasma.json is not read any more -- `plasma plugin add NAME --edit PATH` links a "
@@ -1713,7 +1709,6 @@ def plugin_cli_row():
     Claude Code carries it. PASS says how many entries of how many plugins it looked at; FAIL names each entry with the fix (an entry refused
     because its name already resolves elsewhere, or because its .cmd cannot be a shim, with it); SKIP (NOT RUN, NOT ARMED) when no installed
     plugin has a bin/ entry."""
-    from plasma import plugins
     if not plugins.bin_wanted():
         return lib.Result("SKIP", "plugin cli", NOT_ARMED + "neither agy nor codex is on, so no plugin command was looked at (Claude Code carries a plugin's bin/ itself)")
     plan = plugins.bin_plan()
@@ -1757,7 +1752,6 @@ def plugins_row(only=None):
     """The `plugins` row: each plasma plugin a project (just `only`, when given) lists (`plugins` in its own file, plasma/plugins.py) is a folder of `<root>/plugins/`
     whose plasma-plugin.json the reader takes. PASS names each with how many projects list it; FAIL names a missing one with where to
     clone it, or the reason a file is refused; SKIP (NOT RUN, NOT ARMED) when no project lists a plugin."""
-    from plasma import plugins
     listed, overlaps = {}, []
     for pname, prof in lib.projects().items():  # not raw: a plugin a shared file lists counts
         for n in () if only not in (None, pname) else prof.get("plugins") or []:
@@ -2316,6 +2310,7 @@ def check_and_tell():
     return notes
 
 
+@plugins.one_run()
 def cmd_session_start(a):
     """Bring this session's own project up to date (lib.context scopes each generator by CLAUDE_PROJECT_DIR),
     then say what is wrong with the machine without fixing it (check_and_tell). It says only what changed or
@@ -2405,6 +2400,7 @@ def pointed(row, results):
     return [r._replace(detail=r.detail + guide_pointer(row)) if r.level == "FAIL" else r for r in results]
 
 
+@plugins.one_run()
 def cmd_doctor(a):
     rows, project = CHECKS, getattr(a, "project", None)
     if project is not None:
@@ -2917,7 +2913,6 @@ def examples(*lines):
 
 
 def plugins_cmd(a, parser):
-    from plasma import plugins
     if a.verb != "list" and not a.target:
         parser.error("%s needs %s" % (a.verb, "a repository or a name" if a.verb == "add" else "a plugin name"))
     return plugins.cmd(a)

@@ -231,7 +231,7 @@ def agent_config(argv, world=None):
     The other steps keep the same rule in their own process: relink_skills.py and
     sync_system_doc.py exit 1 exactly when they printed a '!' line."""
     rule = lib.Rule(sys.stdout)
-    with contextlib.redirect_stdout(rule):
+    with contextlib.redirect_stdout(rule), plugins.one_run():
         _run(argv, rule, world or worlds.World())
     return 1 if rule.failed or lib.BANG.match(rule.rest) else 0
 
@@ -243,7 +243,7 @@ def _run(argv, rule, world):
     # to its own session's project (lib.context).
     ctx = lib.context(argv)
     # The skill and plugin listings are read once per run, never carried over from a previous one
-    # in the same process.
+    # in the same process. The walk of skills/ and each plugin's file are kept by one_run (agent_config), which starts empty.
     skills.global_skills.cache_clear()
     skills.plugin_universe.cache_clear()
     registry, secrets = world.inputs(CFG)
