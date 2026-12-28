@@ -431,6 +431,19 @@ check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
 del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
 
+# F3: one entry of .gitleaksignore hides that finding only.
+w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:1\nskills/s/package-lock.json:github-pat:1\n"})
+code, out = run({"skills/s/package-lock.json": "token = \"%s\"\n" % TOKEN})
+check("F3: the listed line is let through", (out, w.shows("master", "skills/s/package-lock.json") is not None),
+      ("saved  skills/s/package-lock.json (committed and pushed)", True))
+w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:1\nskills/s/package-lock.json:github-pat:1\n"})
+code, out = run({"skills/s/package-lock.json": "a\nb\nc\nd\ntoken = \"%s\"\n" % TOKEN})
+check("F3: a new secret in the same file is not", (out.startswith("! not saved: skills/s/package-lock.json holds a secret"), w.shows("master", "skills/s/package-lock.json")),
+      (True, None))
+w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:1\nskills/s/package-lock.json:github-pat:1\n"})
+code, out = run({"package-lock.json": "token = \"%s\"\n" % TOKEN})
+check("F3: nor another file whose name ends the entry", w.shows("master", "package-lock.json"), None)
+
 # F7: with --json stdout is the command's alone.
 w = World()
 err, out_ = io.StringIO(), io.StringIO()

@@ -265,11 +265,11 @@ def _scan(paths):
                     data[p] = fh.read()
             with open(copy, "wb") as fh:
                 fh.write(data[p])
-        ignored = ""
+        listed = set()
         with contextlib.suppress(OSError):
             shutil.copyfile(os.path.join(lib.STACK, ".gitleaksignore"), os.path.join(files, ".gitleaksignore"))
             with open(os.path.join(files, ".gitleaksignore"), encoding="utf-8", errors="replace") as fh:
-                ignored = fh.read()
+                listed = {line.strip() for line in fh}
         rules = os.path.join(room, "rules.toml")
         with open(rules, "wb") as fh:
             fh.write(b"[extend]\nuseDefault = true\n")
@@ -292,17 +292,17 @@ def _scan(paths):
         for found in looked(["dir", ".", "--gitleaks-ignore-path", "."], files):
             raise Unsaved("%s holds a secret (gitleaks rule %s)" % (found["File"].replace("\\", "/"), found["RuleID"]))
         # `dir` passes some files over by their name (a lockfile): their text once more, as githooks/gitleaks.sh does, with a blank
-        # line after each line so gitleaks cuts no token, and blanks in front so it takes no text for a binary file. A file that
-        # .gitleaksignore names is left to the pass above, the only one its entries reach.
+        # line after each line so gitleaks cuts no token, and blanks in front so it takes no text for a binary file. Its entries of
+        # .gitleaksignore do not reach this pass, so a finding is dropped here when `file:rule:line` is one of them, whole.
         text, starts = b" " * 36870, []
         for p in present:
-            if p + ":" not in ignored:
-                starts.append((text.count(b"\n"), p))
-                text += data[p].replace(b"\0", b"").replace(b"\n", b"\n\n") + b"\n\n"
-        for found in looked(["stdin"], room, text) if starts else ():
+            starts.append((text.count(b"\n"), p))
+            text += data[p].replace(b"\0", b"").replace(b"\n", b"\n\n") + b"\n\n"
+        for found in looked(["stdin"], room, text):
             line = found["StartLine"] - 1
-            name = [p for start, p in starts if start <= line][-1]
-            raise Unsaved("%s holds a secret (gitleaks rule %s)" % (name, found["RuleID"]))
+            start, name = [s for s in starts if s[0] <= line][-1]
+            if "%s:%s:%d" % (name, found["RuleID"], (line - start) // 2 + 1) not in listed:
+                raise Unsaved("%s holds a secret (gitleaks rule %s)" % (name, found["RuleID"]))
 
 
 def _commit(cmd, paths):
