@@ -436,6 +436,8 @@ def uninstalled(case):
     def want(what, got, wanted):
         if got != wanted:
             bad.append("%s: %s = %r, want %r" % (case, what, got, wanted))
+    if os.path.exists(owned.path()):  # the folders another group deleted are on it, and an uninstall names each
+        os.remove(owned.path())
     write(path, bots_file())
     bots_folder("bot-a", "bot-b", "gone")
     write(os.path.join(BOTS, "bot-a", SETTINGS), {
