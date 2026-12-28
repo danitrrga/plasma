@@ -1165,6 +1165,20 @@ CONSENT_MATCH = [
     ("push after a # behind a nested $() (control)", "Bash",
      _sh("out=$(echo $(date)#1; git push origin main)"), A_A, _push_a),
     ("push after a # behind an array assignment (control)", "Bash", _sh("x=(a)#; git push origin main"), A_A, _push_a),
+    # ---- a # in a pattern is text: in [[ ]] and in a group inside a word. Red while the one behind a `(`, a `|` or a `)` of
+    # such a group started a comment: the rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got
+    # rc=0  (adapter calls: 0)". The quiet rows are controls: bash reads a comment there.
+    ("push after a regex group that starts with #", "Bash",
+     _sh("[[ $l =~ ^(#|$) ]] && continue; git push origin main"), A_A, _push_a),
+    ("command gh pr merge after a regex group that starts with #", "Bash", _sh("[[ $l =~ ^(#|$) ]] || gh pr merge 12"), A_A,
+     _cmd("gh pr merge")),
+    ("push after a regex group that is a word of its own", "Bash", _sh("[[ $l =~ (#|x) ]]; git push origin main"), A_A, _push_a),
+    ("push after a # behind a | of a regex group", "Bash", _sh("[[ $l =~ ^(x|#) ]]; git push origin main"), A_A, _push_a),
+    ("push after a # behind a group in a regex group", "Bash", _sh("[[ $l =~ (^|x)# ]]; git push origin main"), A_A, _push_a),
+    ("push after a # in an extended glob", "Bash", _sh("case $l in @(#*|b)) ;; esac; git push origin main"), A_A, _push_a),
+    ("push in a comment behind a regex group", "Bash", _sh("[[ $l =~ ^(#|$) ]] # git push origin main"), A_A, None),
+    ("push in a comment of a $() in [[ ]]", "Bash", _sh("[[ -n $(date # git push origin main\n) ]]"), A_A, None),
+    ("push in a comment right behind the ( of an array", "Bash", _sh("x=(# git push origin main\n)"), A_A, None),
     # ---- a carriage return ends no word, so a `#` behind one starts no comment. Red while it ended one: "wanted rc=2
     # 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)".
     ("push behind a # that follows a carriage return", "Bash", _sh("echo a \r# b; git push origin main"), A_A, _push_a),
