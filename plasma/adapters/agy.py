@@ -3,9 +3,8 @@
 When enabled in config/plasma.json (`integrations.agy: true`), plasma configures:
   * ~/.gemini/config/skills.json           plasma's skills/ directory with `include_only` from
                                            skill_keep.common_skills (preserving foreign entries)
-  * ~/.gemini/config/hooks.json            plasma's PreToolUse guard hook (`plasma-guard`), preserving
-                                           foreign hooks, run through this module's `--guard-hook` shim
-                                           so `agy 1.5.25` receives exit 0 + JSON decision on stdout
+  * ~/.gemini/config/hooks.json            the PreToolUse hook for sensitive files (`plasma-guard`: hooks/sensitive_files.py,
+                                           the one every agent runs), preserving foreign hooks
   * ~/.gemini/antigravity-cli/settings.json native `permissions.deny` `read_file(<path>)` rules with
                                            NO trailing `/**` and WITH native drive letter on Windows,
                                            merging without clobbering user settings
@@ -19,10 +18,6 @@ When enabled in config/plasma.json (`integrations.agy: true`), plasma configures
 
 When `integrations.agy` is off, plasma writes nothing in a clean environment (keeping default Linux dry-runs
 byte-identical) and removes only plasma-owned entries/files if previously written.
-
-Can also be invoked as a CLI shim (`python -P "<plasma>/plasma/adapters/agy.py" --guard-hook`) from
-`~/.gemini/config/hooks.json`: wraps `hooks/guard_tool_use.py` and translates its exit-2 deny / empty allow
-into `agy 1.5.25`'s exit-0 JSON contract (`{"decision": "allow"|"deny"}`).
 """
 import copy
 import json
@@ -33,10 +28,7 @@ import subprocess
 import sys
 import tempfile
 
-if __name__ == "__main__":
-    lib = owned = None  # run as a script (the `--guard-hook` shim) it needs neither, and a `plasma` on PYTHONPATH or in site-packages must not run in a security hook
-else:
-    from plasma import lib, owned
+from plasma import lib, owned
 
 TITLE = "Antigravity"
 OPTIONAL = True
@@ -55,12 +47,12 @@ CAPABILITIES = {
     ),
     "hooks": (
         "global ~/.gemini/config/hooks.json "
-        "(PreToolUse guard hook via --guard-hook shim; doctor smoke-tests rendered hook command)"
+        "(PreToolUse hook hooks/sensitive_files.py, the same as Claude Code's; doctor smoke-tests rendered hook command)"
     ),
     "deny": (
         "global ~/.gemini/antigravity-cli/settings.json permissions.deny read_file(<path>), including the MCP configs "
         "(.mcp.json, .codex/config.toml, .agents/mcp_config.json, ~/.gemini/config/mcp_config.json) "
-        "(blocks read_file and write_file, not run_command; PreToolUse guard hook covers run_command)"
+        "(blocks read_file and write_file, not run_command; the PreToolUse hook covers run_command)"
     ),
     "instructions": (
         "no: AGENTS.md only (~24 KB cap), no AGENTS.local.md; "
@@ -218,13 +210,13 @@ def drop_skills(ctx):
 # -------------------------------------------------------------------------------------- 2. Global hooks.json
 
 def guard_hook_command(root=None, python_exe=None):
-    """Quoted shell command for agy's PreToolUse guard hook (`"<python>" -P "<root>/plasma/adapters/agy.py" --guard-hook`).
+    """Quoted shell command for agy's PreToolUse hook (`"<python>" -P "<root>/hooks/sensitive_files.py"`).
     -P keeps the script's folder off sys.path (a planted stdlib-named file beside it would run in a security hook). Quotes both interpreter and script path with forward slashes so spaced paths work in both `cmd /c` and `sh -c`."""
     from plasma import lib, sysutil
     base = lib.ROOT if root is None else root
     interp = sysutil.interpreter() if python_exe is None else python_exe
-    script = os.path.join(base, "plasma", "adapters", "agy.py")
-    return '"%s" -P "%s" --guard-hook' % (_norm_slash(interp), _norm_slash(script))
+    script = os.path.join(base, "hooks", "sensitive_files.py")
+    return '"%s" -P "%s"' % (_norm_slash(interp), _norm_slash(script))
 
 
 def _hook_spec(root=None, python_exe=None):
@@ -245,7 +237,7 @@ def _hook_spec(root=None, python_exe=None):
 
 
 def sync_hooks(ctx):
-    """Write/merge plasma's PreToolUse guard hook into ~/.gemini/config/hooks.json, preserving foreign hooks."""
+    """Write/merge plasma's PreToolUse hook for sensitive files into ~/.gemini/config/hooks.json, preserving foreign hooks."""
     from plasma import lib, owned
     path = hooks_json_path()
     short = lib.short(path)
@@ -1411,84 +1403,3 @@ def uninstall(run, scope):
                     run.say("   %s -> %s %d server(s)" % (lib.short(mp), run.verb("remove"), len(gone)))
                     n += len(gone)
     return n
-
-
-# -------------------------------------------------------------------------------------- 8. --guard-hook CLI shim
-
-def _denial(parsed):
-    """The reason when a guard's JSON answer is a deny (`decision` deny or block, or Claude's
-    `hookSpecificOutput.permissionDecision` deny), else None."""
-    if not isinstance(parsed, dict):
-        return None
-    decision = parsed.get("decision")
-    if isinstance(decision, str) and decision.lower() in ("deny", "block"):
-        return str(parsed.get("reason") or "plasma guard denied the call")
-    out = parsed.get("hookSpecificOutput")
-    if isinstance(out, dict) and str(out.get("permissionDecision", "")).lower() == "deny":
-        return str(out.get("permissionDecisionReason") or parsed.get("reason") or "plasma guard denied the call")
-    return None
-
-
-def _say(decision, reason=None):
-    body = {"decision": decision}
-    if reason is not None:
-        body["reason"] = reason
-    sys.stdout.write(json.dumps(body) + "\n")
-    sys.stdout.flush()
-    return 0
-
-
-def _guard_hook_core():
-    raw = sys.stdin.buffer.read()
-    guard = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                         "hooks", "guard_tool_use.py")
-    if not os.path.isfile(guard):
-        return _say("deny", "plasma guard missing: %s" % guard)
-    # Shorter than the hook's own timeout: agy 1.5.25 kills a hook at HOOK_TIMEOUT and then lets the call through.
-    inner = max(1, HOOK_TIMEOUT - 5)
-    try:
-        r = subprocess.run([sys.executable, "-P", guard], input=raw, capture_output=True, timeout=inner)
-    except Exception as e:
-        return _say("deny", "plasma guard failed to run: %s" % e)
-    out_text = r.stdout.decode("utf-8", "replace").strip()
-    try:
-        parsed = json.loads(out_text)
-    except ValueError:
-        parsed = None
-    if r.returncode == 0:
-        reason = _denial(parsed)
-        return _say("deny", reason) if reason is not None else _say("allow")
-    if isinstance(parsed, dict) and parsed.get("decision") == "deny":
-        sys.stdout.write(json.dumps(parsed) + "\n")
-        sys.stdout.flush()
-        return 0
-    reason = r.stderr.decode("utf-8", "replace").strip() or ("plasma guard blocked call (exit %d)" % r.returncode)
-    return _say("deny", reason)
-
-
-def run_guard_hook():
-    """Wrap `hooks/guard_tool_use.py` for `agy 1.5.25` PreToolUse hooks. agy fails OPEN on any non-zero exit and when it
-    kills a slow hook, so this always exits 0: `{"decision": "allow"}` only when the guard exited 0 and denied nothing, and
-    `{"decision": "deny", "reason": ...}` for a guard deny, a guard that hangs or crashes, and any failure of this shim itself."""
-    try:
-        return _guard_hook_core()
-    except BaseException as e:  # fail closed: a crash before or around the guard is a deny, never an allow
-        try:
-            return _say("deny", "plasma guard shim crashed: %s: %s" % (type(e).__name__, e))
-        except BaseException:
-            return 0
-
-
-def _crash_hook(*_args):
-    try:
-        _say("deny", "plasma guard shim crashed")
-    finally:
-        os._exit(0)
-
-
-if __name__ == "__main__":
-    if sys.argv[1:] == ["--guard-hook"]:
-        sys.excepthook = _crash_hook
-        sys.exit(run_guard_hook())
-    sys.stderr.write("usage: agy.py --guard-hook\n")
-    sys.exit(2)
