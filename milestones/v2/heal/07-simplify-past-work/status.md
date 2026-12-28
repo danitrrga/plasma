@@ -3,6 +3,9 @@
 ## Now
 All seven areas that are not held are reviewed and verified. The order of the repairs: weaknesses, then the waiting time of `plasma update` as a setting, then the simplifications and the speed.
 - `07-ignore-block-old-line`: pull request 612, +7 -53, in its closing review.
+- `12-metrics-are-tested`: the test of `plasma metrics` comes back and the baseline counts `AGENTS.md`; with its executor.
+- `13-update-waits-for-new-releases`: planned, next.
+- Every part that seemed unused is weighed again by what it would give if it were used.
 - The repairs of weaknesses run beside them. Their plans are kept off this branch until they are merged.
 
 ## Done

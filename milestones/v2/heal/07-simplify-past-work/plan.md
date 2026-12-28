@@ -30,7 +30,7 @@ The order is the number of merged repair pull requests that touched the area; th
 1. Three Opus reviewers, blind to each other: code, security, ponytail (the ponytail audit, with speed).
 2. Distil: every finding is checked in the code; without a file, a line and a case it is dropped.
 3. Repair in small pull requests, one idea each, by at most two executors at a time in worktrees of their own.
-4. Each pull request, before it is ready: a ponytail review, then one Gemini review near the end, never two at once. Gemini reads every file the pull request is about in full, the Claude findings and the reason of the change; its answer is checked before it counts. It is the second family where the gate asks for one. If its limit is reached, the seat stays open and is not filled by Claude. The model is always Gemini 4 Neon at high effort (the owner's rule: Neon for every review and opinion, Gemini Helium for a light second view, Carbon for nothing); the record names the model that ran.
+4. Each pull request, before it is ready: a ponytail review, then one Gemini review near the end, never two at once. Gemini reads every file the pull request is about in full, the Claude findings and the reason of the change; its answer is checked before it counts. It is the second family where the gate asks for one. If its limit is reached, the seat stays open and is not filled by Claude. The record names the model that ran.
 5. Facts that matter for a later question, whether to write the engine in TypeScript, are noted for the report. Nothing is built or cleaned up with that in mind.
 
 ## Assumptions

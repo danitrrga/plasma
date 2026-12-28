@@ -1,10 +1,10 @@
 # Context: 01-apex-pin
 
 ## Intent
-On hold: the pin moves once, to an Apex commit that is still to come. It takes Gemini 4 Carbon out of the model table of the review record again and adds Gemini Helium. The review gate of this repository then runs that commit. Nothing else changes. The commits named below are the ones read on 2026-12-28, before the hold, and are read again when the new one is there.
+On hold: the pin moves once, to an Apex commit that is still to come and that keeps the engine free of one person's choice of models. The review gate of this repository then runs that commit. Nothing else changes. The commits named below are the ones read on 2026-12-28, before the hold, and are read again when the new one is there.
 
 ## What success means
-- The gate of this repository runs Apex c549556f, and a review by Gemini 4 Carbon counts.
+- The gate of this repository runs that commit.
 - Every other pull request gets the answer it gets today.
 
 ## Decisions
