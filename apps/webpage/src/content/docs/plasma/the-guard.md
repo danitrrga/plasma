@@ -9,7 +9,7 @@ Plasma adds four layers to inspect agent *tool calls* (commands and file reads o
 
 ## Sensitive files
 
-No agent on your computer sees your `.env` files, keys, the login files of your programs or your browser profiles. This holds in every Claude Code, Codex, and Antigravity session, in a project or not. In Codex, approve the hook once with `/hooks`.
+Agents do not see your `.env` files, keys, the login files of your programs or your browser profiles. This holds in every Claude Code session, in a project or not, and in Codex and Antigravity while their switch in `plasma.json` is on. In Codex, approve the hook once with `/hooks`.
 
 | Agent call | Result |
 |---|---|
@@ -24,6 +24,8 @@ plasma secrets off
 ```
 
 `plasma secrets on` ends it earlier, `plasma secrets off --stay` keeps it off until then, and `plasma secrets` tells you how it stands. An agent cannot run the switch. The login files in Plasma's deny rules stay closed in Claude Code and Antigravity. This check stops accidents.
+
+In a project with the command guard, that guard refuses more: it also stops writing to `.env` and any command that names it, and `plasma secrets off` does not change that.
 
 ## The other layers
 

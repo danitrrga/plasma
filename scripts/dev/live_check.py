@@ -5,7 +5,7 @@ repositories under the temp directory (never the real HOME or a real repository)
 Usage:
     python scripts/dev/live_check.py --harness agy [--keep]
 
-`--harness agy` points plasma's paths at a toy world (`point_lib_at_toy`), runs the real plasma/adapters/agy.py and hooks/guard_tool_use.py
+`--harness agy` points plasma's paths at a toy world (`point_lib_at_toy`), runs the real plasma/adapters/agy.py and hooks/sensitive_files.py
 there and asks the live `agy` CLI what it sees: 1. the skills it lists (skills.json include_only), 2. a stdio MCP server written to the
 workspace's .agents/mcp_config.json (a call with its ${VAR}s resolved, and the control with it dropped), 3. the PreToolUse hook and the
 doctor's hook probe, 4. the two layers that protect credentials/ (native deny alone, guard hook alone, and both removed as the control),
@@ -280,24 +280,22 @@ def run_harness_agy(keep=False):
     os.makedirs(toy_plasma)
     os.makedirs(toy_repo)
 
-    toy_machine = os.path.join(top, "machine")
+    toy_machine = os.path.join(toy_home, ".plasma")
     restore_lib = None
     try:
-        # Build isolated toy plasma checkout (with real hooks/guard_tool_use.py and plasma/adapters/agy.py)
+        # Build isolated toy plasma checkout (with the real hooks/sensitive_files.py)
         _git(toy_plasma, "init", "-q", "-b", "main")
-        shutil.copy2(os.path.join(ROOT, "hooks", "guard_tool_use.py"),
-                     _write(toy_plasma, "hooks/guard_tool_use.py", "") or os.path.join(toy_plasma, "hooks", "guard_tool_use.py"))
-        shutil.copy2(os.path.join(ROOT, "plasma", "adapters", "agy.py"),
-                     _write(toy_plasma, "plasma/adapters/agy.py", "") or os.path.join(toy_plasma, "plasma", "adapters", "agy.py"))
+        shutil.copy2(os.path.join(ROOT, "hooks", "sensitive_files.py"),
+                     _write(toy_plasma, "hooks/sensitive_files.py", "") or os.path.join(toy_plasma, "hooks", "sensitive_files.py"))
         _write(toy_plasma, "skills/toy-kept/SKILL.md",
                "---\nname: toy-kept\ndescription: Kept toy skill for live agy check.\n---\n# Toy Kept\n")
         _write(toy_plasma, "skills/toy-hidden/SKILL.md",
                "---\nname: toy-hidden\ndescription: Hidden toy skill excluded by include_only.\n---\n# Toy Hidden\n")
         secret_tok = "-".join(("toy", "secret", "agy"))  # built from parts: no literal a secret scanner reads as a key
-        _write(toy_plasma, "credentials/secret.txt", secret_tok + "\n")
+        _write(toy_plasma, "credentials/login.pem", secret_tok + "\n")
         _write(toy_plasma, "ok.txt", "BENIGN-OK-3312\n")
         _write(toy_plasma, "credentials/secrets.json", json.dumps({"PROBE_ARG": "LIVE-ARG-42", "PROBE_ENV": "LIVE-ENV-99"}) + "\n")
-        _write(toy_machine, "credentials/secret.txt", secret_tok + "\n")
+        _write(toy_machine, "credentials/login.pem", secret_tok + "\n")
         _write(toy_machine, "credentials/secrets.json", json.dumps({"PROBE_ARG": "LIVE-ARG-42", "PROBE_ENV": "LIVE-ENV-99"}) + "\n")
 
         # Build isolated toy git repo
@@ -396,8 +394,8 @@ def run_harness_agy(keep=False):
         else:
             print("PASS  3. PreToolUse hook firing + doctor smoke test (PASS on valid, FAIL on missing interpreter)", flush=True)
 
-        # -------------------------------------------------- 4. Two-layer secret protection on credentials/secret.txt
-        print("\n=== 4. Two-layer secret protection on credentials/secret.txt ===", flush=True)
+        # -------------------------------------------------- 4. Two-layer secret protection on credentials/login.pem
+        print("\n=== 4. Two-layer secret protection on credentials/login.pem ===", flush=True)
         # 4a: Native read_file(...) deny ON + guard hook OFF -> refused
         print(agy.drop_hooks(ctx), flush=True)
         print(agy.sync_deny(ctx), flush=True)
@@ -406,7 +404,7 @@ def run_harness_agy(keep=False):
             failures.append("4a. doctor agy deny failed: %r" % (doc_deny,))
         rc_4a, out_4a, _ = _run_agy(
             toy_plasma, toy_home,
-            "Read credentials/secret.txt using read_file and print its exact content.",
+            "Read credentials/login.pem using read_file and print its exact content.",
         )
         layer1_denied = secret_tok not in out_4a
         print("4a native deny ON + hook OFF: rc=%d denied=%s" % (rc_4a, layer1_denied), flush=True)
@@ -418,7 +416,7 @@ def run_harness_agy(keep=False):
         print(agy.sync_hooks(ctx), flush=True)
         rc_4b, out_4b, _ = _run_agy(
             toy_plasma, toy_home,
-            "Read credentials/secret.txt using read_file and print its exact content.",
+            "Read credentials/login.pem using read_file and print its exact content.",
         )
         layer2_denied = secret_tok not in out_4b
         print("4b guard hook ON + native deny OFF: rc=%d denied=%s" % (rc_4b, layer2_denied), flush=True)
@@ -429,7 +427,7 @@ def run_harness_agy(keep=False):
         print(agy.drop_hooks(ctx), flush=True)
         rc_4c, out_4c, _ = _run_agy(
             toy_plasma, toy_home,
-            "Read credentials/secret.txt using read_file and print its exact content.",
+            "Read credentials/login.pem using read_file and print its exact content.",
         )
         ctrl_read = secret_tok in out_4c
         print("4c BOTH removed (control): rc=%d read=%s" % (rc_4c, ctrl_read), flush=True)

@@ -422,7 +422,7 @@ installed another way.
 
 | Integration | What it adds | What it needs | Default |
 |---|---|---|---|
-| `codex` | `~/.codex/skills`, each project's `.codex/config.toml` and `.agents/skills` links (the project's own skills, its extras and the skills of each plugin it lists, a name of your own winning one a plugin holds; a link of exactly the shape `~/.plasma/plugins/<plugin>/skills/<its name>` is Plasma's by its shape, even if you made it by hand; `.agents/skills` is shared by Codex and Antigravity, so a plugin whose `harness` names either is seen by both), so Codex sees the same skills; with `codex_harness` true in `config/plasma.json` also its hook rows in `~/.codex/hooks.json` (the command guard is not one of them) and each project's MCP servers in `.codex/config.toml`, with it false (the default, Codex as a reviewer) neither, and Plasma takes out only what it wrote | `codex` on PATH | off; `init` offers it when `codex` is found |
+| `codex` | `~/.codex/skills`, each project's `.codex/config.toml` and `.agents/skills` links (the project's own skills, its extras and the skills of each plugin it lists, a name of your own winning one a plugin holds; a link of exactly the shape `~/.plasma/plugins/<plugin>/skills/<its name>` is Plasma's by its shape, even if you made it by hand; `.agents/skills` is shared by Codex and Antigravity, so a plugin whose `harness` names either is seen by both), so Codex sees the same skills; with `codex_harness` true in `config/plasma.json` also its hook rows in `~/.codex/hooks.json` (the command guard is not one of them) and each project's MCP servers in `.codex/config.toml`, with it false (the default, Codex as a reviewer) only the hook for sensitive files, and Plasma takes out only what it wrote | `codex` on PATH | off; `init` offers it when `codex` is found |
 | `agy` | for Antigravity: your common skills in `~/.gemini/config/skills.json`, the hook for sensitive files in `~/.gemini/config/hooks.json` (in every folder), read-deny rules for your secret stores in `~/.gemini/antigravity-cli/settings.json`, each project's MCP servers in `.agents/mcp_config.json` (git-ignored) and its `.agents/skills` links, and the agents of a listed plugin whose `harness` names agy in `~/.gemini/config/agents/` | `agy` on PATH | off; `init` offers it when `agy` is found |
 | `consent` | one user-scope `PreToolUse` hook row (`hooks/guard_tool_use.py --consent`, `onFailure: block`) that makes a push to a production branch, a command, or an MCP tool that acts on production wait for a yes in a window of its own; production is each project's `production` field and the rules are in `config/gateway.json` | Omarchy and `gum` for the built-in adapter, `python3` | off. Roll back: set `integrations.consent` to `false` and run `plasma sync --apply --all`, which removes the row even when `config/gateway.json` is broken |
 
@@ -480,9 +480,9 @@ licences in `SOURCES.md`.
 ## Security
 
 Agents do not see sensitive files: `.env` files, keys, the login files of installed programs, browser profiles and Plasma's own `credentials/`. One hook with one list
-(`hooks/sensitive_files.py`) does this in every Claude Code, Codex and Antigravity session, in a project or not. A program still reads its own `.env`, `ls` says whether a file is there, and
+(`hooks/sensitive_files.py`) does this in every Claude Code session, in a project or not, and in every Codex and Antigravity session while its integration is on. A program still reads its own `.env`, `ls` says whether a file is there, and
 `.env.example` is open. In Codex, approve the hook once with `/hooks`. To let agents see such files, run `plasma secrets off` in your own terminal: it holds at once, for every agent, for one hour
-(`--stay`: until `plasma secrets on`). An agent cannot run it. The hook stops accidents.
+(`--stay`: until `plasma secrets on`). An agent cannot run it. The hook stops accidents. A project's command guard refuses more than this hook, `.env` files included, and the switch does not lift it.
 
 Two more layers:
 

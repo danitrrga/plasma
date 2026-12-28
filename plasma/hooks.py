@@ -3,8 +3,8 @@
 Every hook plasma owns is one USER_HOOKS row, written for Claude Code and, when config/plasma.json's
 `codex_harness` is true (lib.codex_harness: Codex configured like Claude Code), for Codex from the same
 table. The plain defaults (`model` and the like) and the env keys sit beside the rows in one load and
-one write of settings.json. With `codex_harness` off, the default, Codex gets no hook from plasma (it is
-a reviewer, not an orchestrator): write_codex_hooks only takes out the entries plasma wrote there. These
+one write of settings.json. With `codex_harness` off, the default, Codex gets the hook for sensitive files alone (it is
+a reviewer, not an orchestrator) and write_codex_hooks takes out the other entries plasma wrote there. These
 files are shared by every session on the machine, so only a run whose scope includes the user files
 writes them (lib.context's `globals`)."""
 import os

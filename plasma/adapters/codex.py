@@ -376,7 +376,7 @@ def doctor_rows():
     from plasma import cli
     return [
         ("codex hooks", cli.codex_hooks_row, "plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
-         "(plasma's rows in with it true, out with it false); a file that does not parse is Codex's own to repair"),
+         "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair"),
         ("codex leftovers", leftovers_row, ""),
         ("codex trust", trust_row, ""),
         ("codex skill gaps", skill_gaps_row, ""),

@@ -1185,7 +1185,7 @@ def sensitive_row():
     where, fix = lib.short(hooks.USER_SETTINGS), "plasma sync --apply --all"
     row = next(r for r in hooks.USER_HOOKS if r[3] == hooks.SENSITIVE)
     try:
-        found = [h for *_, h in lib.hook_entries(lib.read_owned(hooks.USER_SETTINGS, {}))[0] if lib.hook_line(h) == row[1]]
+        found = owned.hooks_with(lib.read_owned(hooks.USER_SETTINGS, {}), row[0], row[1], row[4])
     except lib.Unreadable as e:
         return lib.Result("FAIL", "sensitive files", "%s is unreadable: %s" % (where, e))
     if not found:
@@ -1204,30 +1204,31 @@ def sensitive_row():
     return lib.Result("PASS", "sensitive files", "the hook refused `cat /plasma-canary/.env` and let `git status` run")
 
 
-SECRETS_OFF = os.path.join(lib.MACHINE, "state", "sensitive-files-off")  # hooks/sensitive_files.py reads it at every call
+SECRETS_OFF = os.path.join(lib.MACHINE, "state", "sensitive-files-off.json")  # hooks/sensitive_files.py reads it at every call
 
 
 def secrets_until():
     """Until when `plasma secrets off` holds, in words, or None when it does not."""
-    try:
-        with open(SECRETS_OFF, encoding="utf-8") as fh:
-            until = fh.read().strip()
-    except OSError:
-        return None
+    doc, _ = lib.json_or_error(SECRETS_OFF)
+    until = doc.get("until") if isinstance(doc, dict) else None
     if until == "stay":
         return "until `plasma secrets on`"
-    return time.strftime("until %H:%M", time.localtime(float(until))) if until.isdigit() and time.time() < int(until) else None
+    return time.strftime("until %H:%M", time.localtime(until)) if isinstance(until, int) and time.time() < until else None
 
 
 def cmd_secrets(a):
-    if a.state == "off":
-        os.makedirs(os.path.dirname(SECRETS_OFF), exist_ok=True)
-        with open(SECRETS_OFF, "wb") as fh:
-            fh.write(b"stay" if a.stay else b"%d" % (time.time() + 3600))
-    elif a.state == "on" and os.path.exists(SECRETS_OFF):
-        lib.unlink(SECRETS_OFF)
+    try:
+        if a.state == "off":
+            os.makedirs(os.path.dirname(SECRETS_OFF), exist_ok=True)
+            lib.write_json(SECRETS_OFF, {"until": "stay" if a.stay else int(time.time()) + 3600})
+        elif a.state == "on" and os.path.exists(SECRETS_OFF):
+            lib.unlink(SECRETS_OFF)
+    except lib.StoreRefused as e:
+        print("! plasma secrets: %s" % e)
+        return 1
     until = secrets_until()
-    print("Agents see sensitive files %s. The logins that Claude Code's and agy's own rules name stay closed." % until if until else "Agents do not see sensitive files.")
+    print("Agents see sensitive files %s. The logins that Claude Code's and agy's own rules name, and what a project's command guard refuses, stay closed." % until
+          if until else "Agents do not see sensitive files.")
     return 0
 
 

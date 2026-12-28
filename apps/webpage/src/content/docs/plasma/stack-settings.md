@@ -25,7 +25,7 @@ Links skills into each project's `.agents/skills` for Codex (`plasma init` turns
 
 In a new file: `false`.
 
-Sets up Antigravity (`agy`) with skills, Plasma's guard hook, secret-read deny rules, and per-project tool servers. Leaving it `true` when `agy` is not on `PATH` fails the `integrations` check.
+Sets up Antigravity (`agy`) with skills, the hook for sensitive files, secret-read deny rules, and per-project tool servers. Leaving it `true` when `agy` is not on `PATH` fails the `integrations` check.
 
 ### `integrations.consent`
 

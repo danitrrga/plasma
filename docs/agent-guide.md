@@ -221,7 +221,7 @@ a `plasma run` inside a `plasma run` is refused.
 
 ### plasma secrets
 `plasma secrets` says whether agents see sensitive files. `plasma secrets off` lets every agent on the machine see them for one hour, at once and without a sync; with `--stay` until `plasma secrets on`. The person runs it in
-their own terminal: the hook refuses it to an agent. The logins that the native `Read` rules of Claude Code and Antigravity name stay closed.
+their own terminal: the hook refuses it to an agent. The logins that the native `Read` rules of Claude Code and Antigravity name stay closed, and so does what a project's command guard refuses.
 
 ### plasma shim
 `plasma shim [--shell fish|zsh|bash]` prints a shell function `claude` that runs `plasma start @NAME` for `claude @NAME` and the real claude for any other call; `plasma shim --check @NAME`
