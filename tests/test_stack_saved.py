@@ -431,6 +431,13 @@ check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
 del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
 
+# F7: with --json stdout is the command's alone.
+w = World()
+err, out_ = io.StringIO(), io.StringIO()
+with contextlib.redirect_stdout(out_), contextlib.redirect_stderr(err):
+    stacksave.around(argparse.Namespace(cmd="config", json=True), lambda: lib.write_text(os.path.join(lib.STACK, "config", "b.json"), "2\n"))
+check("F7: --json", (out_.getvalue(), err.getvalue().strip()), ("", "saved  config/b.json (committed and pushed)"))
+
 # F8: the time limit holds with a grandchild that keeps the pipes. The child waits on its own child far longer than the limit, and
 # the check is that the call did not wait for it: the grandchild never gets to write its file.
 done = os.path.join(TOY, "grandchild-done")

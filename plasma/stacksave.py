@@ -5,6 +5,7 @@ somebody's work and is never committed, and nothing is saved that may hold a sec
 (its committed .claude/plasma-project.json says default_branch_protected) is saved by a pull request from a branch of this machine,
 built without touching the checkout, its index or its branch; refs/plasma/saved keeps the last commit pushed there."""
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from . import lib, sysutil
@@ -190,6 +192,7 @@ def _save(a, lines, before, why):
     own = "config/projects/%s.claude.json" % a.project if a.cmd == "sync" else None
     if not lines and not own:
         return
+    say = functools.partial(print, file=sys.stderr if getattr(a, "json", False) else sys.stdout)  # --json: stdout is the command's
     try:
         if not is_repo() or not lib.may_write()[0]:
             return
@@ -207,16 +210,16 @@ def _save(a, lines, before, why):
             elif key in written or trees and key.startswith(trees):
                 (theirs if path in before else mine).append(path)
         if theirs:
-            print("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
+            say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
         if mine:
             _scan(mine)
-            print(_commit(a.cmd, mine), flush=True)
+            say(_commit(a.cmd, mine), flush=True)
     except Unsaved as e:
-        print("! not saved: %s" % e)
+        say("! not saved: %s" % e)
     except KeyboardInterrupt:  # the command had ended: its exit code stands
-        print("! not saved: interrupted")
+        say("! not saved: interrupted")
     except (Exception, SystemExit) as e:  # lib.projects() exits on a missing config/plasma.json
-        print("! not saved: %s: %s" % (type(e).__name__, e))
+        say("! not saved: %s: %s" % (type(e).__name__, e))
 
 
 def _gitleaks(room, names):
