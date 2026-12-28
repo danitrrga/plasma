@@ -66,14 +66,14 @@
 What is published is what is read.
 
 ## Approach
-The ids are those of the two private files named in `context.md`: `code-S1` stands for `S1` there, `code-C1` for `C1`, `code-V1` for `V1`. Read the verdict of each first: it corrects the finding's fix. One commit for each line, its rows first.
+The ids are those of the two private files named in `context.md`: `code-S1` stands for `S1` there, `code-V1` for `V1`, and `code-10` for the tenth finding of the code seat. Read the verdict of each first: it corrects the finding's fix. One commit for each line, its rows first.
 
 1. code-S1, as its verdict narrows it.
 2. code-S3.
-3. code-C10 with code-S4.
+3. code-10 with code-S4.
 4. code-V3.
-5. code-V1 and code-V2 with code-C1.
-6. code-S6, and code-S7 with code-C11: one way to start git.
+5. code-V1 and code-V2 with code-1.
+6. code-S6, and code-S7 with code-11: one way to start git.
 7. code-S5: only when it takes a few lines; otherwise say so in the report.
 
 Run `plasma lint --all` after each.

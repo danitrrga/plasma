@@ -50,9 +50,7 @@
       ],
       "size": "normal",
       "ui": false,
-      "tags": [
-        "area:tools"
-      ]
+      "tags": []
     }
   ],
   "not_built": [
