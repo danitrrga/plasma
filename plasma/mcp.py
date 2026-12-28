@@ -96,11 +96,14 @@ def secrets_for(apply, ppath, rel, secrets, wanted, registry=None):
     if not names or not lib.in_git_repo(root) or (lib.git_ignores(root, rel) if apply else not lib.git_tracks(root, rel)):
         return secrets, None
     # -f: without it git refuses a file that is staged and differs from what is on the disk.
-    fix = ("run `git rm --cached -f %s` in the project" % rel if lib.git_tracks(root, rel)
+    tracked = [p for p in (rel, rel + ".bak") if lib.git_tracks(root, p)]
+    fix = ("run `git rm --cached -f %s` in the project" % " ".join(tracked) if rel in tracked
            else "run `git check-ignore -v %s` in the project to see why; once git ignores it" % rel)
     why = "%s not written into %s, which git does not ignore: %s, and the next sync writes %s" % (
         ", ".join(names), lib.short(os.path.join(ppath, *rel.split("/"))), fix, "it" if len(names) == 1 else "them")
-    if _holds_secret(os.path.join(ppath, rel), secrets, names):
+    if tracked and rel not in tracked:  # the .bak alone: what takes it out does not make git ignore the file
+        why += "; git tracks %s.bak: run `git rm --cached -f %s.bak` too" % (rel, rel)
+    if any(_holds_secret(os.path.join(ppath, p), secrets, names) for p in (rel, rel + ".bak")):
         why += "; a value that was ever committed has to be replaced at its source"
     return {}, why + _drop_bak(apply, ppath, rel, secrets, names, registry)
 

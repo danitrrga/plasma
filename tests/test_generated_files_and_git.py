@@ -18,6 +18,10 @@ and, for the .bak of an earlier sync, before the sync saw to it, 6 of 146:
   settings.local.json.bak and config.toml.bak (added by force): gone -- there, value in it True
   the same two, let back in: gone -- there
   a .bak plasma did not make (settings.local.json, mcp_config.json): kept and named -- the line names the file alone
+and, for a .bak git tracks, before the command named it, 6 of 152:
+  the command takes both out of git -- still tracked ['.claude/settings.local.json.bak'] (and config.toml.bak)
+  only the .bak tracked: both commands -- commands ['git check-ignore -v .claude/settings.local.json'] (and config.toml)
+  only the .bak holds the value: the line says to replace it -- the line says nothing of it
 """
 import contextlib
 import io
@@ -276,6 +280,21 @@ table("a .bak of an earlier sync", proj, out, code, FILES)
 for rel in (CLAUDE, CODEX):
     check("a .bak of an earlier sync, %s: gone" % rel, text_of(proj, rel + ".bak") is None,
           "there, value in it %s" % (VALUE in (text_of(proj, rel + ".bak") or "")))
+    for command in commands(out, rel):
+        subprocess.run(command.split(), cwd=proj, capture_output=True)
+    tracked = git(proj, "ls-files", "--", rel, rel + ".bak").split()
+    check("a .bak of an earlier sync, %s: the command takes both out of git" % rel, not tracked, "still tracked %r" % tracked)
+
+# The .bak alone is tracked: the file is let back in, so its own line needs check-ignore, and the .bak its command.
+proj, cfg = project("bak-alone")
+resync(proj, cfg)
+git(proj, "add", "-f", *BAKS)
+with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n") as fh:
+    fh.write(lets)
+code, out = run(cfg)
+for rel in (CLAUDE, CODEX):
+    check("only the .bak tracked, %s: both commands" % rel,
+          commands(out, rel) == ["git check-ignore -v %s" % rel, "git rm --cached -f %s.bak" % rel], "commands %r" % commands(out, rel))
 
 proj, cfg = project("bak-let-in")
 resync(proj, cfg)
@@ -297,6 +316,10 @@ for rel in (CLAUDE, AGY):
           VALUE in (text_of(proj, rel + ".bak") or "") and any(rel + ".bak" in l for l in said(out, rel)),
           "there %s, lines %r" % (text_of(proj, rel + ".bak") is not None, said(out, rel)))
 check("a .bak plasma did not make: no value printed", VALUE not in out, "the value is in the output")
+code, out = run(cfg)  # the files are clean now, the two .bak are not
+for rel in (CLAUDE, AGY):
+    check("only the .bak holds the value, %s: the line says to replace it" % rel,
+          any("replaced at its source" in l for l in said(out, rel)), "lines %r" % said(out, rel))
 
 sandbox.cleanup(bool(failures))
 if failures:
