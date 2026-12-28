@@ -12,6 +12,8 @@ More than five hundred merged pull requests built the engine. The owner asked on
 - Ponytail reviews every area and every pull request before it is ready. Owner, 2026-12-28.
 - One Gemini review for each pull request, near its end, never two at once; always Gemini 4 Neon. Owner, 2026-12-28: Neon for every review, Helium for a light second view, Carbon for nothing.
 - The heavy work is Claude's. Owner, 2026-12-28: "We have a ton of Claude tokens".
+- Repairs of weaknesses come first, then the setting below, then the simplifications. 2026-12-28.
+- `plasma update` waits before it installs a brand-new version, and how long is one setting: whole days since the release, 1 by default, 0 for at once, passed on to mise's own waiting time. Owner, 2026-12-28: "that should be a setting, like the threshold we want minimum of days after a version release". The same number holds for what does not go through mise where the date of a release can be read without much code; elsewhere the docs say that it does not. Plasma and Apex themselves do not wait. A held version is named with the day it may come, the rest of the update goes on, and that is shown by a run.
 - What one can see, architecture and features stay as they are; a finding there is a proposal in the report.
 - Nothing is cleaned up with a later TypeScript version in mind; facts for that question are only noted.
 
