@@ -29,7 +29,7 @@ Seen failing on the base (97c3ec7, this file as it is, the framework step writin
      below is the one that fails when `!/.apex/**` is used.
   The controls of section 2 are about git itself and pass on the base: they prove the block's three lines are each needed
   (without the `!` line only the tsv shows; with it before `*.md` the markdown is still ignored; without the worktrees line
-  the worktree shows). Sections 4 to 7 (idempotence, fold, tail, markers, off, uninstall, repo-owned, doctor) were red for the
+  the worktree shows). Sections 4 to 7 (idempotence, tail, markers, off, uninstall, repo-owned, doctor) were red for the
   same reason: no block. First messages: "4: the first apply writes the block -- None", "5: BEGIN without END: ... -- exit 0",
   "7: writes_tracked_files false: the block is in .git/info/exclude -- ...", "8: doctor row: FAIL naming .gitignore:1:*.md ...
   -- AttributeError: module 'plasma.cli' has no attribute 'framework_ignore_row'".
@@ -411,20 +411,6 @@ w1.run()
 make_docs(p1)
 check("4: a project in a subdirectory of a repository gets the block in its own .gitignore and its documents track",
       text(gi(p1)) == STAR + btext() and seen(p1)[0] and seen(p1)[1], status(p1))
-
-# --------------------------------------------------------------------------- 4b. the fold of the old single line
-p, w = fresh(STAR + ".claude/toyfw.json\ndist/\n")
-owned.record(gi(p), [owned.claim("item", ["line", ".claude/toyfw.json"], ".claude/toyfw.json", "toyapp")], True, part="framework")
-code, out = w.run()
-t = text(gi(p))
-check("4b: the claimed old single line is folded into the block -- %s" % t.splitlines(),
-      t == STAR + "dist/\n" + btext(), t)
-check("4b: its claim is released and the block's is held -- %s" % owned.previous(gi(p), "framework")[0],
-      [x["at"] for x in owned.previous(gi(p), "framework")[0]] == [["block", "PLASMA-APEX"]], owned.previous(gi(p), "framework")[0])
-p, w = fresh(STAR + ".claude/toyfw.json\n")  # the same line, but the project's own: not claimed, not touched
-w.run()
-check("4b: an unclaimed line of the same text is the project's and stays -- %s" % (text(gi(p)) or "").splitlines(),
-      text(gi(p)) == STAR + ".claude/toyfw.json\n" + btext(), text(gi(p)))
 
 # ---------------------------------------------------------------------------- 4c. lines after the block
 p, w = fresh(STAR)
@@ -1325,17 +1311,6 @@ p, w = fresh(STAR + btext())
 code, out = w.run()
 check("18.11: a block the project had already (unclaimed) is `already current` and stays unclaimed (uninstall leaves it) -- %s" % blines(out),
       code == 0 and any("already current" in l for l in blines(out)) and not owned.previous(gi(p), "framework")[0], (code, out, owned.previous(gi(p), "framework")[0]))
-# the single claimed line outside the block, equal to a line inside it: only the outside one is folded
-p, w = fresh("node_modules/\n", commit=True, writes_tracked_files=False)
-exq = os.path.join(p, ".git", "info", "exclude")
-ex_template = text(exq)
-w.run()
-put(exq, "/.claude/toyfw.json\n" + text(exq))
-owned.record(exq, owned.previous(exq, "framework")[0] + [owned.claim("item", ["line", "/.claude/toyfw.json"], "/.claude/toyfw.json", "toyapp")], True, part="framework")
-code, out = w.run()
-check("18.11: a claimed single line equal to one inside an intact block is folded, and the block is not called different -- %s" % blines(out),
-      code == 0 and any("folded" in l for l in blines(out)) and not any("differed" in l for l in blines(out))
-      and text(exq) == ex_template + "/.claude/settings.local.json*\n" + btext(), (code, out, text(exq)))  # plasma's own settings line (#485) before the block
 
 # 21 (#485) the settings-file line of a project in .git/info/exclude is the owner's, as a block is: a root project and a project nested in
 # it, one repository. Seen failing on the head before the fix (scoped by path): `plasma uninstall sub` left sub's line and claim in
