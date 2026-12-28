@@ -27,7 +27,7 @@
 // Node 24+, ESM, no dependencies. Never reads .env* files.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, basename, resolve } from "node:path";
+import { join, basename } from "node:path";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 
