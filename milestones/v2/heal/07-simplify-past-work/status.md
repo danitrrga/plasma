@@ -2,11 +2,11 @@
 
 ## Now
 All seven areas that are not held are reviewed and verified. The order of the repairs: weaknesses, then the waiting time of `plasma update` as a setting, then the simplifications and the speed.
-- `08-code-nobody-runs`: pull request 611, in its closing review.
-- `07-ignore-block-old-line`: with its executor.
+- `07-ignore-block-old-line`: pull request 612, +7 -53, in its closing review.
 - The repairs of weaknesses run beside them. Their plans are kept off this branch until they are merged.
 
 ## Done
+- `08-code-nobody-runs`: pull request 611, +5 -896, merged as 4379e18b. What its reviewers saw beside it goes into the next deletion: a comment that names the deleted test, the unused parameter `world` of `common_skills`, `kill_mid_write`, `link_tool` and the empty `ASSETS` in `tests/sandbox.py`, two environment fallbacks nothing sets in `harness-metrics.mjs`, `HOME` in `relink_skills.py`, and a docstring in `plasma/system_doc.py`.
 - The map: nine areas and their order (`plan.md`).
 - The facts for the later language question: `research/context-language.md`.
 - What is slow, measured, with its causes: `research/context-speed.md`. The largest: one sync reads the same plugin files 313 times; one read for each run halves `sync --all`, with the same output.
