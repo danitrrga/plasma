@@ -1073,6 +1073,19 @@ CONSENT_MATCH = [
     ("push > push.log from a feature branch", "Bash", _sh("git push > push.log"), A_B, None),
     ("push --dry-run to main 2>&1", "Bash", _sh("git push --dry-run origin main 2>&1"), A_A, None),
     ("push to feature, its log named main", "Bash", _sh("git push origin feature > main"), A_A, None),
+    # ---- a comment's words are neither refspecs nor flags. Red before comments were dropped at all, by the same probe:
+    # the first three rows matched [], and "push to feature, a merge to main in the comment" asked. The next three are
+    # controls, which asked before too.
+    ("push with a one-word comment", "Bash", _sh("git push # deploy"), A_A, _push_head),
+    ("push origin with a comment", "Bash", _sh("git push origin # deploy it"), A_A, _push_head),
+    ("push to main with a flag in the comment", "Bash", _sh("git push origin main # not -n"), A_A, _push_a),
+    ("push after a # that starts a quoted text (control)", "Bash", _sh("echo '# x'; git push origin main"), A_A, _push_a),
+    ("push after a quoted #, an apostrophe in the comment above (control)", "Bash",
+     _sh("ls # it's here\necho 'a # b'; git push origin main"), A_A, _push_a),
+    ("push in a comment behind an echo", "Bash", _sh("echo ok # git push origin main"), A_A, None),
+    ("push in a comment on its own", "Bash", _sh("# git push origin main"), A_A, None),
+    ("push to feature, a merge to main in the comment", "Bash", _sh("git push origin feature # later merge to main"), A_A, None),
+    ("push of a branch with a quoted # in its name", "Bash", _sh("git push origin 'fix#1'"), A_A, None),
     # ---- an MCP tool that writes to production
     ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),
