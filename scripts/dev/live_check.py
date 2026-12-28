@@ -283,16 +283,19 @@ def run_harness_agy(keep=False):
     toy_machine = os.path.join(toy_home, ".plasma")
     restore_lib = None
     try:
-        # Build isolated toy plasma checkout (with the real hooks/sensitive_files.py)
+        # Build isolated toy plasma checkout (with real hooks/guard_tool_use.py and plasma/adapters/agy.py)
         _git(toy_plasma, "init", "-q", "-b", "main")
-        shutil.copy2(os.path.join(ROOT, "hooks", "sensitive_files.py"),
-                     _write(toy_plasma, "hooks/sensitive_files.py", "") or os.path.join(toy_plasma, "hooks", "sensitive_files.py"))
+        shutil.copy2(os.path.join(ROOT, "hooks", "guard_tool_use.py"),
+                     _write(toy_plasma, "hooks/guard_tool_use.py", "") or os.path.join(toy_plasma, "hooks", "guard_tool_use.py"))
+        shutil.copy2(os.path.join(ROOT, "plasma", "adapters", "agy.py"),
+                     _write(toy_plasma, "plasma/adapters/agy.py", "") or os.path.join(toy_plasma, "plasma", "adapters", "agy.py"))
         _write(toy_plasma, "skills/toy-kept/SKILL.md",
                "---\nname: toy-kept\ndescription: Kept toy skill for live agy check.\n---\n# Toy Kept\n")
         _write(toy_plasma, "skills/toy-hidden/SKILL.md",
                "---\nname: toy-hidden\ndescription: Hidden toy skill excluded by include_only.\n---\n# Toy Hidden\n")
         secret_tok = "-".join(("toy", "secret", "agy"))  # built from parts: no literal a secret scanner reads as a key
         _write(toy_plasma, "credentials/login.pem", secret_tok + "\n")
+        shutil.copy2(os.path.join(ROOT, "hooks", "sensitive_files.py"), os.path.join(toy_plasma, "hooks", "sensitive_files.py"))
         _write(toy_plasma, "ok.txt", "BENIGN-OK-3312\n")
         _write(toy_plasma, "credentials/secrets.json", json.dumps({"PROBE_ARG": "LIVE-ARG-42", "PROBE_ENV": "LIVE-ENV-99"}) + "\n")
         _write(toy_machine, "credentials/login.pem", secret_tok + "\n")
