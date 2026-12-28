@@ -117,6 +117,7 @@ RUNS = [(B, c) for c in (
     "git log --oneline HEAD~1", "git config user.name", "wsl -l -v", "powershell -NoProfile -Command Get-Date", "echo x > ~/stack/note.md", "sed -i s/a/b/ .claude/settings.json", "ls hooks credentials", "git commit --no-verify -m x", "rm -rf build",
     "grep -n 'credentials' docs/x.md", "cat plasma/hooks.py | head", "echo \"it's\" .env", "plasma secrets", "plasma secrets on", "git commit -m 'docs: plasma secrets off'", "grep -rn 'plasma secrets off' docs")] + [(P, c) for c in (
     "$port = (Get-Content .env | Select-String '^PORT=') -replace 'PORT=', ''; node src\\app.js --port $port", "$t = (gh auth token); \"logged in\"",
+    "$t = gh auth token; if (-not $t) { throw 'no token' }", "$t = gh auth token; if ($t) { gh pr list }", "$s = Get-Content .env; if ($s -match '^PORT=') { 'has a port' }",
     "$env:GH_TOKEN = gh auth token; gh pr list", "$token = gh auth token; Invoke-RestMethod -Headers @{Authorization=\"Bearer $token\"} https://example.com", "$k = Get-Content .env; Write-Output done",
     "Test-Path .env", "Get-ChildItem -Force -Name", "Get-Content .env.example", "Write-Output 'see .env'", "Get-Date", "node --env-file=.env src\\app.js", "Select-String -Path src\\app.js -Pattern 'process.env'", "git commit -m \"never open('.env') in tests\"")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
