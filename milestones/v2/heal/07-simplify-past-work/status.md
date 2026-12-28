@@ -2,10 +2,18 @@
 
 ## Now
 All seven areas that are not held are reviewed and verified. The order of the repairs: weaknesses, then the waiting time of `plasma update` as a setting, then the simplifications and the speed.
-- `12-metrics-are-tested`: the test of `plasma metrics` comes back and the baseline counts `AGENTS.md`; with its executor.
-- `13-update-waits-for-new-releases`: with its executor.
-- Every part that seemed unused is weighed again by what it would give if it were used.
-- The repairs of weaknesses run beside them. Their plans are kept off this branch until they are merged.
+
+Paused on 28 December until there is room for more agents again. Where each part stands and its next step:
+- `11`: pull request 614, reviewed, waits for the owner.
+- `10`: pull request 615, its checks are green. Next: `apex wave close`, which was stopped before any reviewer started.
+- `09`: pull request 613, its second round is in and its checks are green. Next: `apex wave close` with a security review.
+- `12-metrics-are-tested`: pull request 616, its checks are green. Next: `apex wave close`.
+- `13-update-waits-for-new-releases`: with its executor. Next: its gate.
+- `14`: planned, its worktree is made. Next: `apex wave run`.
+- Then two more weaknesses parts, in the personal-data check and in the benches, and the simplifications by area.
+- Every part that seemed unused was weighed again by what it would give if it were used: 25 decisions for the owner. A second model family gives its opinion on them next.
+
+The repairs of weaknesses have their plans off this branch until they are merged.
 
 ## Done
 - `07-ignore-block-old-line`: pull request 612, +7 -53, merged as fde4dbbf. Seen beside it and still to do: a case of its test that times out one step too early, a docstring that names four of five sample paths, `apex_commits` in the same test, and git output read in the system's code page (with `04`).
@@ -38,5 +46,5 @@ The texts of the findings stay in the machine's run files until a repair is merg
 - A worker started with `apex agent start` can ask a question that nobody hears until `apex agent wait` runs.
 
 ## Blocked
-- `01-apex-pin` waits for the Apex commit that settles the model table.
+- `01-apex-pin` waits for one more Apex commit.
 - Areas 8 and 9 wait for the merge of the guard lane (pull requests 608, 609 and 610).
