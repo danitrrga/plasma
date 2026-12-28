@@ -1107,8 +1107,11 @@ CONSENT_MATCH = [
     ("push of a branch with a quoted # in its name", "Bash", _sh("git push origin 'fix#1'"), A_A, None),
     # ---- a substitution counts only where a shell runs it. Red before, by the same probe: "$() of a push in a quoted
     # commit message" and the two rows of a quoted heredoc that no shell runs asked: "push to origin/main: main ...".
+    # Of the rows that ask, "push in <()" and the three quoted heredocs a shell runs failed before substitutions were read
+    # at all: "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)". The control asked then
+    # too: the cut at its `;` left `git push origin main)`, and the `)` was taken off.
     ("push in <()", "Bash", _sh("<(git push origin main)"), A_A, _push_a),
-    ("push in $() after a separator", "Bash", _sh("x=$(true; git push origin main)"), A_A, _push_a),
+    ("push in $() after a separator (control)", "Bash", _sh("x=$(true; git push origin main)"), A_A, _push_a),
     ("$() of a push in a quoted heredoc run by bash", "Bash", _sh("bash <<'EOF'\nx=$(git push origin main)\nEOF"), A_A, _push_a),
     ("$() of a push in a quoted heredoc that bash -c runs", "Bash",
      _sh("bash -c \"$(cat <<'EOF'\nx=$(git push origin main)\nEOF\n)\""), A_A, _push_a),
