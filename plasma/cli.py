@@ -50,7 +50,7 @@ import tempfile
 import time
 import traceback
 
-from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
+from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, stacksave, swap, sysutil, toolchain, update, usage
 from plasma import world as worlds
 from plasma import new as new_cmd
 
@@ -2062,6 +2062,8 @@ CHECKS = [
     ("git hooks", lambda: _publish().git_hooks_row(), ""),
     # Its warning names the fix and its skip says why it did not run, so the row's fix is empty.
     ("orca leftovers", orca_leftovers_row, ""),
+    # Its warning names what saves the files, so the row's fix is empty.
+    ("stack saved", stacksave.row, ""),
 ]
 
 # What `plasma sync NAME` (a dry-run) prints for a file its --apply would change: one
@@ -2905,6 +2907,8 @@ def main(argv=None):
             a.cmd, a.cmd, "'plasma sync --all'" if a.cmd == "sync" else "'plasma uninstall --integration N' (or no argument for everything)"),
             file=sys.stderr)
         return 2
+    if stacksave.saves(a):  # the one place: what a command writes into the stack ends up in git
+        return stacksave.around(a, lambda: a.fn(a))
     return a.fn(a)
 
 

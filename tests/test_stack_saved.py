@@ -51,9 +51,11 @@ if not GITLEAKS:
 BIN = os.path.join(TOY, "bin")
 NOTOOLS = os.path.join(TOY, "empty")
 os.makedirs(NOTOOLS)
-BASE_PATH = fakebin.path_with(os.path.join(TOY, "tools"), ("git",))
-if os.name == "nt":
-    BASE_PATH += os.pathsep + os.path.join(os.environ["SYSTEMROOT"], "System32")
+if os.name == "nt":  # git for Windows needs its own folders beside it: the machine's PATH less the folders that hold one of the tools
+    BASE_PATH = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep)
+                                if not any(os.path.exists(os.path.join(d, n + e)) for n in ("gh", "gitleaks", "mise") for e in (".exe", ".cmd")))
+else:
+    BASE_PATH = fakebin.path_with(os.path.join(TOY, "tools"), ("git",))
 LEAKS = os.path.join(TOY, "leaks")
 os.makedirs(LEAKS)
 shutil.copy(GITLEAKS, os.path.join(LEAKS, os.path.basename(GITLEAKS)))
@@ -225,7 +227,8 @@ check("unprotected: the remote has them", (w.shows("master", "config/a.json"), w
       w.shows("master", "config/projects/p.claude.json"), w.shows("master", "config/x.ignored")), ("new\n", None, "{}\n", None))
 check("unprotected: the stack is clean", status(w.stack), [])
 
-# somebody's unsaved file is left out and named; somebody's staged file stays staged
+# somebody's unsaved file is left out and named; somebody's staged file stays staged. With every written file committed:
+# "somebody's file: not committed: got "half done\nand plasma's\n", want '1\n2\n3\n4\n5\n'".
 w = World()
 put(w.stack, "config/a.json", "half done\n")
 put(w.stack, "config/staged.json", "staged\n")
@@ -282,7 +285,8 @@ code, out = run({"config/b.json": "2\n"})
 check("merge in progress", out, "! not saved: a merge or a rebase is in progress in the stack")
 
 # a secret is not saved, and its value is not printed. Built here, so that no token-shaped literal sits in this file.
-# Without the scan: "a secret: nothing committed: got '...ghp_...', want '1...'".
+# Without the scan: "a secret in skills/s/SKILL.md: the file is named, the value is not printed: got (False, False, 0), want (True,
+# False, 0)", and the commit holds the file.
 TOKEN = "gh" + "p_" + "R7mQ2xKd9LpW4vTz8NbC3yHf6JsA1eUg5oXi"
 for rel, text in (("skills/s/SKILL.md", "the token is %s\n" % TOKEN), ("skills/s/uv.lock", "token = \"%s\"\n" % TOKEN)):
     w = World()

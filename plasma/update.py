@@ -718,10 +718,6 @@ def everything():
         tidy = not child("update", *entries, "--apply").returncode and tidy
     if problems:
         print("problems that undo nothing:\n" + "\n".join(problems))
-    mine = [p for p in (PINS, LOCK, *skillpins.paths()) if swap._git(lib.STACK, "status", "--porcelain", "-uall", "--", p)] if stack else []
-    if mine:
-        print("the pins of your stack changed, and the online skills they brought; commit and push them:")
-        print("\n".join('    git -C "%s" %s' % (lib.STACK, c) for c in ("add -- " + " ".join(mine), 'commit -m "plasma update" -- ' + " ".join(mine), "push")))
     if not tidy:
         print("! a tool needs you: its line above says why, and `plasma update` tries again")
     failed = [c for c in ("plasma " + " ".join(args) for args in CHECK) if now[c]]
