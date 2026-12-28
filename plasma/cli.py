@@ -1826,20 +1826,22 @@ def _temp_prefixes():
     return sorted({f for t in dirs for f in (t, t.replace("\\", "/"), t.replace("\\", "\\\\"))}, key=len, reverse=True)
 
 
-def _absolute_homes(where, value, out):
+def _absolute_homes(where, value, out, temps=None):
     """Each string of the JSON `value` (keys starting with `_` are notes, never read) holding an absolute home path, appended to
-    `out` as (where, the string, its portable form). `where` is the `file:key` path so far."""
+    `out` as (where, the string, its portable form). `where` is the `file:key` path so far, `temps` what _temp_prefixes gave a caller
+    that asks about many values."""
     from plasma import publish
+    temps = _temp_prefixes() if temps is None else temps
     if isinstance(value, dict):
         for k, v in value.items():
             if not str(k).startswith("_"):
-                _absolute_homes("%s%s%s" % (where, "" if where.endswith(":") else ".", k), v, out)
+                _absolute_homes("%s%s%s" % (where, "" if where.endswith(":") else ".", k), v, out, temps)
     elif isinstance(value, list):
         for i, v in enumerate(value):
-            _absolute_homes("%s[%d]" % (where, i), v, out)
+            _absolute_homes("%s[%d]" % (where, i), v, out, temps)
     elif isinstance(value, str):
         bare = value
-        for t in _temp_prefixes():  # this machine's temp folder only (a toy world's path), never another user's Temp
+        for t in temps:  # this machine's temp folder only (a toy world's path), never another user's Temp
             bare = re.sub(re.escape(t) + r"(?![^/\\\s)'\":*])", "<temp>", bare, flags=re.IGNORECASE if sysutil.WINDOWS else 0)
         if publish.WIN_HOME_RE.search(bare) or publish.HOME_RE.search(bare):
             out.append((where, value, _portable_form(value)))
@@ -1867,7 +1869,7 @@ def portable_config_row():
     and `<ROOT>/...`. It reads the non-`_` values of PORTABLE_FILES and the `allowed-tools` frontmatter of skills/*/SKILL.md,
     and FAILs on each value with an absolute home path (publish.HOME_RE, publish.WIN_HOME_RE, the patterns plasma lint uses),
     naming `file:key`, the value and its portable form. The detail says how many files it read; zero is a FAIL."""
-    hits, read, bad = [], 0, []
+    hits, read, bad, temps = [], 0, [], _temp_prefixes()
     for pattern in PORTABLE_FILES:
         for path in sorted(glob.glob(os.path.join(lib.STACK, *pattern.split("/")))):
             rel = os.path.relpath(path, lib.STACK).replace("\\", "/")
@@ -1878,13 +1880,13 @@ def portable_config_row():
                 bad.append("%s (%s)" % (rel, type(e).__name__))
                 continue
             read += 1
-            _absolute_homes(rel + ":", doc, hits)
+            _absolute_homes(rel + ":", doc, hits, temps)
     leaves = skills.leaves(os.path.join(lib.STACK, "skills"))[0]
     for path in sorted(os.path.join(p, "SKILL.md") for p in leaves.values()):
         read += 1
         tools = _allowed_tools(path)
         if tools is not None:
-            _absolute_homes(os.path.relpath(path, lib.STACK).replace("\\", "/") + ":allowed-tools", tools, hits)
+            _absolute_homes(os.path.relpath(path, lib.STACK).replace("\\", "/") + ":allowed-tools", tools, hits, temps)
     if bad:
         return lib.Result("FAIL", "portable config", "could not read %s, so it was not looked at; read %d file(s) -- fix the file"
                           % (", ".join(bad), read))
