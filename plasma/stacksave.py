@@ -1,11 +1,10 @@
 """What a plasma command writes into the stack ~/stack ends up in git, the same way for every command: main() of plasma/cli.py runs
 it through around(). Saved are the stack files the write log (lib.record) says the command and its children wrote, those an
-earlier command left and could not save (the state folder keeps what each held) and those undone while their pull request was
-open. A file that holds neither HEAD's content, nor the pull request's, nor what a command left there is somebody's work and is
-never committed, and nothing is saved that may hold a secret: the objects written once are what is scanned and committed. A stack
+earlier command left and could not save, and those undone while their pull request was open. A file that holds somebody's own
+work is never committed, nor one that may hold a secret: the objects written once are what is scanned and committed. A stack
 whose default branch is protected (its committed .claude/plasma-project.json says default_branch_protected) is saved by a pull
-request from a branch of its own, built without touching the checkout, its index or its branch; refs/plasma/saved keeps the
-last commit pushed there (for an unprotected stack, the last one that was plasma's to push)."""
+request, built without touching the checkout, its index or its branch; refs/plasma/saved keeps the last commit pushed for it
+(for an unprotected stack, the last one that was plasma's to push)."""
 import contextlib
 import functools
 import json
@@ -16,12 +15,12 @@ import subprocess
 import sys
 import tempfile
 
-from . import lib, sysutil
+from . import guard, lib, stack_io, sysutil
 
 CHILD = "PLASMA_STACK_SAVE"  # set while a command that saves runs: its children never save
 REF = "refs/plasma/saved"
 WRITERS = ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")
-WROTE = ("wrote", "unlink", "link", "chmod", "rmtree")  # lib.record's words for a file that changed; `mkdir` alone changes none
+WROTE = ("wrote", "unlink", "link", "chmod")  # lib.record's words for a file that changed; `mkdir` alone changes none
 REGISTRY = "config/mcp-registry.json"
 LEFT = "stack-left.json"  # in plasma's state folder
 SHOWN = 5
@@ -132,21 +131,15 @@ def _waiting():
     out = {}
     for meta, path in zip(listed[::2], listed[1::2]):
         was, mode, old, sha = meta.lstrip(":").split()[:4]
-        out[path] = tuple(None if m == "000000" else "%s %s" % (m, s) for m, s in ((was, old), (mode, sha)))
-        if path in passed:
-            out[path] = (False, out[path][1])
+        was, new = (None if m == "000000" else "%s %s" % (m, s) for m, s in ((was, old), (mode, sha)))
+        out[path] = (False if path in passed else was, new)
     return out
 
 
 def _memory():
     """What plasma keeps in its state folder: "left", {path: "mode sha" or None for a deletion} of what commands left on disk that
     HEAD does not hold yet, and "branch", the one REF was pushed to."""
-    try:
-        with open(os.path.join(lib.STATE, LEFT), encoding="utf-8") as fh:
-            found = json.load(fh)
-    except (OSError, ValueError):
-        return {}
-    return found if isinstance(found, dict) else {}
+    return lib.read_json(os.path.join(lib.STATE, LEFT), quiet=True)
 
 
 def _remember(**new):
@@ -160,7 +153,6 @@ def state():
     folder that is its own git repository: nothing in it is ever saved."""
     listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
-    from . import guard
     head, kept = _rev("HEAD"), _waiting() if guard._plugin_flag(lib.STACK) else {}  # unprotected, REF only marks what is ours to push
     paths = sorted(set(paths) | set(kept))
     if not paths:
@@ -174,6 +166,7 @@ def state():
 
 
 def _names(paths):
+    paths = list(paths)
     return ", ".join(paths[:SHOWN]) + (" +%d more" % (len(paths) - SHOWN) if len(paths) > SHOWN else "")
 
 
@@ -188,8 +181,6 @@ def _key(path):
 def around(a, run):
     """run(), and then what it wrote into the stack is saved. Its exit code is run()'s whatever saving does, and nothing is saved
     after an exception (a sys.exit is an exit code)."""
-    # Loaded before the command: `plasma update` replaces the engine's files under a process that goes on running.
-    from . import guard, stack_io  # noqa: F401
     before, why = set(), None  # before: the files that hold somebody's work, neither HEAD's, REF's nor what a command left
     try:
         if is_repo():
@@ -243,14 +234,12 @@ def _save(a, lines, before, why):
         if own and a.project not in lib.projects([]):
             own = None
         written = {_key(p) for what, p in lines if what in WROTE} - {None}
-        trees = tuple(k + "/" for k in (_key(p) for what, p in lines if what == "rmtree") if k)
         unsaved, _, now, held = state()
         left, mine, theirs = dict(_memory().get("left", {})), [], []
         for path in unsaved:
             if path.endswith("/"):
                 continue
-            key = os.path.normcase(path).replace("\\", "/")
-            wrote = key in written or bool(trees) and key.startswith(trees)
+            wrote = os.path.normcase(path).replace("\\", "/") in written
             if path != own and path in before:
                 if wrote:
                     theirs.append(path)
@@ -285,34 +274,21 @@ def _gitleaks(room, names):
     raise Unsaved("%s: no gitleaks (neither mise nor a gitleaks on PATH starts it), so no secret was looked for" % _names(names))
 
 
-def _blobs(shas):
-    """{sha: its bytes} of the repository's objects."""
-    r = _try("cat-file", "--batch", data="".join(s + "\n" for s in shas).encode())
-    if r.returncode:
-        raise Unsaved("git cat-file: %s" % _said(r))
-    out, rest = {}, r.stdout
-    for sha in shas:
-        head, rest = rest.split(b"\n", 1)
-        size = int(head.split()[2])
-        out[sha], rest = rest[:size], rest[size + 1:]
-    return out
-
-
-def _scanned(paths, say):
-    """What `paths` hold, written into the repository once and looked at for secrets: what is committed is these objects."""
+def _scan(paths, say):
+    """What `paths` hold, written into the repository once, less each file that may hold a secret, which is named, never its value:
+    what is committed is the objects looked at here."""
     frozen = _read(_rev("HEAD"), paths)
-    _scan(frozen, say)
-    return frozen
-
-
-def _scan(frozen, say):
-    """Takes out of `frozen` each file whose content may hold a secret, and names it, never the value."""
-    from . import stack_io
     shas = {p: v.split()[1] for p, v in frozen.items() if v and not v.startswith("160000")}
     if not shas:
-        return
-    blobs = _blobs(list(shas.values()))
-    data = {p: blobs[sha] for p, sha in shas.items()}
+        return frozen
+    r = _try("cat-file", "--batch", data="".join(sha + "\n" for sha in shas.values()).encode())
+    if r.returncode:
+        raise Unsaved("git cat-file: %s" % _said(r))
+    data, rest = {}, r.stdout
+    for p in shas:  # each object as "sha type size", its bytes and a newline
+        header, rest = rest.split(b"\n", 1)
+        size = int(header.split()[2])
+        data[p], rest = rest[:size], rest[size + 1:]
     present, refused, hits = list(data), {}, {}  # hits: {path: {its .gitleaksignore entry: the rule}}
     if REGISTRY in data:
         try:
@@ -376,11 +352,11 @@ def _scan(frozen, say):
     for p in sorted(refused):
         del frozen[p]
         say("! not saved: %s %s" % (p, refused[p]))
+    return frozen
 
 
 def _commit(cmd, paths, say):
     """Saves `paths`; the line that says where."""
-    from . import guard
     r = _try("symbolic-ref", "-q", "--short", "HEAD")
     if r.returncode:
         raise Unsaved("the stack is on a detached HEAD")
@@ -391,26 +367,24 @@ def _commit(cmd, paths, say):
     remote, theirs = (os.fsdecode(_try("config", "branch.%s.%s" % (branch, k)).stdout).strip() for k in ("remote", "merge"))
     if guard._plugin_flag(lib.STACK):
         return _pull_request(branch, remote or "origin", paths, cmd, say)
-
-    frozen, head, upstream = _scanned(paths, say), _rev("HEAD"), _rev("@{u}")
+    frozen, head, upstream = _scan(paths, say), _rev("HEAD"), _rev("@{u}")
     if not frozen:
         return None
-    paths = list(frozen)
-    message = "plasma %s: %s" % (cmd, _names(paths))
+    message = "plasma %s: %s" % (cmd, _names(frozen))
     # Every commit the upstream lacks is plasma's: there is none, or HEAD is the one it last left in REF for this reason.
     ours = upstream and (not _git("rev-list", upstream + "..HEAD") or head == _rev(REF))
     # `git commit` of a scratch index: the commit holds what was scanned, its hooks run, and what somebody staged stays staged.
     with _index(head) as env:
         _stage(frozen, **env)
         if _rev("HEAD") != head:  # the scratch index holds the older tree: committing it would take their commit back
-            raise Unsaved("the stack got a commit while %s was being saved" % _names(paths))
+            raise Unsaved("the stack got a commit while %s was being saved" % _names(frozen))
         r = _try("commit", "-q", "-m", message, **env)
     if r.returncode:
         raise Unsaved("git commit: %s" % _said(r))
     _stage(frozen)
     if ours:
         _git("update-ref", REF, "HEAD")
-    done = "saved  %s (committed" % _names(paths)
+    done = "saved  %s (committed" % _names(frozen)
     if not upstream:
         return done + ", not pushed: the branch has no upstream)"
     if not ours:
@@ -419,21 +393,17 @@ def _commit(cmd, paths, say):
     return done + (", not pushed: %s)" % _said(r) if r.returncode else " and pushed)")
 
 
-def _default_branch(remote):
-    r = _try("symbolic-ref", "-q", "refs/remotes/%s/HEAD" % remote)
-    if r.returncode == 0:
-        return os.fsdecode(r.stdout).strip().split("/", 3)[-1]
-    m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
-    if not m:
-        raise Unsaved("cannot tell the default branch of %s" % remote)
-    return m[1]
-
-
 def _pull_request(branch, remote, paths, cmd, say):
     """The protected stack: a commit on a branch of its own and a pull request for it, with the checkout left as it is. The parent is
     the local HEAD, never the upstream's newest, which the files on disk are not based on: committing them on it would silently
     undo what it changed. While the pull request is open the parent is its last commit (REF). No push is forced."""
-    default = _default_branch(remote)
+    r = _try("symbolic-ref", "-q", "refs/remotes/%s/HEAD" % remote)
+    default = os.fsdecode(r.stdout).strip().split("/", 3)[-1] if r.returncode == 0 else None
+    if not default:
+        m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
+        if not m:
+            raise Unsaved("cannot tell the default branch of %s" % remote)
+        default = m[1]
     if branch != default:
         raise Unsaved("the stack is on %s, not on its default branch %s" % (branch, default))
     upstream = _rev("@{u}") or _rev("refs/remotes/%s/%s" % (remote, default))
@@ -456,7 +426,7 @@ def _pull_request(branch, remote, paths, cmd, say):
     held = _tree(head)
     if parent == head:  # a new branch: what the last one held and the disk still holds goes along, or it would be left behind
         paths = sorted(set(paths) | set(state()[1]))
-    frozen = _scanned(paths, say)
+    frozen = _scan(paths, say)
     if not frozen:
         return None
     paths = list(frozen)

@@ -544,8 +544,9 @@ for protected in (False, True):
     git(w.stack, "add", "config/staged.json")
 
     def late(*args, _w=w):
-        scan(*args)
+        frozen = scan(*args)
         put(_w.stack, "config/b.json", "the token is %s\n" % TOKEN)
+        return frozen
 
     stacksave._scan = late
     run({"config/b.json": "2\n"})
