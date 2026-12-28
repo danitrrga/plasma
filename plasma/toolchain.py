@@ -70,6 +70,15 @@ def entries():
     return out, None
 
 
+def release_age():
+    """(how many days a version has to be out before plasma installs it, None), or (None, why not): `minimum_release_age_days` of
+    config/plasma.json. No file and no key are one day, which is also mise's own waiting time."""
+    days = lib.settings().get("minimum_release_age_days", 1) if os.path.exists(lib.SETTINGS) else 1
+    if type(days) is not int or days < 0:  # true is an int to isinstance
+        return None, "config/plasma.json: minimum_release_age_days is %s, want a whole number of days from 0" % json.dumps(days)
+    return min(days, 36500), None  # a century holds every release, and far past it the date arithmetic overflows
+
+
 def _entry_error(e):
     """What is wrong with one manifest entry, or None."""
     if not isinstance(e, dict) or not all(isinstance(e.get(k), str) and e[k].strip() for k in ("name", "version", "why")):
@@ -273,6 +282,7 @@ def check():
         return [lib.Result("SKIP", "toolchain", lib.NOT_ARMED + "no config/toolchain.json, so no third-party tool is pinned "
                            "(examples/toolchain.json is the template)")], todo, ""
     doc, why = entries()
+    why = why or release_age()[1]
     if why:
         return [lib.Result("FAIL", "toolchain", why)], todo, ""
     tools = mise_tools(doc["tools"])
@@ -382,8 +392,8 @@ def install(todo):
     nothing present is touched. Both run from HOME (see pip_state). The python is chosen after `mise install` has ended, which may be what brings it."""
     ran = {}
 
-    def call(argv, labels):
-        code, _, err = tool_run(argv, INSTALL_TIMEOUT, cwd=lib.HOME)
+    def call(argv, labels, env=None):
+        code, _, err = tool_run(argv, INSTALL_TIMEOUT, cwd=lib.HOME, env=env)
         cmd = "`%s`" % " ".join(argv)
         ran.update({label: ("still missing after " + cmd if code == 0 else "%s failed (exit %s): %s" % (cmd, code, err))
                     for label in labels})
@@ -393,8 +403,9 @@ def install(todo):
         ok, refusal = lib.may_write()
         for e in todo["plugins"]:
             ran[e["name"]] = (plugins.ensure(e) or "still missing after plasma downloaded it") if ok else refusal
-    if todo["tools"]:
-        call(["mise", "install"] + ["%s@%s" % t for t in todo["tools"]], [n for n, _ in todo["tools"]])
+    if todo["tools"]:  # an exact version is not held back; the waiting time reaches what an npm or pipx tool depends on
+        call(["mise", "install"] + ["%s@%s" % t for t in todo["tools"]], [n for n, _ in todo["tools"]],
+             dict(os.environ, MISE_MINIMUM_RELEASE_AGE="%dd" % release_age()[0]))
     if todo["pip"]:
         call([python_exe(), "-m", "pip", "install", "--disable-pip-version-check"] + ["%s==%s" % p for p in todo["pip"]],
              ["pip:" + n for n, _ in todo["pip"]])

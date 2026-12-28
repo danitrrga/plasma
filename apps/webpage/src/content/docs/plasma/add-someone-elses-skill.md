@@ -109,6 +109,8 @@ Apply the newer commit and its updated checksum:
 plasma update http:anthropic-skills --apply
 ```
 
+A commit that is younger than [`minimum_release_age_days`](/docs/stack-settings/#minimum_release_age_days), one day unless you change it, is held, and the line says until when.
+
 To remove `skill-creator`, follow this order:
 
 1. Remove its entry from `skills` in `~/stack/config/toolchain.json`, and remove `skill-creator` from any project `skills_keep` list.
