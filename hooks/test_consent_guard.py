@@ -1112,6 +1112,12 @@ CONSENT_MATCH = [
     ("push --dry-run of every matching branch", "Bash", _sh("git push --dry-run origin :"), A_A, None),
     ("push main to a tag", "Bash", _sh("git push origin main:refs/tags/main"), A_A, None),
     ("push feature to tags/main", "Bash", _sh("git push origin feature:tags/main"), A_A, None),
+    # ---- a subshell with something behind its parenthesis. Red before, by the same probe: the three rows that ask matched []
+    # (the two redirected ones until redirects were dropped, the piped one until this row's own change).
+    ("push in a subshell, redirected", "Bash", _sh("(git push origin main) 2>&1"), A_A, _push_a),
+    ("push in a subshell, piped", "Bash", _sh("(git push origin main) | tail -3"), A_A, _push_a),
+    ("command gh pr merge in a subshell, redirected", "Bash", _sh("(gh pr merge) >merge.log"), A_A, _cmd("gh pr merge")),
+    ("push to feature in a subshell, redirected", "Bash", _sh("(git push origin feature) 2>&1"), A_A, None),
     # ---- an MCP tool that writes to production
     ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),

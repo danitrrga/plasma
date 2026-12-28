@@ -487,10 +487,9 @@ def group_marks(seg):
     for a, b in reversed(_quoted_spans(s)):
         bare = bare[:a] + " " * (b - a) + bare[b:]
     closes = [")"] * max(0, bare.count(")") - bare.count("("))
-    for _ in closes:
-        s = s.rstrip()
-        if s.endswith(")"):
-            s = s[:-1]
+    for _ in closes:  # what follows the last one may be a pipe
+        at = bare.rindex(")")
+        s, bare = s[:at] + " " + s[at + 1:], bare[:at] + " " + bare[at + 1:]
     return s, opens, closes
 
 
