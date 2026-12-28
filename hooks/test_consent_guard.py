@@ -1073,6 +1073,25 @@ CONSENT_MATCH = [
     ("push > push.log from a feature branch", "Bash", _sh("git push > push.log"), A_B, None),
     ("push --dry-run to main 2>&1", "Bash", _sh("git push --dry-run origin main 2>&1"), A_A, None),
     ("push to feature, its log named main", "Bash", _sh("git push origin feature > main"), A_A, None),
+    # ---- a here-string is no file name: its text stays, and a shell runs it. Red while it was dropped as a redirect
+    # target: "push in a here-string to bash: wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter
+    # calls: 0)", and so for every row below that asks.
+    ("push in a here-string to bash", "Bash", _sh('bash <<< "git push origin main"'), A_A, _push_a),
+    ("push in a here-string to sh, no blank after <<<", "Bash", _sh("sh <<<'git push origin main'"), A_A, _push_a),
+    ("push in a here-string to zsh", "Bash", _sh('zsh <<< "git push origin main"'), A_A, _push_a),
+    ("command gh pr merge in a here-string to dash", "Bash", _sh("dash <<< 'gh pr merge 12'"), A_A, _cmd("gh pr merge")),
+    ("push of another branch in a here-string to bash", "Bash", _sh('bash <<< "git push origin feature"'), A_A, None),
+    ("push in a here-string that no shell runs", "Bash", _sh('cat <<< "git push origin main"'), A_A, None),
+    ("push to main, the refspec a here-string of xargs", "Bash", _sh("xargs git push origin <<< main"), A_B,
+     lambda w: ["push to origin/main: main ("]),
+    # What a substitution prints into a shell is what that shell runs. Red while only the echo was read: "push printed
+    # into bash by <(): wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the
+    # piped row the same.
+    ("push printed into bash by <()", "Bash", _sh('bash <(echo "git push origin main")'), A_A, _push_a),
+    ("push printed into a shell behind a pipe and sudo", "Bash",
+     _sh("true | sudo sh <(echo 'git push origin main')"), A_A, _push_a),
+    ("push printed by <() for a program that is no shell", "Bash",
+     _sh('diff <(echo "git push origin main") notes.txt'), A_A, None),
     # ---- a comment's words are neither refspecs nor flags. Red before comments were dropped at all, by the same probe:
     # the first three rows matched [], and "push to feature, a merge to main in the comment" asked. The next three are
     # controls, which asked before too.
