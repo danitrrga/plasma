@@ -205,7 +205,7 @@ def _save(a, lines, before, why):
             print(_commit(a.cmd, mine), flush=True)
     except Unsaved as e:
         print("! not saved: %s" % e)
-    except Exception as e:
+    except (Exception, SystemExit) as e:  # lib.projects() exits on a missing config/plasma.json
         print("! not saved: %s: %s" % (type(e).__name__, e))
 
 
