@@ -1,0 +1,45 @@
+---
+{
+  "size": {"tag": "small", "parts": 1, "agents": 1},
+  "criteria": [
+    {"id": "C1", "text": "A key that is no longer declared leaves the file, and one changed by hand stays", "measure": "a toy home: declare model and env X, sync, remove both, sync; then the same with a value changed by hand. On the base both keys stay in the first case"},
+    {"id": "C2", "text": "A typing mistake deletes nothing", "measure": "user_settings as a list, and env as a list: the file keeps its bytes, the claims stay, one ! line"},
+    {"id": "C3", "text": "Nobody else notices", "measure": "cmp of the dry-run of plasma sync --all; the one line that names a script less is quoted"}
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "part": 1,
+      "type": "bug",
+      "wave": 1,
+      "files": ["plasma/hooks.py", "plasma/uninstall.py", "tests/test_owned_user_settings.py", "tests/test_hook_identity.py", "tests/test_adapter_claude.py"],
+      "depends_on": [],
+      "tests": [
+        {"run": "python3 tests/test_owned_user_settings.py", "measures": "which keys of a toy ~/.claude/settings.json go when they are no longer declared", "red": "on the base: model and env X are still there after they were removed from user_settings"}
+      ],
+      "size": "normal",
+      "ui": false,
+      "tags": ["area:hooks"]
+    }
+  ],
+  "not_built": [
+    {"what": "taking out the old spellings of rows (_PRE_P, _RETIRED_ROWS)", "why": "it needs to be known that every computer has synced since: the owner's question"}
+  ],
+  "later": [],
+  "security_review": true
+}
+---
+
+## Goal
+What a person takes out of `user_settings` goes out of the file.
+
+## Approach
+One commit for each line, the first with its test before it.
+
+1. code-4: the existing pruning also takes stale claims at a plain key and at `env` and a key, with `owned.stale` and `owned.removable`.
+2. code-9: `ROW_INTEGRATION` is read as a name or None; `_integrations`, `claim_integrations` and the branch for a shared row in `plasma/uninstall.py` go.
+3. code-13: the clean-up of an emptied deny list in `prune_deny`, which cannot run, goes.
+4. pony-9: the script only the first author had leaves `HOOK_WARDS`.
+
+## Size
+Four small commits.
