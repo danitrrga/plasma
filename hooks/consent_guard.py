@@ -737,8 +737,9 @@ def read_shell(text, shell=False, expanded=False, clean=False):
     `clean`: text is a piece of what this returned, so a # in it starts no comment."""
     out, mask, found = [], [], []
     # stack: (what closes it, whether a quote and a # are plain text in it, whether that closer is part of a word: bash
-    # starts no comment behind the `)` of a substitution or of `x=(...)`)
-    heredocs, stack, sub = [], [], None
+    # starts no comment behind the `)` of a substitution or of `x=(...)`, whether it is a pattern group, one in [[ ]] or
+    # inside a word, where a # is text). tests: the depth of each open [[ ]].
+    heredocs, stack, sub, tests = [], [], None, []
     i, fresh = 0, True  # fresh: a word may start here; sub: the outermost open substitution, (its depth, its start in out)
 
     def emit(plain, masked):
@@ -752,7 +753,8 @@ def read_shell(text, shell=False, expanded=False, clean=False):
         found.append(body)
 
     while i < len(text):
-        closer, literal, _ = stack[-1] if stack else ("", expanded, False)
+        closer, literal, _, pattern = stack[-1] if stack else ("", expanded, False, False)
+        pattern = pattern or tests[-1:] == [len(stack)]
         command = not literal and closer != "}"
         m = (QUOTED_TOKEN if literal else SHELL_TOKEN).match(text, i)
         t, i, starts, fresh = m.group(), m.end(), fresh, False
@@ -760,7 +762,7 @@ def read_shell(text, shell=False, expanded=False, clean=False):
         if t in ("\\\n", "\\\r\n"):
             fresh = starts
             continue
-        if t == "#" and starts and command and not clean:
+        if t == "#" and starts and command and not clean and not pattern:
             end = text.find("\n", i)
             i = end if end >= 0 else len(text)
             continue
@@ -769,7 +771,7 @@ def read_shell(text, shell=False, expanded=False, clean=False):
             close(len(out) - 1)
             continue
         if t in ("$(", "<(", ">("):
-            stack.append((")", False, True))
+            stack.append((")", False, True, False))
             fresh = True
             if not sub:
                 sub = (len(stack), len(out))
@@ -781,7 +783,13 @@ def read_shell(text, shell=False, expanded=False, clean=False):
                 sub = None
                 continue
         elif t in ("${", '"') or t == "(" and command:
-            stack.append({"${": ("}", literal, True), '"': ('"', True, True), "(": (")", False, not starts)}[t])
+            group = pattern or not starts and text[i - 2:i - 1] != "="  # bash reads comments in `x=(...)`
+            stack.append({"${": ("}", literal, True, False), '"': ('"', True, True, False),
+                          "(": (")", False, pattern or not starts, group)}[t])
+        elif t == "[[" and starts and command:
+            tests.append(len(stack))
+        elif t == "]]" and tests[-1:] == [len(stack)]:
+            tests.pop()
         opener = command and m.lastindex  # its delimiter may hold quotes, blanks and separators: none of them cut
         quoted = t[0] in "\\'\"$" or closer in ('"', "}")
         emit(t, "<<" + "x" * (len(t) - 2) if opener else "x" * len(t) if quoted else t)
