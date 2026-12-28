@@ -483,6 +483,20 @@ run({"config/b.json": "2\n"})
 check("F1: the next save puts it back", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json"), row()[0]),
       (ORIGINAL, "2\n", "PASS"))
 
+# undone after the pull request was closed: nothing is left to propose. Merged and not pulled: it cannot be undone from here.
+for state_, want in (("CLOSED", "saved  config/a.json (its pull request was closed, so nothing is left to propose)"),
+                     ("MERGED", "! not saved: config/a.json is back as before, but its pull request was merged and this machine has not "
+                                "pulled it: run `plasma update`, then make the change again")):
+    w = World(protected=True)
+    run({"config/a.json": "ON\n"})
+    with open(PRS) as f:
+        doc = json.load(f)
+    doc["prs"][0]["state"], doc["prs"][0]["oid"] = state_, git(w.remote, "rev-parse", w.branch())
+    with open(PRS, "w") as f:
+        json.dump(doc, f)
+    code, out = run({"config/a.json": ORIGINAL})
+    check("F1: undone, the pull request %s" % state_, (out, len(w.prs()), row()[0]), (want, 1, "PASS" if state_ == "CLOSED" else "WARN"))
+
 # F6: a pull request closed without a merge: its files go with the next one.
 w = World(protected=True)
 run({"config/a.json": "new\n"})
