@@ -518,7 +518,8 @@ def group_doctor():
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             cli.cmd_doctor(argparse.Namespace(project=name))
         lines = out.getvalue().splitlines()
-        toy = [os.path.basename(TOY), lib.short(OTHER), sandbox.PLASMA, sandbox.PLASMA.replace(os.sep, "/")]  # paths that may hold the word too
+        toy = [os.path.basename(TOY), lib.short(OTHER), sandbox.PLASMA, sandbox.PLASMA.replace(os.sep, "/"),
+               rule(sandbox.PLASMA)[len("Edit("):-len("/**)")]]  # paths that may hold the word too, one in a rule's spelling
         named = [l for l in lines if l.startswith(("WARN", "FAIL")) and re.search(r"\bbots\b", re.sub("|".join(map(re.escape, toy)), "", l))]
         if len(lines) < 15:
             bad.append("plasma doctor %s = %d line(s), want 15 or more -- %s" % (name or "", len(lines), lines))
