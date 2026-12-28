@@ -1,10 +1,10 @@
 # Heal: 07-simplify-past-work
 
 ## Purpose
-More than five hundred merged pull requests built the engine, many of them repairs of repairs. This heal reviews what is left of them today and makes it smaller and simpler, with the same behaviour. The owner asked on 2026-12-28 for "reviews of past PRs, trying to simplify and improve the quality of our code", with Claude reviewers, the ponytail review and a Gemini opinion on the approach, run through Apex. Each change is held to `durable/philosophy.md` and `durable/value.md`: less code, delete before simplifying, no layer added.
+More than five hundred merged pull requests built the engine, many of them repairs of repairs. This heal reviews what is left of them today and makes it smaller and simpler, with the same behaviour. The owner asked on 2026-12-28 for "reviews of past PRs, trying to simplify and improve the quality of our code", with Claude reviewers, the ponytail review and a Gemini opinion on the approach, run through Apex. On the same day they added speed: what makes a sync, the doctor, a hook before each step, the start of a chat or the tests slow. Each change is held to `durable/philosophy.md` and `durable/value.md`: less code, delete before simplifying, no layer added.
 
 ## Extent
-- In: the engine as it is now, in nine areas (below); deletions, merges of copies, simpler code, defects a review proves; a missing test where a risky piece is changed.
+- In: the engine as it is now, in nine areas (below); deletions, merges of copies, simpler code, defects a review proves; what is slow, measured before and after; a missing test where a risky piece is changed. Never faster by skipping a check.
 - Out: features, options, new layers, rewrites for taste, tests for their own sake; architecture, vision and anything one can see (a proposal in the report, never a pull request); the plugins (their own repositories); the study of 2026-12-24.
 - Held until the guard lane is merged: areas 8 and 9, the shared texts and the tests that lane changes.
 - If it grows past this, stop and say so.
@@ -27,10 +27,11 @@ The order is the number of merged repair pull requests that touched the area; th
 304 of the 503 pull requests that could be mapped to files touched one of these areas. The others built what lives in another repository now, documents, the website or data.
 
 ## Work, for each area
-1. Three Opus reviewers, blind to each other: code, security, ponytail.
+1. Three Opus reviewers, blind to each other: code, security, ponytail (the ponytail audit, with speed).
 2. Distil: every finding is checked in the code; without a file, a line and a case it is dropped.
-3. Gemini reads every file of the area, the reasons of its pull requests, the philosophy and the distilled result, once, and gives its opinion on the approach.
-4. Repair in small pull requests, one idea each, by at most two executors at a time in worktrees of their own; the review the gate asks, by another model than the author's.
+3. Repair in small pull requests, one idea each, by at most two executors at a time in worktrees of their own.
+4. Each pull request, before it is ready: a ponytail review, then one Gemini review near the end, never two at once. Gemini reads every file the pull request is about in full, the Claude findings and the reason of the change; its answer is checked before it counts. It is the second family where the gate asks for one. If its limit is reached, the seat stays open and is not filled by Claude.
+5. Facts that matter for a later question, whether to write the engine in TypeScript, are noted for the report. Nothing is built or cleaned up with that in mind.
 
 ## Assumptions
 - The reviewers read present files, not a diff: `apex wave review` makes briefs only for the diff of a run, so these briefs are written by hand and the roles are Apex's.
