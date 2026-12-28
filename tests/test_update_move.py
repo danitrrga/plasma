@@ -972,9 +972,10 @@ def everything_moves(m, old, news):
     want("everything moves: programs", m.calls(), [("old", s) for s in SETUP] + [("new", s) for s in ["toolchain --fix"] + SETUP + [TOOLS]])
     moves = ["%s -> %s" % (old["engine"][:7], m.new["engine"][:7]), "ccccccc -> ddddddd", "%s -> %s" % (old["stack"][:7], m.new["stack"][:7])]
     want("everything moves: times each move is said", [out.count(s) for s in moves], [1, 1, 1])
-    want("everything moves: not said", [s for s in ("restart", 'git -C "%s" push' % lib.STACK) if s not in out], [])
-    want("everything moves: named to commit", [l.strip() for l in out.splitlines() if l.startswith("    git ") and " commit " in l],
-         ['git -C "%s" commit -m "plasma update" -- %s' % (lib.STACK, PINS)])
+    want("everything moves: not said", [s for s in ("restart",) if s not in out], [])
+    # The pin the update wrote is handed to plasma/stacksave.py, which here has no gitleaks on PATH and so says so.
+    want("everything moves: the save of the pins", [l.split(" no gitleaks")[0] for l in out.splitlines() if l.startswith("! not saved: ")],
+         ["! not saved: %s:" % PINS])
 
     # Again: nothing to move, and the setup is written and checked all the same.
     m.forget("calls.log", os.path.join(HOME, ".claude", "setup.txt"))
@@ -1193,7 +1194,7 @@ def only_reported(m, old, news):
         m.new["stack"] = add(m.seed("stack"), {PINS: json.dumps(dict(released, tools=released["tools"] + [pin]), indent=2) + "\n"}, "released " + label)
         m.answers = answers
         code, out = m.run("update")
-        want("a pin released %s: (exit code, versions, pins to commit)" % label, (code, m.heads(), "the pins of your stack changed" in out),
+        want("a pin released %s: (exit code, versions, pins to save)" % label, (code, m.heads(), "! not saved: %s:" % PINS in out),
              (0, dict(m.new, plugin=PLUGIN_NEW), at != PLUGIN_NEW))
 
 

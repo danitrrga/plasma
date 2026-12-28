@@ -87,13 +87,13 @@ def _tree(rev):
 
 
 @contextlib.contextmanager
-def _index(rev, paths):
+def _index(rev, paths, *flags):
     """The environment of a scratch index that holds the commit `rev` with `paths` as they stand on disk (gone when they are)."""
     with tempfile.TemporaryDirectory(prefix="plasma-index-", ignore_cleanup_errors=True) as room:
         env = {"GIT_INDEX_FILE": os.path.join(room, "index")}
         if rev:
             _git("read-tree", rev, **env)
-        _git("update-index", "--add", "--remove", "-z", "--stdin", data=_nul(paths), **env)
+        _git("update-index", "--add", "--remove", *flags, "-z", "--stdin", data=_nul(paths), **env)
         yield env
 
 
@@ -118,7 +118,7 @@ def state():
     if not paths:
         return [], []
     head, kept = _rev("HEAD"), _waiting()
-    with _index(head, paths) as env:
+    with _index(head, paths, "--info-only") as env:  # no object written: reading the state changes nothing in the repository
         now = {path: "%s %s" % tuple(meta.split()[:2])
                for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
     held = _tree(head)
