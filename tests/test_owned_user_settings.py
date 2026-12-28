@@ -195,6 +195,46 @@ h = world(seed={"model": "sonnet"})
 run(h)
 want("key", ["model"], "sonnet")
 
+# 8b. The deny rules of user_settings join plasma's own, item by item: the user's stay, and one that is taken out of the config goes.
+# Seen failing: "FAIL the rules of user_settings are in the file, after the user's -- ..." and "FAIL a second run with them is already current".
+RULES = ["Bash(rm -* ~)", "Bash(gh auth token*)"]
+with_rules = dict(WANTED, permissions={"deny": RULES})
+h = world(with_rules, seed={"permissions": {"deny": ["Bash(mine:*)"], "allow": ["Bash(ls:*)"]}})
+line = run(h)
+perms = doc()["permissions"]
+check("the rules of user_settings are in the file, after the user's", perms["deny"][0] == "Bash(mine:*)" and set(RULES + h.SECRET_DENY) < set(perms["deny"])
+      and perms["allow"] == ["Bash(ls:*)"], (line, perms))
+for rule in RULES:
+    want("item", ["permissions", "deny", rule], rule)
+line = run(h)
+check("a second run with them is already current", "already current" in line, line)
+h = world(dict(WANTED, permissions={"deny": RULES[:1]}), keep=True)
+line = run(h)
+check("a rule taken out of user_settings leaves the file, the others stay", RULES[1] not in doc()["permissions"]["deny"]
+      and {"Bash(mine:*)", RULES[0]} < set(doc()["permissions"]["deny"]), (line, doc()["permissions"]["deny"]))
+for wrong in ({"allow": ["Bash(ls:*)"]}, {"deny": "Bash(rm:*)"}, ["Bash(rm:*)"], {"deny": [1]}):
+    h = world(dict(WANTED, permissions=wrong))
+    line = run(h)
+    check("user_settings.permissions = %r: a '!' line, and plasma's own rules only" % (wrong,), "! user_settings.permissions" in line
+          and doc()["permissions"] == {"deny": h.SECRET_DENY}, (line, doc().get("permissions")))
+    # A slip in the config does not switch off what stands. Seen failing: "FAIL ... after a good run: the rules stay -- ... dropped 2 ...".
+    run(world(with_rules))
+    for again in ("", ", once more"):
+        line = run(world(dict(WANTED, permissions=wrong), keep=True))
+        check("user_settings.permissions = %r after a good run%s: the rules stay" % (wrong, again), set(RULES) < set(doc()["permissions"]["deny"])
+              and "! user_settings.permissions" in line, (line, doc()["permissions"]["deny"]))
+# Nor does a user_settings that is no object, or a path plasma cannot name in a rule. Seen failing: "FAIL user_settings = ['x'] after a good
+# run: ..." and "FAIL a path no rule can name: the rules of user_settings are written and claimed -- ...".
+for whole in (["x"], None, "x"):
+    run(world(with_rules))
+    line = run(world(whole, keep=True))
+    check("user_settings = %r after a good run: a '!' line, and the rules stay" % (whole,), set(RULES) < set(doc()["permissions"]["deny"]) and "! user_settings" in line, line)
+h = world(dict(with_rules, permissions={"deny": RULES + RULES}))
+h.SECRET_DENY_ERROR = "! toy: a path no rule can name"
+line = run(h)
+check("a path no rule can name: the rules of user_settings are written once and claimed", [r for r in doc()["permissions"]["deny"] if r in RULES] == RULES
+      and all(("item", ("permissions", "deny", r)) in claimed() for r in RULES) and "! toy" in line, (line, doc()["permissions"]["deny"]))
+
 # 9. The mode of a file the user kept 0600 survives plasma's rewrite, and so does the .bak's: hooks._commit wrote at
 # the umask default (0644), widening a settings.json that can hold an env token, and its once-ever .bak with it.
 # Red on 34c191b: "FAIL a 0600 settings.json stays 0600 -- (644, 644)" and "FAIL its .bak is no wider than it -- ...".

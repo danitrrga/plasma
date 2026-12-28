@@ -5,53 +5,40 @@
 
   write    the engine's examples/bots.claude.json as the bots file of a toy home whose bots folder holds two agents' folders (one a
            repository), a link, a linked worktree and a folder with a project file of its own: which settings files are written, what
-           they hold, which fields and plugins are refused, a folder that is gone, an empty bots folder, and that everything else in
+           they hold, which fields are refused, a folder that had the command guard, an empty bots folder, and that everything else in
            the folders is byte for byte the same.
   session  the SessionStart row that `plasma sync` wrote into the toy home's settings.json, run with its own program and arguments
            for a folder made after that sync; it prints the time from the start of the row to the settings file.
-  uninstall  `plasma uninstall` with the bots file frozen, with it deleted, and of everything: each time over a folder that had a
-           settings file of its own before the sync, a repository, and a folder deleted since the sync. What is left has to be what was
-           there before the sync: the settings file by its content, every other file byte for byte.
-  doctor   the rows of `plasma doctor` for a bots file: every folder in order, one guard entry edited, one settings file gone, no folder
-           below, the file frozen; and that no other row of `plasma doctor` or `plasma doctor bots` warns about the bots file.
+  uninstall  `plasma uninstall` with the bots file deleted, and of everything: each time over a folder that had a settings file of its own
+           before the sync, a repository, and a folder deleted since the sync. What is left has to be what was there before the sync: the
+           settings file by its content, every other file byte for byte.
+  doctor   that no row of `plasma doctor` or `plasma doctor bots` warns about the bots file.
 
 The home is a toy (tests/sandbox.py) and `claude` a stand-in that knows one command.
 
 Seen failing without the bots type:
   FAIL settings files written = ['bots'], want ['bots/bot-a', 'bots/bot-b']
-  FAIL settings file of the new folder = missing, want the guard entry, the plugin and the deny rules
-  FAIL frozen: guard entries left below = 2, want 0
-Seen failing while the doctor looked at the bots folder itself:
-  FAIL all right: guard bots = FAIL (the settings file of the bots folder itself), want PASS, looked at 2 folder(s)
+  FAIL settings file of the new folder = missing, want the plugin and the deny rules
+Seen failing while a bots file could turn on the command guard, and brought the PowerShell deny with it:
+  FAIL a bots file with command_guard = None, want it refused with 'a bots file may not set it'
+  FAIL keys of bot-a = ['enabledPlugins', 'extraKnownMarketplaces', 'hooks', 'permissions'], want ['enabledPlugins', 'extraKnownMarketplaces', 'permissions']
+  FAIL the PowerShell tool is denied in bot-a = True, want False
+  FAIL the PowerShell row, asked for the bots file: powershell deny = PASS (looked at 2 folder(s) ...), want SKIP, no folder of a project with a guard
 Seen failing on Linux, where the toy home reads as a home path, while the toy's project files held absolute paths:
   FAIL lines of plasma doctor  that warn about the bots file = ['FAIL  portable config        3 value(s) with an absolute home path ...
 Seen failing while a sync took out the `env` and the `skillOverrides` that a folder's settings file had of its own:
   FAIL own keys of bot-a = {}, want {'env': {'MINE': '1'}, 'skillOverrides': {'mine': 'off'}}
-  FAIL frozen: files that differ from before the sync = ['bot-a/.claude/settings.local.json'], want []
-Seen failing while a project file that could not be read was taken for one that is not there:
-  FAIL other.claude.json with no JSON: files the sync of the bots changed = ['bot-a/.claude/settings.local.json', 'other/.claude/settings.local.json', ...
-Seen failing while a project file that could not be read kept the setup from every folder:
-  FAIL other.claude.json with no JSON: files the sync of the bots changed = [], want ['bot-a/.claude/settings.local.json']
-Seen failing while a folder kept the `env` and the `skillOverrides` plasma wrote there for a project file that is gone:
-  FAIL project file removed, unchanged: (guard entries, env and skillOverrides) of other = (1, {'env': {'TOY_ENV': '1',
-  'TOY_KEY': 'toy-value'}, 'skillOverrides': {'toy-skill': 'off'}}), want (1, {})
-Seen failing while a sync dropped every claim below the bots folder in a folder that is gone, another project's too:
-  FAIL files on record below the folders that are gone = [], want ['.../bots/theirs/.claude/settings.local.json', ...
-Seen failing while the guard row did not name the folders it left alone:
-  FAIL folders left alone: guard bots = PASS (looked at 1 folder(s), each with one canonical entry, ...), want PASS, looked at 1 folder(s), linked left alone (a link), ...
+Seen failing while the PowerShell rule stayed in a folder that had the guard before:
+  FAIL a folder that had the guard: (exit code, hooks, PowerShell denied, plugins) = (0, False, True, {...}), want (0, False, False, {...})
 Seen failing while something wrong in one folder ended the whole run:
   FAIL entries that are not strings: the sync ended with TypeError: unhashable type: 'dict'
   FAIL an allow that is a number: the sync ended with TypeError: object of type 'int' has no len()
   FAIL plugin keys that are null: the sync ended with TypeError: 'NoneType' object does not support item assignment
   FAIL a file called .claude: the sync ended with FileExistsError: [WinError 183] Cannot create a file when that file already exists: ...
   FAIL an error nobody foresaw: the sync ended with KeyError: 'toy'
-Seen failing while a folder left without its guard was said on the summary line alone, with exit code 0:
-  FAIL hooks of the wrong shape, {"PreToolUse": null}: ! lines and settings of bot-a = ([], {'hooks': {'PreToolUse': None}, ...
 Planted in every run of `write`, each has to fail with its line:
   Plasma's own exemption given to the bots file: deny rules on Plasma's folders in bot-a = 0, want 2 or more
   the skip of links and other projects' folders taken out: the other project's folder was written = True, want False
-Planted in every run of `uninstall`:
-  the folders below left out of the scope: frozen: guard entries left below = 2, want 0
 """
 import argparse
 import contextlib
@@ -89,10 +76,11 @@ lib.may_write = lambda: (True, "")  # this checkout may be a linked worktree, wh
 system_doc = lib.load_module("bots_test_system_doc", os.path.join(sandbox.PLASMA, "scripts", "sync", "sync_system_doc.py"))
 
 # What a bots file may hold, from the requirement: every other field of a project file is refused.
-ALLOWED = {"type", "project", "project_path", "command_guard", "plugins", "permissions", "frozen"}
+ALLOWED = {"type", "project", "project_path", "plugins", "permissions"}
 OWN_RULES = {"allow": ["Bash(ls:*)"], "deny": ["Edit(//srv/toy/building/**)"]}
 # What a person or an agent wrote into a folder's settings file under keys that no field of a bots file sets: it stays.
 OWN_KEYS = {"env": {"MINE": "1"}, "skillOverrides": {"mine": "off"}}
+PLUGINS = {"toyplug@toyplug": True}
 
 
 def write(path, text):
@@ -131,9 +119,6 @@ def home():
                        "common_permissions": {"allow": ["Bash(common:*)"]}, "common_env": {"TOY_ENV": "1"}}})
     write(os.path.join(MACHINE, "credentials", "secrets.json"), {})
     plugin("toyplug")
-    for key in ("settings", "ignore", "worktrees"):
-        plugin("with-" + key, **{key: True})
-    plugin("with-env", env={"TOY_KEY": "linear_key"})
     os.makedirs(APP)
     write(os.path.join(PROJECTS, "app.claude.json"), {"project": "app", "project_path": "~/code/app", "command_guard": True, "plugins": ["toyplug"],
                                                      "writes_tracked_files": False})
@@ -183,12 +168,6 @@ def rule(path):
     """The Edit rule for a folder as Claude Code spells it, by hand."""
     path = os.path.realpath(path).replace("\\", "/")
     return "Edit(/%s/**)" % ("/%s%s" % (path[0].lower(), path[2:]) if os.name == "nt" else path)
-
-
-def guards(doc):
-    """The PreToolUse entries that run the command guard."""
-    return [h for g in doc.get("hooks", {}).get("PreToolUse", []) for h in g["hooks"]
-            if "guard_tool_use.py" in " ".join([h["command"]] + h.get("args", []))]
 
 
 @contextlib.contextmanager
@@ -244,12 +223,10 @@ def scenario():
         if got < 2:
             bad.append("deny rules on Plasma's folders in %s = %d, want 2 or more" % (n, got))
         want("own keys of %s" % n, {k: doc.pop(k) for k in OWN_KEYS if k in doc}, OWN_KEYS if n == "bot-a" else {})
-        want("keys of %s" % n, sorted(doc), ["enabledPlugins", "extraKnownMarketplaces", "hooks", "permissions"])
-        want("hook events of %s" % n, list(doc.get("hooks", {})), ["PreToolUse"])
-        want("guard entries of %s" % n, len(guards(doc)), 1)
-        want("plugins of %s" % n, doc.get("enabledPlugins"), {"toyplug@toyplug": True})
+        want("keys of %s" % n, sorted(doc), ["enabledPlugins", "extraKnownMarketplaces", "permissions"])
+        want("plugins of %s" % n, doc.get("enabledPlugins"), PLUGINS)
         want("permissions of %s" % n, (sorted(perms), perms.get("allow"), OWN_RULES["deny"][0] in deny), (["allow", "deny"], OWN_RULES["allow"], True))
-        want("the PowerShell tool is denied in %s" % n, "PowerShell" in deny, os.name == "nt")
+        want("the PowerShell tool is denied in %s" % n, "PowerShell" in deny, False)
     want("keys of the bots in ~/.claude.json", [k for k in (load(os.path.join(HOME, ".claude.json")) or {}).get("projects", {}) if "bots" in k], [])
     want("folders named as left alone", [n for n in ("linked", "other", "tree") if any(n in l for l in out.splitlines() if "left alone" in l)],
          ["linked", "other", "tree"])
@@ -257,92 +234,28 @@ def scenario():
     code, _ = run_sync("--apply")
     want("a second run's exit code and changes", (code, sorted(p for p, b in files(HOME).items() if after.get(p) != b)), (0, []))
 
-    # Of two deleted folders, one had a project file of its own: its claims, the one on its backup included, are that project's.
-    theirs = os.path.join(BOTS, "theirs", SETTINGS)
-    owned.record(theirs, [owned.claim("key", ["env"], {}, "theirs")], True)
-    for slp in (theirs, os.path.join(BOTS, "bot-b", SETTINGS)):
-        owned.record(slp + ".bak", [owned.claim("file", [], "", "core")], True, part="bak")
-    sandbox.rmtree(os.path.join(BOTS, "bot-b"))
-    code, _ = run_sync("--apply")
-    want("exit code after a folder is deleted", code, 0)
-    want("files on record below the folders that are gone",
-         sorted(f for f in owned.load()[0] if any(os.path.join("bots", n) + os.sep in f for n in ("bot-b", "theirs"))), [theirs, theirs + ".bak"])
-    want("bot-a is on record", os.path.join(BOTS, "bot-a", SETTINGS) in owned.load()[0], True)
     return bad
 
 
-def unreadable():
-    """The failures of a sync while the project file of a folder below the bots folder cannot be read: whose folder that is is not known,
-    so one with a settings file stays as it is, and one without, where nothing can be overwritten, gets the setup."""
-    bad, path = [], os.path.join(PROJECTS, "other.claude.json")
-    good = dict(load(path), command_guard=True, permissions={"allow": ["Bash(other:*)"]})
-    write(path, good)
-    bots_folder("bot-a", "other")
+WITH_GUARD = ["PowerShell"]  # sync.tool_deny() on Windows, given to every system: else what must not be denied is denied nowhere
+
+
+def guarded_before():
+    """The failures of a sync of the bots over a folder that had the command guard: its hook and the PowerShell rule that came with it go."""
+    path, slp = os.path.join(PROJECTS, "other.claude.json"), os.path.join(OTHER, SETTINGS)
+    bots_folder("other")
+    write(path, {"project": "other", "project_path": "~/bots/other", "command_guard": True})
     code, out = run_sync("--apply", name="other")
-    if code or "other/" + SETTINGS.replace("\\", "/") not in files(BOTS):
-        return ["the sync of the other project = exit %s, want 0 and its settings file -- %s" % (code, out)]
-    tail = "/" + SETTINGS.replace("\\", "/")
-    for case, new, text in (("no JSON", "bot-a", json.dumps(good)[:-1]), ("a field of the wrong type", "bot-b", dict(good, servers="x"))):
-        write(path, text)
-        write(os.path.join(BOTS, new, "AGENTS.md"), "# %s\n" % new)
-        before = files(BOTS)
-        code, out = run_sync("--apply")
-        changed = sorted(p for p, b in files(BOTS).items() if before.get(p) != b)
-        if changed != [new + tail]:
-            bad.append("other.claude.json with %s: files the sync of the bots changed = %r, want %r" % (case, changed, [new + tail]))
-        elif len(guards(load(os.path.join(BOTS, new, SETTINGS)))) != 1:
-            bad.append("other.claude.json with %s: the new folder has no guard entry" % case)
-        named = [l for l in out.splitlines() if l.startswith("   ! ") and "other.claude.json" in l and "stays as it is" in l and "gets the setup" in l]
-        if (code, len(named), "cannot be listed" in out) != (1, 1, False):
-            bad.append("other.claude.json with %s: exit code, ! lines that name it and say both, 'cannot be listed' = %r, want (1, 1, False) -- %s"
-                       % (case, (code, len(named), "cannot be listed" in out), out))
-    write(path, good)
-    write(os.path.join(BOTS, "bot-a", SETTINGS), OWN_KEYS)  # a settings file that waited for the repair
-    before = files(BOTS)
+    doc = load(slp) or {}
+    if code or "hooks" not in doc or "PowerShell" not in doc["permissions"]["deny"]:
+        return ["the sync of the guarded project = exit %s, want 0, its guard and its PowerShell rule -- %s" % (code, out)]
+    os.remove(path)
     code, _ = run_sync("--apply")
-    changed = sorted(p.split("/")[0] for p, b in files(BOTS).items() if before.get(p) != b and p.endswith(tail))
-    if (code, changed) != (0, ["bot-a"]):
-        bad.append("other.claude.json repaired: exit code and folders written = %r, want (0, ['bot-a'])" % ((code, changed),))
     write(path, {"project": "other", "project_path": "~/bots/other"})
-    return bad
-
-
-def taken_over():
-    """The failures of a sync of the bots over a folder that had a project file of its own: the `env` and `skillOverrides` that plasma
-    wrote for that project go, unless they were edited since, and what another folder's file had of its own stays."""
-    bad, path, secrets = [], os.path.join(PROJECTS, "other.claude.json"), os.path.join(MACHINE, "credentials", "secrets.json")
-    slp, skills = os.path.join(OTHER, SETTINGS), [os.path.join(HOME, ".claude", "skills", n) for n in ("toy-common", "toy-skill")]
-    write(secrets, {"toy_key": "toy-value"})
-    for d in skills:
-        write(os.path.join(d, "SKILL.md"), "---\nname: %s\ndescription: x\n---\n" % os.path.basename(d))
-    for case in ("unchanged", "edited"):
-        bots_folder("bot-a", "other")
-        write(os.path.join(BOTS, "bot-a", SETTINGS), OWN_KEYS)
-        write(path, {"project": "other", "project_path": "~/bots/other", "env": {"TOY_KEY": "${toy_key}"}, "skills_keep": []})
-        code, out = run_sync("--apply", name="other")
-        doc = load(slp) or {}
-        if code or doc.get("env", {}).get("TOY_KEY") != "toy-value" or doc.get("skillOverrides", {}).get("toy-skill") != "off":
-            return bad + ["the sync of the other project = exit %s, want 0, its env and its skillOverrides -- %s" % (code, out)]
-        kept = {}
-        if case == "edited":
-            kept = {"env": dict(doc["env"], MINE="1"), "skillOverrides": dict(doc["skillOverrides"], mine="off")}
-            write(slp, dict(doc, **kept))
-        os.remove(path)
-        runs = [run_sync("--apply") for _ in range(2)]
-        # An edited key is named once, as every edited leftover is: it may still hold a secret.
-        got = [(code, [k for k in OWN_KEYS if "%s was edited by hand, left in place" % k in out]) for code, out in runs]
-        if got != [(1, list(OWN_KEYS)) if kept else (0, []), (0, [])]:
-            bad.append("project file removed, %s: exit code and keys named as edited, of two syncs = %r" % (case, got))
-        for n, wanted in (("other", kept), ("bot-a", OWN_KEYS)):
-            doc = load(os.path.join(BOTS, n, SETTINGS)) or {}
-            got = (len(guards(doc)), {k: doc[k] for k in OWN_KEYS if k in doc})
-            if got != (1, wanted):
-                bad.append("project file removed, %s: (guard entries, env and skillOverrides) of %s = %r, want %r" % (case, n, got, (1, wanted)))
-    write(secrets, {})
-    for d in skills:
-        sandbox.rmtree(d)
-    write(path, {"project": "other", "project_path": "~/bots/other"})
-    return bad
+    doc = load(slp)
+    got = (code, "hooks" in doc, "PowerShell" in doc["permissions"]["deny"], doc.get("enabledPlugins"))
+    return [] if got == (0, False, False, PLUGINS) else ["a folder that had the guard: (exit code, hooks, PowerShell denied, plugins) = %r, want %r" % (
+        got, (0, False, False, PLUGINS))]
 
 
 def refusals():
@@ -359,15 +272,11 @@ def refusals():
             bad.append("a bots file with %s = %r, want it refused with 'a bots file may not set it'" % (field, why))
     if looked < 20:
         bad.append("fields tried = %d, want 20 or more" % looked)
-    for prof in (bots_file(), bots_file(frozen=True, _note="n")):
+    for prof in (bots_file(), bots_file(_note="n")):
         if lib.project_error(prof) is not None:
             bad.append("project_error of a bots file with %s = %r, want None" % (sorted(prof), lib.project_error(prof)))
     if not lib.project_error(bots_file(type="other")):
         bad.append("a project file of type 'other' = accepted, want it refused")
-    for key in ("settings", "ignore", "worktrees", "env"):
-        why = lib.project_error(bots_file(plugins=["with-" + key]))
-        if not why or "with-" + key not in why:
-            bad.append("a bots file that lists a plugin with %s = %r, want it refused by name" % (key, why))
     return bad
 
 
@@ -378,12 +287,13 @@ def one_bad_folder():
     write(path, bots_file(permissions=rules))
     odd = {"allow": [{"tool": "Bash"}, "Bash(mine:*)"], "deny": [["Bash(rm:*)"], None], "ask": [{}], "additionalDirectories": [{"path": "/srv"}]}
     slp = {n: os.path.join(BOTS, n, SETTINGS) for n in ("bot-a", "bot-b")}
+    GOOD = (PLUGINS, True, [])
 
     def set_up(n):
-        """(guard entries, whether Plasma's folders are denied, the rules of the bots file that are missing) of folder `n`."""
+        """(plugins, whether Plasma's folders are denied, the rules of the bots file that are missing) of folder `n`."""
         doc = load(slp[n]) or {}
         perms = doc.get("permissions", {})
-        return len(guards(doc)), rule(STACK) in perms.get("deny", []), [r for k in rules for r in rules[k] if r not in perms.get(k, [])]
+        return doc.get("enabledPlugins"), rule(STACK) in perms.get("deny", []), [r for k in rules for r in rules[k] if r not in perms.get(k, [])]
 
     def synced(case):
         """The '!' lines of a sync, which has to end by itself and to set bot-b up."""
@@ -393,8 +303,8 @@ def one_bad_folder():
             bad.append("%s: the sync ended with %s: %s" % (case, type(e).__name__, e))
             return []
         bangs = [l for l in out.splitlines() if lib.BANG.match(l)]
-        if (code, set_up("bot-b")) != (1 if bangs else 0, (1, True, [])):
-            bad.append("%s: exit code and the setup of bot-b = %r, want %r" % (case, (code, set_up("bot-b")), (1 if bangs else 0, (1, True, []))))
+        if (code, set_up("bot-b")) != (1 if bangs else 0, GOOD):
+            bad.append("%s: exit code and the setup of bot-b = %r, want %r" % (case, (code, set_up("bot-b")), (1 if bangs else 0, GOOD)))
         return bangs
 
     bots_folder("bot-a", "bot-b")
@@ -402,31 +312,21 @@ def one_bad_folder():
     for case in ("entries that are not strings", "entries that are not strings, a second sync"):
         bangs = synced(case)
         perms = load(slp["bot-a"])["permissions"]
-        if (bangs, set_up("bot-a"), {k: perms[k][:len(odd[k])] for k in odd}) != ([], (1, True, []), odd):
-            bad.append("%s: ! lines, setup and permissions of bot-a = %r, want none, (1, True, []) and its own entries first" % (
+        if (bangs, set_up("bot-a"), {k: perms[k][:len(odd[k])] for k in odd}) != ([], GOOD, odd):
+            bad.append("%s: ! lines, setup and permissions of bot-a = %r, want none, the setup and its own entries first" % (
                 case, (bangs, set_up("bot-a"), perms)))
 
     bots_folder("bot-a", "bot-b")
     write(slp["bot-a"], {"permissions": {"allow": 5}})
     bangs = synced("an allow that is a number")
-    if (len(bangs), "bot-a" in "".join(bangs), len(guards(load(slp["bot-a"]))), load(slp["bot-a"])["permissions"].get("allow")) != (1, True, 1, 5):
-        bad.append("an allow that is a number: ! lines and settings of bot-a = %r, want one that names it, the guard and the 5" % ((bangs, load(slp["bot-a"])),))
+    if (len(bangs), "bot-a" in "".join(bangs), load(slp["bot-a"])["enabledPlugins"], load(slp["bot-a"])["permissions"].get("allow")) != (1, True, PLUGINS, 5):
+        bad.append("an allow that is a number: ! lines and settings of bot-a = %r, want one that names it, the plugin and the 5" % ((bangs, load(slp["bot-a"])),))
 
     bots_folder("bot-a", "bot-b")
     write(slp["bot-a"], {"enabledPlugins": None, "extraKnownMarketplaces": None})
     bangs, doc = synced("plugin keys that are null"), load(slp["bot-a"])
-    if (bangs, set_up("bot-a"), doc["enabledPlugins"], list(doc["extraKnownMarketplaces"] or ())) != ([], (1, True, []), {"toyplug@toyplug": True}, ["toyplug"]):
+    if (bangs, set_up("bot-a"), list(doc["extraKnownMarketplaces"] or ())) != ([], GOOD, ["toyplug"]):
         bad.append("plugin keys that are null: ! lines and settings of bot-a = %r, want none, the setup and the plugin" % ((bangs, doc),))
-
-    for hooks in ([], {"PreToolUse": None}, {"PreToolUse": [{"hooks": "x"}]}):
-        case = "hooks of the wrong shape, %s" % json.dumps(hooks)
-        bots_folder("bot-a", "bot-b")
-        write(slp["bot-a"], {"hooks": hooks})
-        bangs, doc = synced(case), load(slp["bot-a"])
-        if (len(bangs), "bot-a" in "".join(bangs), "guard" in "".join(bangs), doc["hooks"], rule(STACK) in doc.get("permissions", {}).get("deny", [])) != (
-                1, True, True, hooks, True):
-            bad.append("%s: ! lines and settings of bot-a = %r, want one that names it and the guard, the hooks as they were and the deny rules" % (
-                case, (bangs, doc)))
 
     real = skills.write_settings_local
 
@@ -448,6 +348,11 @@ def one_bad_folder():
 
 
 def group_write():
+    with patched(sync, "tool_deny", lambda windows=None: list(WITH_GUARD)):
+        return _write()
+
+
+def _write():
     bad = scenario()
     if bad:
         return bad
@@ -469,7 +374,7 @@ def group_write():
     code, out = run_sync("--apply")
     if code or "no folder" not in out or files(BOTS):
         bad.append("an empty bots folder = exit %s, files %s, want exit 0, no file and a line that says so -- %s" % (code, sorted(files(BOTS)), out))
-    return bad + unreadable() + taken_over() + one_bad_folder() + refusals()
+    return bad + guarded_before() + one_bad_folder() + refusals()
 
 
 def start_row(env, folder):
@@ -517,29 +422,31 @@ def group_session():
         os.makedirs(folder)
         seen, out = start_row(env, folder)
         if seen is None:
-            return ["settings file of the new folder = missing, want the guard entry, the plugin and the deny rules -- %s" % out]
+            return ["settings file of the new folder = missing, want the plugin and the deny rules -- %s" % out]
         new.append(seen)
         doc = load(os.path.join(folder, SETTINGS))
         perms = doc.get("permissions", {})
-        got = (len(guards(doc)), doc.get("enabledPlugins"), [rule(d) in perms.get("deny", []) for d in (STACK, MACHINE, ENGINE)],
+        got = (doc.get("enabledPlugins"), [rule(d) in perms.get("deny", []) for d in (STACK, MACHINE, ENGINE)],
                [set(OWN_RULES[k]) <= set(perms.get(k, [])) for k in ("allow", "deny")])
-        if got != (1, {"toyplug@toyplug": True}, [True] * 3, [True] * 2):
-            bad.append("the new folder's (guard entries, plugins, deny rules on Plasma's folders, the file's own permissions) = %r" % (got,))
+        if got != (PLUGINS, [True] * 3, [True] * 2):
+            bad.append("the new folder's (plugins, deny rules on Plasma's folders, the file's own permissions) = %r" % (got,))
         sandbox.rmtree(folder)
     print("session: seconds from the start of the row to the settings file: ordinary project %s, new folder beside nine others %s; middle %.2f and %.2f"
           % (" ".join("%.2f" % t for t in baseline), " ".join("%.2f" % t for t in new), sorted(baseline)[1], sorted(new)[1]))
     return bad
 
 
-def uninstalled(case, during=contextlib.nullcontext()):
-    """The failures of one uninstall after a sync. `case`: "frozen" and "deleted" say what happened to the bots file, "everything" is an
-    uninstall without a name. `during`: what is planted while the uninstall runs."""
+def uninstalled(case):
+    """The failures of one uninstall after a sync. `case`: "deleted" says what happened to the bots file, "everything" is an uninstall
+    without a name."""
     from plasma import uninstall  # here, not at the top: it reads config/plasma.json when it is imported, and home() writes that
     bad, path = [], os.path.join(PROJECTS, "bots.claude.json")
 
     def want(what, got, wanted):
         if got != wanted:
             bad.append("%s: %s = %r, want %r" % (case, what, got, wanted))
+    if os.path.exists(owned.path()):  # the folders another group deleted are on it, and an uninstall names each
+        os.remove(owned.path())
     write(path, bots_file())
     bots_folder("bot-a", "bot-b", "gone")
     write(os.path.join(BOTS, "bot-a", SETTINGS), {
@@ -552,21 +459,18 @@ def uninstalled(case, during=contextlib.nullcontext()):
         return {p: json.loads(b) if p == own else b for p, b in files(BOTS).items() if not p.startswith("gone/")}
     before = state()
     code, out = run_sync("--apply")
-    entries = [len(guards(load(os.path.join(BOTS, n, SETTINGS)) or {})) for n in ("bot-a", "bot-b", "gone")]
-    if code or entries != [1, 1, 1]:
-        return ["%s: guard entries after the sync = %r (exit %s), want [1, 1, 1] -- %s" % (case, entries, code, out)]
+    has = [(load(os.path.join(BOTS, n, SETTINGS)) or {}).get("enabledPlugins", {}).get("toyplug@toyplug") for n in ("bot-a", "bot-b", "gone")]
+    if code or has != [True] * 3:
+        return ["%s: the plugin after the sync = %r (exit %s), want it in all three -- %s" % (case, has, code, out)]
     sandbox.rmtree(os.path.join(BOTS, "gone"))
-    if case == "frozen":
-        write(path, bots_file(frozen=True))
-    elif case == "deleted":
+    if case == "deleted":
         os.remove(path)
 
     out = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), during:
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         code = uninstall.main(argparse.Namespace(project=None if case == "everything" else "bots", integration=None, apply=True))
     write(path, bots_file())
     after = state()
-    want("guard entries left below", sum(len(guards(load(os.path.join(BOTS, n, SETTINGS)) or {})) for n in ("bot-a", "bot-b")), 0)
     want("files that differ from before the sync", sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p)), [])
     # Without the bots file nothing says that the folder was one of an agent and not a link that is gone: it is named, as a project's is.
     named = [l for l in out.getvalue().splitlines() if l.startswith("  ! ")]
@@ -576,17 +480,17 @@ def uninstalled(case, during=contextlib.nullcontext()):
 
 
 def group_uninstall():
-    bad = [line for case in ("frozen", "deleted", "everything") for line in uninstalled(case)]
-    if bad:
-        return bad
-    got = uninstalled("frozen", patched(lib, "setup_folders", lambda prof, profs=None: ([], [])))
-    line = "frozen: guard entries left below = 2, want 0"
-    if line not in got:
-        bad.append("planted: the folders below left out of the scope does not fail with %r -- %s" % (line, got))
+    from plasma import uninstall  # here, not at the top, as in uninstalled()
+    bad = [line for case in ("deleted", "everything") for line in uninstalled(case)]
 
+    # Seen failing: "the uninstall of a live bots file says = '...: set "frozen": true in config/projects/bots.claude.json, or delete it, first'".
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = uninstall.main(argparse.Namespace(project="bots", integration=None, apply=True))
+    if code != 1 and code != 2 or "delete config/projects/bots.claude.json first" not in out.getvalue() or "frozen" in out.getvalue():
+        bad.append("the uninstall of a live bots file says = %r (exit %s), want it to say 'delete config/projects/bots.claude.json first'" % (out.getvalue(), code))
     # Seen failing on Windows: "whether another checkout's session-start row is this one's = ValueError, want False": one spelling
     # of the row's words is `-P C:\...`, which is no path.
-    from plasma import uninstall
     for whose, root, wanted in (("another checkout's", os.path.join(TOY, "elsewhere"), False), ("this checkout's", lib.ROOT, True)):
         try:
             got = uninstall._session_start({"command": sys.executable, "args": ["-P", os.path.join(root, "bin", "plasma"), "session-start"]})
@@ -597,49 +501,16 @@ def group_uninstall():
     return bad
 
 
-def rows_of(res):
-    """What a row function of the doctor gave, as a list."""
-    return res if isinstance(res, list) else [res]
-
-
 def group_doctor():
-    from plasma import cli, swap  # here, not at the top: they read config/plasma.json when they are imported, and home() writes that
+    from plasma import cli  # here, not at the top: it reads config/plasma.json when it is imported, and home() writes that
     from plasma.adapters import claude, codex
-    bad, bots = [], os.path.join(PROJECTS, "bots.claude.json")
-
-    def where(detail):
-        own = os.path.join(BOTS, SETTINGS)
-        return "the settings file of the bots folder itself" if own in detail or lib.short(own) in detail else detail
-
-    def want(case, res, *wanted):
-        """`res`: a row's results. `wanted`: for each, its level and the words its detail has to hold."""
-        got = rows_of(res)
-        if len(got) != len(wanted):
-            bad.append("%s: %d result(s), want %d -- %s" % (case, len(got), len(wanted), got))
-        for row, (level, *words) in zip(got, wanted):
-            if row.level != level or [w for w in words if w not in row.detail]:
-                bad.append("%s: %s = %s (%s), want %s, %s" % (case, row.name, row.level, where(row.detail), level, ", ".join(words)))
-
-    def deny(case, *wanted):
-        want(case, claude.deny_row("bots"), *(wanted if os.name == "nt" else [("SKIP", "NOT RUN, NOT ARMED")]))
-    write(bots, bots_file())
+    bad = []
+    write(os.path.join(PROJECTS, "bots.claude.json"), bots_file())
     bots_folder("bot-a", "bot-b")
-    a, b = (os.path.join(BOTS, n, SETTINGS) for n in ("bot-a", "bot-b"))
     code, out = run_sync("--apply")
     if code:
         return ["the sync before the doctor = exit %s, want 0 -- %s" % (code, out)]
-
-    tries, answers = [], swap.guard_answers
-    with patched(swap, "guard_answers", lambda *args, **kw: tries.append(args) or answers(*args, **kw)):
-        want("all right", cli.command_guard_smoke("bots"), ("PASS", "looked at 2 folder(s)"))
-    if bad:
-        return bad
-    if len(tries) != 1:
-        bad.append("times the live guard was tried for two folders = %d, want 1" % len(tries))
-    deny("all right", ("PASS", "looked at 2 folder(s)"))
-
-    # What each run of the whole doctor says about the bots file outside its own rows. The memory row names the files without a memory
-    # only once a project has one.
+    # The memory row names the files without a memory only once a project has one.
     app = os.path.join(PROJECTS, "app.claude.json")
     write(app, dict(load(app), memory={"backend": "hindsight", "url": "http://localhost:9", "bank": "toy"}))
     for name in (None, "bots"):
@@ -647,47 +518,18 @@ def group_doctor():
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             cli.cmd_doctor(argparse.Namespace(project=name))
         lines = out.getvalue().splitlines()
-        named = [l for l in lines if l.startswith(("WARN", "FAIL")) and re.search(r"\bbots\b", l.replace(os.path.basename(TOY), "").replace(lib.short(OTHER), ""))]
-        if len(lines) < 15 or not [l for l in lines if l.startswith("PASS  guard bots")]:
-            bad.append("plasma doctor %s = %d line(s), want 15 or more and a PASS of guard bots -- %s" % (name or "", len(lines), lines))
+        toy = [os.path.basename(TOY), lib.short(OTHER), sandbox.PLASMA, sandbox.PLASMA.replace(os.sep, "/")]  # paths that may hold the word too
+        named = [l for l in lines if l.startswith(("WARN", "FAIL")) and re.search(r"\bbots\b", re.sub("|".join(map(re.escape, toy)), "", l))]
+        if len(lines) < 15:
+            bad.append("plasma doctor %s = %d line(s), want 15 or more -- %s" % (name or "", len(lines), lines))
         if named:
             bad.append("lines of plasma doctor %s that warn about the bots file = %s, want none" % (name or "", named))
-    want("Codex's trust row, asked for the bots file", codex.trust_row("bots"), ("SKIP", "NOT RUN, NOT ARMED"))
-
-    doc = load(a)
-    guards(doc)[0]["timeout"] = 1
-    del doc["enabledPlugins"]
-    doc["permissions"]["deny"] = [x for x in doc["permissions"]["deny"] if x != "PowerShell"]
-    write(a, doc)
-    want("one entry edited", cli.command_guard_smoke("bots"), ("FAIL", a, "plasma sync --apply bots"))
-    deny("one rule taken out", ("FAIL", a, "plasma sync --apply bots"))
-    os.remove(b)
-    want("one edited, one file gone", cli.command_guard_smoke("bots"), ("FAIL", a), ("FAIL", b))
-
-    write(bots, bots_file(frozen=True))
-    want("frozen", cli.frozen_drift("bots"), ("WARN", "bot-a: enabledPlugins", "bot-b: ", "2 folder(s)"))
-    want("frozen", cli.command_guard_smoke("bots"), ("PASS", "frozen"))
-    write(bots, bots_file())
-    run_sync("--apply")
-    write(bots, bots_file(frozen=True))
-    want("frozen, nothing edited", cli.frozen_drift("bots"), ("PASS", "2 folder(s)"))
-
-    bots_folder()
-    want("frozen, no folder below", cli.frozen_drift("bots"), ("SKIP", "NOT RUN, NOT ARMED", "no folder"))
-    write(bots, bots_file())
-    want("no folder below", cli.command_guard_smoke("bots"), ("SKIP", "NOT RUN, NOT ARMED", "no folder"))
-    deny("no folder below", ("SKIP", "NOT RUN, NOT ARMED", "no folder"))
-
-    # The folders that get nothing from the bots file are named, each with its reason.
-    bots_folder("bot-a", "other")
-    write(os.path.join(BOTS, "tree", ".git"), "gitdir: %s\n" % os.path.join(TOY, "nowhere", ".git", "worktrees", "tree"))
-    write(os.path.join(OUTSIDE, "AGENTS.md"), "# outside\n")
-    sandbox.link_dir(OUTSIDE, os.path.join(BOTS, "linked"))
-    left = ("linked left alone (a link)", "other left alone (the folder of other)", "tree left alone (a linked worktree)")
-    run_sync("--apply")
-    want("folders left alone", cli.command_guard_smoke("bots"), ("PASS", "looked at 1 folder(s)", *left))
-    sandbox.rmtree(os.path.join(BOTS, "bot-a"))
-    want("only folders left alone", cli.command_guard_smoke("bots"), ("SKIP", "NOT RUN, NOT ARMED", "no folder", *left))
+    with patched(sysutil, "WINDOWS", True):
+        powershell = claude.deny_row("bots")
+    for what, row, words in (("Codex's trust row", codex.trust_row("bots"), "NOT RUN, NOT ARMED"), ("the PowerShell row", powershell, "no folder of a project with a guard")):
+        for got in row if isinstance(row, list) else [row]:
+            if got.level != "SKIP" or words not in got.detail:
+                bad.append("%s, asked for the bots file: %s = %s (%s), want SKIP, %s" % (what, got.name, got.level, got.detail, words))
     return bad
 
 

@@ -77,7 +77,7 @@ def plugin_skills():
 def common_skills(world=None):
     """The skill names Codex's global dir ($CODEX_HOME/skills) keeps: skill_keep.common_skills
     from config/plasma.json. Non-common skills reach Codex per project via <project>/.agents/skills/."""
-    sk = (world.settings() if world else lib.settings()).get("skill_keep") or {}
+    sk = lib.settings().get("skill_keep") or {}
     vals = sk.get("common_skills") or []
     return set(vals) if isinstance(vals, list) else set()
 

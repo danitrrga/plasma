@@ -1,8 +1,8 @@
 # Harness facts on Windows
 
 What Claude Code and agy (Antigravity's CLI) were seen to do on native Windows 11, that plasma's rendering, guard and doctor rely
-on. Each fact was measured with a control that had to come out the other way; a fact without one says so. Codex has not been probed
-yet: its rows are unit-tested against its documented formats until a live run is made.
+on. Each fact was measured with a control that had to come out the other way; a fact without one says so. Of Codex only
+its `PreToolUse` hook was seen live; its other rows are unit-tested against its documented formats.
 
 Versions: Windows 11 Pro 10.0.26300, Developer Mode off (`os.symlink` fails with WinError 1314); Claude Code 2.1.335; agy 1.5.23;
 Git for Windows 2.56.1; Python 3.12.10 (python.org). A fact may change with a newer harness: re-run its probe before relying on it
@@ -55,7 +55,7 @@ So the `Read(//**/.mcp.json)` and `Read(//**/.codex/config.toml)` forms plasma w
 
 **The PowerShell tool, denied.** `"deny": ["PowerShell"]` (the tool allowed otherwise, `--tools PowerShell`): the session started with
 no PowerShell tool and the secret was not read; with no deny the same prompt ran `Get-Content` through it and returned the secret
-(control). plasma renders this deny in every managed project on Windows (plasma/sync.py `WINDOWS_TOOL_DENY`).
+(control). plasma renders this deny on Windows in every project with the command guard or the worktree guard (plasma/sync.py `WINDOWS_TOOL_DENY`).
 
 **A rule in a settings file outside the project** (`--settings <file>`, the project's deny list empty): `Read(//c/...)` and
 `Read(credentials/**)` (resolved against the working directory) refuse; the control reads. The same `Read(//c/...)` rule also stops
@@ -173,14 +173,14 @@ parent session, so apex reads agy's variable first (apex's `state.py`, SESSION_V
 - Whether `~/.claude/CLAUDE.md` drops AGENTS.md the way a project or ancestor file does.
 - Claude Code's AGENTS.md size behaviour; `MAX_PATH` and `core.longpaths`.
 - agy and real symbolic links (with Developer Mode on).
-- Codex on Windows: hooks, MCP, AGENTS.md, `.rules` deny rules.
+- Codex on Windows: its other hook events, MCP, AGENTS.md, `.rules` deny rules.
 
 ## Antigravity CLI (`agy`)
 
 ### PreToolUse hook exit-code contract (`agy 1.5.25` vs `1.5.23`) — PROVEN LIVE
 - In `agy 1.5.25`, non-zero exit codes, missing binaries, timeouts, invalid JSON, and empty stdout in user/workspace `hooks.json` **fail open** (unlike `1.5.23`, which failed closed).
 - A `PreToolUse` hook MUST exit `0` and print `{"decision": "deny", "reason": "..."}` on stdout to block a tool call, and exit `0` with `{"decision": "allow"}` to allow it. A hook exiting `2` even after printing `{"decision": "deny"}` was observed live to fail open and allow the tool call.
-- `plasma/adapters/agy.py --guard-hook` wraps `hooks/guard_tool_use.py` to translate its exit-2 deny and empty allow into `agy 1.5.25`'s exit-0 JSON contract, and `plasma doctor`'s `agy hooks` row checks plasma's matcher and command, then runs it twice: a benign payload must be allowed, and a `read_file` of a `credentials/` path must be denied (DTC-298, PR 441).
+- `hooks/sensitive_files.py` answers agy in that contract itself, and `plasma doctor`'s `agy hooks` row checks plasma's matcher and command, then runs it twice: a benign payload must be allowed, and a `read_file` of a `credentials/` path must be denied. Seen live with agy 1.6.4 on Windows: `read_file` and `run_command` on a `.env` denied, a template, `Test-Path` and a program that reads its own `.env` allowed.
 
 ### Native permissions (`permissions.deny`) — PROVEN LIVE
 - **Config file:** `~/.gemini/antigravity-cli/settings.json` (global only) and per-session `--settings <json-or-path>`. Workspace `.agents/settings.json` and `~/.gemini/config/settings.json` are ignored for CLI permissions.
@@ -221,7 +221,7 @@ parent session, so apex reads agy's variable first (apex's `state.py`, SESSION_V
 
 ---
 
-## Codex CLI (`codex`) — Documented & Source-Verified (Live Execution UNPROVEN)
+## Codex CLI (`codex`) — Documented & Source-Verified (Live: the `PreToolUse` hook alone)
 
 ### Execution policy rules (`.codex/rules/*.rules`)
 - **Locations:** `~/.codex/rules/*.rules` (user) and `<repo>/.codex/rules/*.rules` (trusted project only).
@@ -235,6 +235,7 @@ parent session, so apex reads agy's variable first (apex's `state.py`, SESSION_V
 - **Events & matchers:** `SessionStart` (`startup|resume|clear|compact|fork`), `SessionEnd` (`other`, max 3s), `PreToolUse`, `PermissionRequest`, `PostToolUse` (shell & unified exec match `Bash`; `apply_patch` matches `apply_patch|Edit|Write`; MCP tools match `mcp__<server>__<tool>`; `spawn_agent` matches `Agent`; hosted tools such as `WebSearch` are not hooked), `PreCompact`/`PostCompact` (`manual|auto`), `UserPromptSubmit`, `SubagentStart`/`SubagentStop` (`agent_type`), `Stop`, `Interrupt`, `PreModelRequest`/`PostModelRequest`.
 - **Blocking contract (`PreToolUse`):** exit `0` + `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "..."}}` (or legacy `{"decision": "block", "reason": "..."}`), OR exit `2` + reason on `stderr`. Errors, timeouts, and unsupported fields fail open.
 - **Hook trust gate:** non-managed hooks are skipped until reviewed and trusted in `/hooks` (recorded by exact definition hash; `--dangerously-bypass-hook-trust` bypasses for automation).
+- **Seen live** with Codex 0.179.0 on Windows, full access: a `PreToolUse` hook with `commandWindows` gets its shell tool `exec_command` as `Bash`, and exit 2 with a line on stderr stops the call.
 - **Windows hook shell (source-verified):** `commandWindows` overrides `command` on Windows. Codex defaults to **PowerShell** (`pwsh.exe`, else `powershell.exe -NoProfile -Command`), wrapping the command string with exit-code forwarding; only if no PowerShell exists does it fall back to `COMSPEC`/`cmd.exe /C`. A `commandWindows` string starting with a double-quoted executable path is a syntax error in PowerShell unless prefixed with `&`; an unquoted interpreter token (`python` or `py -3`) with a quoted script path works in both PowerShell and `cmd.exe`.
 
 ### Configuration (`.codex/config.toml` & `~/.codex/config.toml`)
