@@ -114,7 +114,7 @@ try:
         # plasma's real adapter wrote into the toy HOME (the registered plugin and the agent translated for it), not the user's
         check("the adapter wrote the toy HOME's agy config", os.path.isdir(os.path.join(toy_home, ".gemini")), True)
         # plugins live in the machine folder only (plugins.folder reads <MACHINE>/plugins): no second copy in the toy checkout
-        check("the toy plugin is in the toy machine folder", os.path.isdir(os.path.join(kept[0], "machine", "plugins", "apex")), True)
+        check("the toy plugin is in the toy machine folder", os.path.isdir(os.path.join(kept[0], "home", ".plasma", "plugins", "apex")), True)
         check("the toy checkout holds no second copy of the plugin", os.path.exists(os.path.join(kept[0], "plasma", "plugins")), False)
         check("the toy plugin's role was translated for agy",
               any(n.startswith("researcher") for _, _, fs in os.walk(os.path.join(toy_home, ".gemini")) for n in fs), True)

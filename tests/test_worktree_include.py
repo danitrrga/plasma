@@ -164,7 +164,7 @@ def home():
         project(name)
     project("sub", "mono/sub")
     commit("bots/bot-a", README=b"toy\n")
-    write(os.path.join(PROJECTS, "bots.claude.json"), {"type": "bots", "project": "bots", "project_path": at("bots"), "command_guard": True})
+    write(os.path.join(PROJECTS, "bots.claude.json"), {"type": "bots", "project": "bots", "project_path": at("bots")})
     return names, older, linkable
 
 

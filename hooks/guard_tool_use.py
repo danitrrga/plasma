@@ -7,7 +7,7 @@ Reads the PreToolUse payload on stdin as UTF-8: Claude Code's and Codex's (tool_
 are refused. PROJECT is CLAUDE_PROJECT_DIR, which Claude Code sets for hooks; alerts land in ~/.plasma/logs, where
 security_audit.py reads them. Handles the Claude tool names (Bash, PowerShell, Read, Write, Edit, ...), Codex's
 apply_patch, agy's (run_command, view_file, write_to_file, ...) and the Gemini equivalents. plasma wires it for Claude
-Code and agy only: it can read a Codex call, but a Codex session has no guard.
+Code only: it can read a Codex or an agy call, but those sessions have hooks/sensitive_files.py alone.
 
 The rules, each one on the words of a command (one shlex tokenizer, no model of bash):
   K1  a credential store named in a shell command, the store directories included;

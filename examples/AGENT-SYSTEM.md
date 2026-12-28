@@ -20,7 +20,7 @@ The reference for every plasma command and every `plasma doctor` row is the engi
 - `~/.claude.json`: MCP servers and project keys.
 - Any project's `.claude/settings.local.json`: plugin and skill on/off, permissions, env, the `.mcp.json` approval flags.
 - The hook rows plasma wrote into `~/.claude/settings.json` (its other keys are yours).
-- With Codex on: its `.agents/skills` links, and, only while `codex_harness` is true in `config/plasma.json`, `~/.codex/hooks.json` and a project's `.codex/config.toml`; with it false plasma writes neither and takes out only what it wrote.
+- With Codex on: its `.agents/skills` links, and, only while `codex_harness` is true in `config/plasma.json`, `~/.codex/hooks.json` and a project's `.codex/config.toml`; with it false plasma writes only the hook for sensitive files and takes out only what it wrote.
 - Any `.claude/AGENT-SYSTEM.md`, which is this synced copy.
 
 In-session skill toggles, `claude mcp add` and manual JSON edits to those files are wiped on the next
