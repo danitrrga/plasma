@@ -19,7 +19,7 @@ and unpacks it itself into `~/.plasma/data/plugins/NAME/COMMIT` (no mise, so Win
 and links `~/.plasma/plugins/NAME` to it. A plugin's `plasma-plugin.json` declares what it brings, from the keys in `plasma/plugins.py` `KEYS`: `skills`,
 `scripts`, `instructions`, `harness`, `permissions_file`, `ignore`, `settings`, `setup`, `guide`, `worktrees`, `env`, `catalogue`, `busy` and `gate`.
 `busy` is how `plasma update` learns that work is running: a list whose first word is a Python file of the plugin (`["scripts/runs.py", "--open"]`), run in the
-folder of every project on this machine that lists the plugin, a frozen one too. It prints one line for each open run, with how to carry it on or drop it, and
+folder of every project on this machine that lists the plugin, a frozen one too, but not for a bots file. It prints one line for each open run, with how to carry it on or drop it, and
 nothing when there is none, and exits 0. Another exit code, or 30 seconds without an end, is no answer.
 plasma names no plugin in its code: every doctor row below that concerns plugins is written for any of them.
 
@@ -98,12 +98,12 @@ A folder that holds one folder for each agent (the bots of a chat program, say) 
 `examples/bots.claude.json` to `config/projects/bots.claude.json` in the stack, write the folder that holds the agents' folders in `project_path`, and run `plasma sync --apply bots`.
 On each machine, add the file only after `plasma update` has brought a version that knows the type: an older one reads it as an ordinary project.
 
-- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. List no plugin that works on a repository or needs a secret (`settings`, `ignore`, `worktrees` or
-  `env` in its manifest). The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
-- **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins, the file's own permissions and the deny rules on
+- **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. Any plugin may be listed: a folder gets what Claude Code itself loads of it (skills, commands, agents, hooks, MCP servers)
+  and nothing its manifest asks of a project (settings file, ignore block, worktree setting, permission rules, secrets). The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
+- **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins switched on, the file's own permissions and the deny rules on
   plasma's own folders. No server, secret, environment or skill choice of a project arrives there, and nothing else in the folder changes, but for one line in the `.git/info/exclude` of a folder that is a repository.
 - **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the rules follow a few seconds after the start,
-  and a plugin loads from the next start. A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
+  and its plugins are there from the first message (that start runs `claude plugin install --scope local` in the folder; should it fail, or the folder have the name of one deleted before, they load from the next start). A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
 - **A setup of its own for one bot:** give its folder a project file. It then has that one alone, and nothing of the bots file.
 - **Claude Code only.** A bot that runs on another agent program gets nothing from this file.
 - **No command guard.** What may never happen is a deny rule under `permissions.deny`: it holds in full access too, where a program that runs the agents may answer Claude Code's questions with yes, an `ask` rule's and
