@@ -103,7 +103,7 @@ class World:
 
 
 def agents_only(tmp):
-    """No Claude file on the path: every AGENTS.md is read, and the user's own CLAUDE.md does not change that."""
+    """No Claude file on the path: every AGENTS.md is read. The user's own CLAUDE.md has its row and is not one of the path."""
     w = World(tmp, "agents")
     rows = {
         "AGENTS.md (project)": write(os.path.join(w.repo, "AGENTS.md"), "agents text\n" "@docs/one.md\n" "@~/shared.md\n"),

@@ -114,8 +114,8 @@ while (dirname(chain.at(-1)) !== chain.at(-1)) chain.push(dirname(chain.at(-1)))
 
 const isFile = (p) => existsSync(p) && statSync(p).isFile();
 const USER_MD = join(homedir(), '.claude', 'CLAUDE.md');
-// A directory above the repo may be the home folder, whose .claude/CLAUDE.md is the user's file
-// and not one of the project's: it does not stop AGENTS.md from loading.
+// A directory above the repo may be the home folder, whose .claude/CLAUDE.md is the user's file: it is
+// counted as `CLAUDE.md (user)` already and stays out of the project's chain.
 const isHome = (d) => realpathSync.native(d) === realpathSync.native(homedir());
 const found = (names) => chain.flatMap((d) => names
   .map((name) => ({ d, name, p: join(d, name) }))
