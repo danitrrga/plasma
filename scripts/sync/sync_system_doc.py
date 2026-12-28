@@ -494,4 +494,6 @@ def main(argv=None, world=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from plasma import plugins
+    with plugins.one_run():  # it writes no plugin's folder: each plugin is read once
+        sys.exit(main(sys.argv[1:]))
