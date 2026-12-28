@@ -4,7 +4,7 @@
 More than five hundred merged pull requests built the engine. The owner asked on 2026-12-28 for "reviews of past PRs, trying to simplify and improve the quality of our code", as a heal run through Apex: less code, simpler code, better code, with the same behaviour. On the same day they added speed: what makes a sync, the doctor, a hook before each step, the start of a chat or the tests slow. Purpose, extent and the nine areas are in `plan.md`.
 
 ## What success means
-- The engine is smaller in lines, and nobody who uses it notices, except where a proven defect is gone.
+- The engine is smaller in lines, and nobody who uses it on Windows, macOS or Linux notices, except where a proven defect is gone or a pull request says in its text what changes.
 - What is slow is measurably faster, and every check that ran still runs.
 - Each change went in as a pull request with one idea, reviewed, with its lines removed and added counted.
 
@@ -19,10 +19,11 @@ More than five hundred merged pull requests built the engine. The owner asked on
 - Each repair pull request is a small folder of this heal with its own `context.md` and `plan.md`, so that Apex's waves, reviewers and gate carry it.
 - A finding is repaired only when a second agent of another model confirmed it in the code.
 - Changes the gate calls critical are grouped by idea, so that the owner reads few of them and each can be refused alone.
-- A repair of a security weakness is described in public only after it is merged.
+- A repair of a security weakness is described in public only after it is merged. Until then these documents say how many there are, not what they are.
+- What a pull request changes for a person, however small, stands in its text, so that the yes to it covers it.
 
 ## The repairs of area 1, publish-gate
-Reviewed at de658905: 32 findings, 25 confirmed, 6 doubtful, 1 dropped, 3 more found by the check. In this order; no two of them share a file while they run at the same time.
+Reviewed at de658905: 32 findings, 25 confirmed, 6 doubtful, 1 dropped, 3 more found by the check. The 25 are 16 different problems. Four of them, and one that the check found, are weaknesses not repaired yet: they go into a pull request of their own after `04`, and are described when it is merged.
 
 | Folder | Idea | About | Lines |
 |---|---|---|---|
@@ -34,6 +35,18 @@ Reviewed at de658905: 32 findings, 25 confirmed, 6 doubtful, 1 dropped, 3 more f
 | `07-ignore-block-old-line` | The ignore block still folds in a line that no version since the rename can have written. | `plasma/ignoreblock.py` | about -45 |
 
 All but the last are critical at the gate, so each waits for the owner's yes.
+
+The order after the pre-mortem (`premortem.md`):
+- `07` first: it shares no file with the others.
+- `04`, then `06`: both meet in `tests/test_publish.py`. Both are about Windows, so each is seen failing on Windows first, and `full-suites.yml` runs on its branch. `04` also takes the second list of git variables and is measured before and after.
+- `05` after `01-apex-pin`: both change `tests/test_pr_guard.py`. Its text says that a gate script that does not parse in the local plugin folder is no longer refused.
+- `02` and `03` after the guard lane is merged, because both correct a sentence of `README.md`, which that lane changes. The text of `02` says that a pull request with only documentation now waits for the suite. The text of `03` says that a private list in a checkout is refused until it is moved.
+
+## The repairs of area 2, tools
+Reviewed at de658905: 41 findings, 37 confirmed, 2 doubtful, 1 note, 1 dropped, 2 more found by the check. Seven are weaknesses not repaired yet.
+
+- `08-code-nobody-runs`: two scripts, a test and a few names that nothing starts or reads, about -890 lines.
+- After it: the measuring scripts that still look where the setup lived before it moved, the tests that build 46 repositories where two are enough, and the copies between the two benches.
 
 ## Surfaces
 security
