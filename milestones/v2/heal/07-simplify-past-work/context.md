@@ -58,3 +58,4 @@ none: no screen changes
 
 ## Research
 - `research/context-language.md`: facts for the later question about TypeScript.
+- `research/context-speed.md`: the baseline of what is slow, and why.
