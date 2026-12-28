@@ -2,13 +2,13 @@
 
 ## Now
 All seven areas that are not held are reviewed and verified. The order of the repairs: weaknesses, then the waiting time of `plasma update` as a setting, then the simplifications and the speed.
-- `07-ignore-block-old-line`: pull request 612, +7 -53, in its closing review.
 - `12-metrics-are-tested`: the test of `plasma metrics` comes back and the baseline counts `AGENTS.md`; with its executor.
-- `13-update-waits-for-new-releases`: planned, next.
+- `13-update-waits-for-new-releases`: with its executor.
 - Every part that seemed unused is weighed again by what it would give if it were used.
 - The repairs of weaknesses run beside them. Their plans are kept off this branch until they are merged.
 
 ## Done
+- `07-ignore-block-old-line`: pull request 612, +7 -53, merged as fde4dbbf. Seen beside it and still to do: a case of its test that times out one step too early, a docstring that names four of five sample paths, `apex_commits` in the same test, and git output read in the system's code page (with `04`).
 - `08-code-nobody-runs`: pull request 611, +5 -896, merged as 4379e18b. What its reviewers saw beside it goes into the next deletion: a comment that names the deleted test, the unused parameter `world` of `common_skills`, `kill_mid_write`, `link_tool` and the empty `ASSETS` in `tests/sandbox.py`, two environment fallbacks nothing sets in `harness-metrics.mjs`, `HOME` in `relink_skills.py`, and a docstring in `plasma/system_doc.py`.
 - The map: nine areas and their order (`plan.md`).
 - The facts for the later language question: `research/context-language.md`.
@@ -34,6 +34,8 @@ The texts of the findings stay in the machine's run files until a repair is merg
 - `apex worktree phase` refuses the folder of a heal, so Orca makes the worktree by hand in the same shape.
 - `apex wave close` with a pull request's number also arms GitHub's auto-merge; where somebody else merges, the review runs without the number and the record is posted by hand.
 - A worker that `apex agent start` started takes no second message from this session, so each fix round is a fresh worker.
+- A worker that pauses in the middle of its work counts as failed for `apex wave run`, which starts a second one from scratch although the first goes on and finishes. Its report is then refused; `apex wave merge` with its branch takes the work up.
+- A worker started with `apex agent start` can ask a question that nobody hears until `apex agent wait` runs.
 
 ## Blocked
 - `01-apex-pin` waits for the Apex commit that settles the model table.
