@@ -697,6 +697,26 @@ check("F3: the doctor", row()[0], "PASS")
 code, out = run({"config/b.json": "2\n"})
 check("F3: the next save works", (out.split()[0], w.shows(w.branch(), "config/b.json")), ("saved", "2\n"))
 
+# F4: a commit somebody makes while plasma saves is not undone by plasma's. Before: "F4: their commit stands: got (git show fails
+# or 'saved ...')".
+w = World()
+real_stage = stacksave._stage
+
+
+def meanwhile(entries, **env):
+    if env and not os.path.exists(os.path.join(w.stack, "config", "x.json")):
+        put(w.stack, "config/x.json", "x\n")
+        git(w.stack, "add", "config/x.json")
+        git(w.stack, "commit", "-q", "-m", "meanwhile")
+    real_stage(entries, **env)
+
+
+stacksave._stage = meanwhile
+code, out = run({"config/b.json": "2\n"})
+stacksave._stage = real_stage
+check("F4: their commit stands", (git(w.stack, "ls-tree", "--name-only", "HEAD", "config/x.json"), out),
+      ("config/x.json", "! not saved: the stack got a commit while config/b.json was being saved"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

@@ -399,6 +399,8 @@ def _commit(cmd, paths, say):
     # `git commit` of a scratch index: the commit holds what was scanned, its hooks run, and what somebody staged stays staged.
     with _index(head) as env:
         _stage(frozen, **env)
+        if _rev("HEAD") != head:  # the scratch index holds the older tree: committing it would take their commit back
+            raise Unsaved("the stack got a commit while %s was being saved" % _names(paths))
         r = _try("commit", "-q", "-m", message, **env)
     if r.returncode:
         raise Unsaved("git commit: %s" % _said(r))
