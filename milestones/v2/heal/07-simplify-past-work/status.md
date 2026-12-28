@@ -1,19 +1,21 @@
 # Status: 07-simplify-past-work
 
 ## Now
-All seven areas that are not held are reviewed and verified. The order of the repairs: weaknesses, then the waiting time of `plasma update` as a setting, then the simplifications and the speed.
+All nine areas are reviewed and verified. At most two executors build at a time.
 
-Paused on 28 December until there is room for more agents again. Where each part stands and its next step:
+Where each part stands and its next step:
 - `11`: pull request 614, reviewed, waits for the owner.
-- `10`: pull request 615, its checks are green. Next: `apex wave close`, which was stopped before any reviewer started.
-- `09`: pull request 613, its second round is in and its checks are green. Next: `apex wave close` with a security review.
-- `12-metrics-are-tested`: pull request 616, its checks are green. Next: `apex wave close`.
-- `13-update-waits-for-new-releases`: pull request 617, its checks are green. Next: `apex wave close`.
-- `14`: planned, its worktree is made. Next: `apex wave run`.
-- Then two more parts for weaknesses, in the personal-data check and in the benches, and the simplifications by area.
-- Every part that seemed unused was weighed again by what it would give if it were used: 25 decisions for the owner. A second model family has read them and the code; its corrections are taken up.
+- `01-apex-pin`: pull request 618, reviewed, waits for the owner.
+- `09`: pull request 613, in its closing review; a second round of small fixes follows before it is ready.
+- `10` and `15`: pull request 615. Part 15 is built on the same branch and takes its place: one question to git for all three generated files. Next: one closing review of both.
+- `12-metrics-are-tested`: pull request 616, in its closing review.
+- `13-update-waits-for-new-releases`: pull request 617, in its closing review.
+- `16-one-read-per-run`: being built.
+- `17`, `19`, `20`, `21` and `14`: planned. `14` takes over the reader of `09`, so it starts when 613 is done. `18` starts when `16` is merged, since both change the same files.
+- Then the personal-data check, the benches, and the simplifications of areas 1 to 6.
+- Every part that seemed unused was weighed by what it would give if it were used: decisions for the owner, in the report.
 
-The repairs of weaknesses have their plans off this branch until they are merged.
+The repairs of weaknesses keep their findings off this branch until they are merged.
 
 ## Done
 - `07-ignore-block-old-line`: pull request 612, +7 -53, merged as fde4dbbf. Seen beside it and still to do: a case of its test that times out one step too early, a docstring that names four of five sample paths, `apex_commits` in the same test, and git output read in the system's code page (with `04`).
@@ -31,6 +33,8 @@ The repairs of weaknesses have their plans off this branch until they are merged
 | 5 setup | 29 | 26 | 2 | 1 | 1 |
 | 6 update | 18 | 12 | 6 | 0 | 1 |
 | 7 worktree-consent | 34 | 28 | 5 | 1 | 4 |
+| 8 core | 34 | 30 | 4 | 0 | 1 |
+| 9 guard-adapters | 32 | 26 | 6 | 0 | 1 |
 
 The texts of the findings stay in the machine's run files until a repair is merged.
 
@@ -44,7 +48,9 @@ The texts of the findings stay in the machine's run files until a repair is merg
 - A worker that `apex agent start` started takes no second message from this session, so each fix round is a fresh worker.
 - A worker that pauses in the middle of its work counts as failed for `apex wave run`, which starts a second one from scratch although the first goes on and finishes. Its report is then refused; `apex wave merge` with its branch takes the work up.
 - A worker started with `apex agent start` can ask a question that nobody hears until `apex agent wait` runs.
+- `apex wave close` needs the part's folder inside a repository from its fix step on, and says so only there, after the whole review. A run that failed there cannot be resumed.
+- Ending the shell of `apex wave run` does not end the run: its process and its worker go on.
+- The closing review repairs findings of medium weight and above by itself; a small regression the same change made stays behind and needs a round by hand.
 
 ## Blocked
-- `01-apex-pin` waits for one more Apex commit.
-- Areas 8 and 9 wait for the merge of the guard lane (pull requests 608, 609 and 610).
+Nothing.
