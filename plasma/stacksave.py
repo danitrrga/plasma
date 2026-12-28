@@ -23,6 +23,7 @@ REF = "refs/plasma/saved"
 WRITERS = ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")
 WROTE = ("wrote", "unlink", "link", "chmod", "rmtree")  # lib.record's words for a file that changed; `mkdir` alone changes none
 REGISTRY = "config/mcp-registry.json"
+LEFT = "stack-left.json"  # in plasma's state folder
 SHOWN = 5
 TIMEOUT = 60
 GITLEAKS = "gitleaks@8.30.1"  # githooks/gitleaks.sh's
@@ -135,20 +136,41 @@ def _waiting():
     return out
 
 
+def _memory():
+    """{stack: {path: "mode sha" or None for a deletion}} of what commands left on disk that HEAD does not hold yet."""
+    try:
+        with open(os.path.join(lib.STATE, LEFT), encoding="utf-8") as fh:
+            found = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _left():
+    return dict(_memory().get(os.path.realpath(lib.STACK), {}))
+
+
+def _remember(left):
+    every = _memory()
+    every[os.path.realpath(lib.STACK)] = left
+    lib.write_json(os.path.join(lib.STATE, LEFT), every)
+
+
 def state():
-    """(the stack's paths that are not saved, those that differ from HEAD and wait in the pull request). A path is saved when what
+    """(the stack's paths that are not saved, those that differ from HEAD and wait in the pull request, what each path read holds,
+    what HEAD holds). A path is saved when what
     it holds is what HEAD or REF holds; an ignored file is not looked at. A path ending in / is a folder that is its own git
     repository: nothing in it is ever saved."""
     listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
     if not paths:
-        return nested, []
+        return nested, [], {}, {}
     head, kept = _rev("HEAD"), _waiting()
     now = _read(head, paths, "--info-only")  # no object written: reading the state changes nothing in the repository
     held = _tree(head)
     changed = [p for p in paths if now.get(p) != held.get(p)]
     waits = [p for p in changed if p in kept and kept[p] == now.get(p)]
-    return sorted(set(changed) - set(waits) | set(nested)), sorted(waits)
+    return sorted(set(changed) - set(waits) | set(nested)), sorted(waits), now, held
 
 
 def _names(paths):
@@ -168,9 +190,12 @@ def around(a, run):
     after an exception (a sys.exit is an exit code)."""
     # Loaded before the command: `plasma update` replaces the engine's files under a process that goes on running.
     from . import guard, stack_io  # noqa: F401
-    before = why = None
+    before, why = set(), None  # before: the files that hold somebody's work, neither HEAD's, REF's nor what a command left
     try:
-        before = set(state()[0]) if is_repo() else set()
+        if is_repo():
+            unsaved, _, now, held = state()
+            left = _left()
+            before = {p for p in unsaved if now.get(p) != held.get(p) and left.get(p, False) != now.get(p)}
     except Exception as e:
         why = e
     outer = os.environ.get("PLASMA_WRITE_LOG")
@@ -216,15 +241,21 @@ def _save(a, lines, before, why):
             own = None
         written = {_key(p) for what, p in lines if what in WROTE} - {None}
         trees = tuple(k + "/" for k in (_key(p) for what, p in lines if what == "rmtree") if k)
-        mine, theirs = [], []
-        for path in state()[0]:
+        unsaved, _, now, held = state()
+        left, mine, theirs = _left(), [], []
+        for path in unsaved:
             if path.endswith("/"):
                 continue
             key = os.path.normcase(path).replace("\\", "/")
-            if path == own:
+            wrote = key in written or bool(trees) and key.startswith(trees)
+            if path != own and path in before:
+                if wrote:
+                    theirs.append(path)
+            elif wrote or path == own or left.get(path, False) == now.get(path):  # the last: what an earlier save could not do
                 mine.append(path)
-            elif key in written or trees and key.startswith(trees):
-                (theirs if path in before else mine).append(path)
+        # Remembered before it is saved, so a save that does not happen leaves it plasma's; forgotten once HEAD holds it.
+        left.update((p, now.get(p)) for p in mine if p not in before)
+        _remember({p: v for p, v in left.items() if v != held.get(p)})
         if theirs:
             say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
         if mine:
@@ -430,7 +461,7 @@ def row():
     if os.environ.get(CHILD):  # the doctor of `plasma init` or `plasma update`: their files are saved when they end
         return lib.Result("SKIP", name, lib.NOT_ARMED + "the command that runs this doctor saves the stack when it ends")
     files = len([p for p in _git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if p])
-    unsaved, waiting = state()
+    unsaved, waiting = state()[:2]
     if unsaved:
         own = " (a folder ending in / is its own git repository)" if any(p.endswith("/") for p in unsaved) else ""
         return lib.Result("WARN", name, "not saved: %s%s -- plasma sync --apply NAME saves a project file, git the rest" % (_names(unsaved), own))

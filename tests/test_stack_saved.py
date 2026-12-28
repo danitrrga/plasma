@@ -431,6 +431,37 @@ check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
 del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
 
+# ---- what a save leaves on disk is remembered (review F5, F1, F6) ----
+ORIGINAL = "1\n2\n3\n4\n5\n"
+
+# F5 (a): one save that does not happen does not make the file the person's for good.
+w = World()
+tools(leaks=False)
+run({"config/b.json": "2\n"})
+tools()
+check("F5: not saved once, the doctor says so", row()[0], "WARN")
+code, out = run({"config/a.json": "2\n"})
+check("F5: the next save takes what was left", (out, status(w.stack)), ("saved  config/a.json, config/b.json (committed and pushed)", []))
+# and a file that the person then edits is theirs again
+tools(leaks=False)
+run({"config/b.json": "3\n"})
+tools()
+put(w.stack, "config/b.json", "3 and mine\n")
+code, out = run({"config/b.json": "3 and mine\nand plasma's\n"})
+check("F5: the person's edit on top of it is theirs", out,
+      "! not saved: config/b.json held unsaved changes before this command, so it is yours to commit")
+code, out = run({"config/b.json": "3 and mine\nand plasma's again\n"})
+check("F5: and stays theirs", out, "! not saved: config/b.json held unsaved changes before this command, so it is yours to commit")
+
+# F5 (b): merged and not pulled yet is saved, not a WARN, and the next command may write the file again.
+w = World(protected=True)
+run({"config/a.json": "new\n"})
+w.merge()
+run({"config/b.json": "2\n"})
+check("F5: merged upstream and not pulled: no WARN", row()[0], "PASS")
+code, out = run({"config/a.json": "newer\n"})
+check("F5: a file of the merged pull request is saved again", (out.startswith("saved "), w.shows(w.branch(), "config/a.json")), (True, "newer\n"))
+
 # F6: a pull request closed without a merge: its files go with the next one.
 w = World(protected=True)
 run({"config/a.json": "new\n"})
