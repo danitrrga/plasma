@@ -705,19 +705,36 @@ def command_guard_smoke(only=None):
 WT_SCRIPT, WT_MATCHER = next(row[:2] for row in skills.GUARDS if row[0] == "worktree_guard.py")
 
 
-def worktree_probe(command):
-    """None when `command` refuses a Write from a toy linked worktree into its main checkout, with
-    the hook's own BLOCKED line, and allows one inside the worktree; else why not. The toy lives in
-    the temp dir, which the hook takes for scratch unless WORKTREE_GUARD_SCRATCH is set empty."""
-    tmp = tempfile.mkdtemp(prefix="plasma-wtguard-")
+@contextlib.contextmanager
+def toy_worktree():
+    """A call that gives (main checkout, linked worktree) of one toy repository, built at its first call and removed on exit."""
+    tmp, built = tempfile.mkdtemp(prefix="plasma-wtguard-"), []
+
+    def paths():
+        if not built:
+            main, wt = os.path.join(tmp, "main"), os.path.join(tmp, "main", ".claude", "worktrees", "probe")
+            os.makedirs(main)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            git_env = dict(env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "probe"], ["worktree", "add", "-q", "-b", "probe", wt]):
+                subprocess.run(["git", "-c", "user.name=plasma", "-c", "user.email=plasma@localhost"] + args, cwd=main,
+                               env=git_env, capture_output=True, check=True)
+            built.append((main, wt))
+        return built[0]
     try:
-        main, wt = os.path.join(tmp, "main"), os.path.join(tmp, "main", ".claude", "worktrees", "probe")
-        os.makedirs(main)
+        yield paths
+    finally:
+        sysutil.rmtree(tmp, ignore_errors=True)
+
+
+def worktree_probe(command, toy=None):
+    """None when `command` refuses a Write from a toy linked worktree into its main checkout, with
+    the hook's own BLOCKED line, and allows one inside the worktree; else why not. The toy (`toy`, a toy_worktree
+    the caller shares among its probes) lives in the temp dir, which the hook takes for scratch unless
+    WORKTREE_GUARD_SCRATCH is set empty."""
+    with contextlib.nullcontext(toy) if toy else toy_worktree() as toy:
+        main, wt = toy()
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        git_env = dict(env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
-        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "probe"], ["worktree", "add", "-q", "-b", "probe", wt]):
-            subprocess.run(["git", "-c", "user.name=plasma", "-c", "user.email=plasma@localhost"] + args, cwd=main,
-                           env=git_env, capture_output=True, check=True)
         for target, code in ((os.path.join(main, "guard-probe.txt"), 2), (os.path.join(wt, "guard-probe.txt"), 0)):
             payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": target, "content": "x"}, "cwd": wt})
             where = "into the main checkout" if code else "inside the worktree"
@@ -733,11 +750,9 @@ def worktree_probe(command):
                     where, r.returncode, code, " with the hook's BLOCKED line" if code else "",
                     (": " + last) if last else "")
         return None
-    finally:
-        sysutil.rmtree(tmp, ignore_errors=True)
 
 
-def worktree_guard_problem(name, prof):
+def worktree_guard_problem(name, prof, toy=None):
     """Why this project's worktree guard would not hold in a session, or None."""
     if not prof.get("project_path"):
         return "the project has no project_path"
@@ -749,7 +764,7 @@ def worktree_guard_problem(name, prof):
         return "%s holds %d worktree guard entr%s %s, want exactly one, behind matcher %s: %s%s" % (
             slp, len(found), "y" if len(found) == 1 else "ies", found or "", WT_MATCHER, skills.canonical_hook(command),
             NOT_CANONICAL if [(m, lib.hook_line(h)) for m, h in found] == [(WT_MATCHER, command)] else "")
-    return worktree_probe(command)
+    return worktree_probe(command, toy)
 
 
 def worktree_guard_smoke(only=None):
@@ -758,14 +773,15 @@ def worktree_guard_smoke(only=None):
     `only`, that project alone, and a PASS when it does not turn the guard on."""
     guarded = [(n, p) for n, p in sorted(lib.projects().items()) if lib.worktree_guard_on(p) and not p.get("frozen")]
     rows = []
-    for name, prof in guarded:
-        if only in (None, name) and lib.not_here(prof):
-            rows.append(lib.not_here_result("worktree guard " + name, name))
-        elif only in (None, name):
-            why = worktree_guard_problem(name, prof)
-            rows.append(lib.Result("FAIL", "worktree guard " + name, GUARD_FIX % ("%s (%d guarded)" % (why, len(guarded)), name, WT_SCRIPT)) if why
-                        else lib.Result("PASS", "worktree guard " + name, "one canonical entry; from a toy worktree a Write "
-                                        "into its main checkout refused, one inside allowed (%d guarded)" % len(guarded)))
+    with toy_worktree() as toy:
+        for name, prof in guarded:
+            if only in (None, name) and lib.not_here(prof):
+                rows.append(lib.not_here_result("worktree guard " + name, name))
+            elif only in (None, name):
+                why = worktree_guard_problem(name, prof, toy)
+                rows.append(lib.Result("FAIL", "worktree guard " + name, GUARD_FIX % ("%s (%d guarded)" % (why, len(guarded)), name, WT_SCRIPT)) if why
+                            else lib.Result("PASS", "worktree guard " + name, "one canonical entry; from a toy worktree a Write "
+                                            "into its main checkout refused, one inside allowed (%d guarded)" % len(guarded)))
     rows += [lib.Result("FAIL", "worktree guard " + n, "%s -- fix config/projects/%s.claude.json" % (why, n)) for n, why in guard_project_errors("worktree_guard", only)]
     if rows:
         return rows
@@ -849,9 +865,13 @@ def ponytail_row(only=None):
     away = [n for n, p, _ in wired if lib.not_here(p)]  # no folder here: the hook is not written here, so there is nothing to probe
     wired = [w for w in wired if w[0] not in away]
     rows = [lib.not_here_result("ponytail " + n, n) for n in away if only in (None, n)]  # each absent project, named
+    probed = {}  # the same hook entries answer the same in every project: the probe runs them once
     for name, prof, entries in wired:
         if only in (None, name):
-            why = ponytail_problem(prof, entries)
+            key = (bool(prof.get("frozen")), tuple(entries))  # all that ponytail_problem reads
+            if key not in probed:
+                probed[key] = ponytail_problem(prof, entries)
+            why = probed[key]
             rows.append(lib.Result("FAIL", "ponytail " + name, "%s (%d wired)" % (why, len(wired))) if why
                         else lib.Result("PASS", "ponytail " + name, "apex:reviewer gets the ruleset, apex:executor "
                                         "nothing (%d wired)" % len(wired)))
