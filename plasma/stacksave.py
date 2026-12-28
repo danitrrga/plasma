@@ -343,9 +343,9 @@ def _commit(cmd, paths):
     if any(os.path.exists(os.path.join(gitdir, n)) for n in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")):
         raise Unsaved("a merge or a rebase is in progress in the stack")
     remote, theirs = (os.fsdecode(_try("config", "branch.%s.%s" % (branch, k)).stdout).strip() for k in ("remote", "merge"))
-    message = "plasma %s: %s" % (cmd, _names(paths))
     if guard._plugin_flag(lib.STACK):
-        return _pull_request(branch, remote or "origin", paths, message)
+        return _pull_request(branch, remote or "origin", paths, cmd)
+    message = "plasma %s: %s" % (cmd, _names(paths))
 
     frozen, head, upstream = _scanned(paths), _rev("HEAD"), _rev("@{u}")
     local = upstream and _git("rev-list", upstream + "..HEAD")
@@ -375,7 +375,7 @@ def _default_branch(remote):
     return m[1]
 
 
-def _pull_request(branch, remote, paths, message):
+def _pull_request(branch, remote, paths, cmd):
     """The protected stack: a commit on the branch of this machine and a pull request for it, with the checkout left as it is. The
     parent is the local HEAD, never the upstream's newest, which the files on disk are not based on: committing them on it would
     silently undo what it changed. While the pull request is open the parent is its last commit (REF)."""
@@ -396,6 +396,9 @@ def _pull_request(branch, remote, paths, message):
     # Open, or never seen as a pull request and not yet in HEAD: go on top of it. Merged or closed: start again from HEAD.
     pending = ref and (opened or not contained and not any(p["headRefOid"] == ref for p in prs or ()))
     parent = ref if pending else head
+    if not pending:  # what the merged or closed one held and the disk still holds goes along, or it would leave the branch
+        paths = sorted(set(paths) | set(state()[1]))
+    message = "plasma %s: %s" % (cmd, _names(paths))
     with _index(parent) as env:
         _stage(_scanned(paths), **env)
         tree = _git("write-tree", **env).strip()

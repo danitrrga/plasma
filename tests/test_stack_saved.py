@@ -431,6 +431,18 @@ check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
 del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
 
+# F6: a pull request closed without a merge: its files go with the next one.
+w = World(protected=True)
+run({"config/a.json": "new\n"})
+with open(PRS) as f:
+    doc = json.load(f)
+doc["prs"][0]["state"], doc["prs"][0]["oid"] = "CLOSED", git(w.remote, "rev-parse", w.branch())
+with open(PRS, "w") as f:
+    json.dump(doc, f)
+code, out = run({"config/b.json": "2\n"})
+check("F6: the closed one's files are carried", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json"), len(w.prs()), row()[0]),
+      ("new\n", "2\n", 2, "PASS"))
+
 # F3: one entry of .gitleaksignore hides that finding only.
 w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:1\nskills/s/package-lock.json:github-pat:1\n"})
 code, out = run({"skills/s/package-lock.json": "token = \"%s\"\n" % TOKEN})
