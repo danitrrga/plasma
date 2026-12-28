@@ -55,21 +55,6 @@ HOME = os.path.realpath(os.path.expanduser("~"))
 #   * ssh whose one quoted remote command is itself inert (plasma).
 SEGMENT_SPLIT = re.compile(r"&&|\|\||;|(?<![>&])&(?![>&])|\n")
 
-# Commands whose quoted argument is prose (a message, a title, a body) to be
-# written, not a nested command to execute.
-PROSE_BEARING = {
-    ("git", "commit"), ("git", "tag"), ("git", "notes"),
-    ("gh", "pr"), ("gh", "issue"), ("gh", "release"),
-}
-SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
-# A one-word message is prose too (`git commit -m .env`), but
-# only where the word is surely -m's value: a plain `git commit` with value-less flags before
-# it, and a word the shell neither expands nor ends early. `git commit -- -m .env`, `--author
-# -m .env` and `> -m .env` make .env a pathspec, and `-m .env*` a glob, so they stay checked.
-_WORD = r"[^\s'\"`$()<>*?\[\]{}\\;&|]+"
-ONE_WORD_MESSAGE = re.compile(
-    r"^(\s*git\s+commit(?:\s+(?:-[aqsv]+|--(?:amend|no-edit|all|quiet|signoff|allow-empty|verbose)))*"
-    r"\s+(?:-m|--message)\s+)(?:%s|'%s'|\"%s\")(?=\s|$)" % (_WORD, _WORD, _WORD))
 # A heredoc body is prose only when the whole line that opens it is one of three idioms,
 # with nothing else on the line: a commit or PR message through `"$(cat <<'EOF'` or
 # `-F - <<'EOF'` (in plasma also with a pathspec after the `-`), or text fed to grep or rg. What
@@ -93,7 +78,6 @@ PROSE_HEREDOC = [
     re.compile(_LEAD + _VERB + _PLAIN + r"(?:-F|--file)\s*-(?=\s|<)" + _PLAIN + _DELIM),
     re.compile(_LEAD + r"(?:grep|rg)\b" + _PLAIN + _DELIM),
 ]
-PROSE_SEP = re.compile(r"&&|\|\||[;&|\n]")
 
 # Any heredoc opener, prose idiom or not, quoted or not: `<<` (not `<<<`), an optional `-`, and the
 # delimiter word, whose quotes and backslashes bash removes.
@@ -304,34 +288,6 @@ def _quoted_spans(seg):
             continue
         i += 1
     return spans
-
-
-def strip_prose(cmd):
-    """Blank out what is prose, not a command: the heredoc bodies above, and the
-    multi-word quoted arguments of PROSE_BEARING commands (`-m "fix the .env loader"`),
-    so commit or PR messages mentioning `.env.local`, `--no-verify` or a hooks path are
-    not blocked as if they ran them. A substitution in a message still runs, so it is kept;
-    the text is edited in place, so redirects and operators stay exactly where they were."""
-    text = _python_prose(_prose_heredocs(cmd))
-    parts = PROSE_SEP.split(text)
-    seps = PROSE_SEP.findall(text)
-    out = []
-    for k, seg in enumerate(parts):
-        seg = ONE_WORD_MESSAGE.sub(r"\1PROSE", seg)
-        words = split_words(seg)
-        if words and tuple(strip_prefix(words)[:2]) in PROSE_BEARING:
-            for a0, b0 in reversed(_quoted_spans(seg)):
-                body = seg[a0 + 1:b0 - 1]
-                if not re.search(r"\s", body) or "`" in body:
-                    continue
-                subs = SUBSTITUTION.findall(body)
-                if body.count("$(") != len(subs):
-                    continue
-                seg = seg[:a0] + (" ".join(subs) or "PROSE") + seg[b0:]
-        out.append(seg)
-        if k < len(seps):
-            out.append(seps[k])
-    return "".join(out)
 
 
 @functools.lru_cache(maxsize=4096)
@@ -790,6 +746,8 @@ def consent_bodies(words):
     return out + [b for b in nested_bodies(words) if b not in out]
 
 
+# What may run the text of a heredoc: a shell, a script's name (`p.sh`), or making a file runnable.
+SHELL_NAME = re.compile(r"(?<![\w-])(?:%s|ssh|eval|source|chmod)(?![\w-])|(?:^|[\s;&|(])\.\s" % "|".join(CONSENT_SHELLS))
 CONTINUATION = re.compile(r"\\\r?\n")
 
 
@@ -803,12 +761,12 @@ def _past(text, i, quote):
 # referent: substitution_spans and drop_comments of hooks/worktree_guard.py. Differs: one reader for both, since a `#`
 # starts a comment or not by the quotes, substitutions and heredocs around it, and a live command taken for a comment
 # would never be asked about.
-def shell_marks(text, i=0, nested=False, closers=None, expanded=False):
+def shell_marks(text, i=0, nested=False, closers=None, expanded=False, shell=False):
     """(marks, end): the comments ("#", start, end, "") and the outermost substitutions ("$", start, end, the command
     line inside) of text from i, single quotes respected. `nested`: text from i is the body of a `$(`, and end is the
     index past the `)` that closes it. What is never closed ends past the end of text. `closers`: _heredoc_marks' index
     of the lines of text, built at the first heredoc. `expanded`: text is a heredoc body the shell expands, where no
-    quote and no `#` keeps a substitution from running."""
+    quote and no `#` keeps a substitution from running. `shell`: a shell runs what text prints."""
     closers = {} if closers is None else closers
     marks, heredocs, dq, word, parens, braces = [], [], expanded, True, 0, 0
     while i < len(text):
@@ -827,7 +785,7 @@ def shell_marks(text, i=0, nested=False, closers=None, expanded=False):
             i = _past(text, i, "`")
             marks.append(("$", at, i, re.sub(r'\\([\\`$"])' if dq else r"\\([\\`$])", r"\1", text[at + 1:i - 1])))
         elif two == "$(" or two in ("<(", ">(") and not dq:
-            inner, i = shell_marks(text, at + 2, True, closers)
+            inner, i = shell_marks(text, at + 2, True, closers, shell=shell)
             marks += [m for m in inner if m[0] == "#"] + [("$", at, i, text[at + 2:i - 1])]
         elif two == "${":
             braces += 1
@@ -851,16 +809,16 @@ def shell_marks(text, i=0, nested=False, closers=None, expanded=False):
                 for opener in heredocs:
                     if _UNDONE_QUOTING.search(opener.group(2)):
                         return marks, len(text) + 1
-                    found, i = _heredoc_marks(text, i, opener, closers)
+                    found, i = _heredoc_marks(text, i, opener, closers, shell)
                     marks += found
                 heredocs = []
     return marks, len(text) + 1
 
 
-def _heredoc_marks(text, i, opener, closers):
+def _heredoc_marks(text, i, opener, closers, shell):
     """(the marks in the body, which starts at i, of the heredoc that `opener` matched; the index where its closing line
     ends, or i when it has none): the substitutions the shell expands in it, else what it holds as a command line of its
-    own, since it may be fed to a shell."""
+    own, since it may be fed to a shell; no substitutions when its delimiter is quoted and no shell is named outside it."""
     delim = _DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), opener.group(2))
     if not closers:
         at = 0
@@ -875,6 +833,8 @@ def _heredoc_marks(text, i, opener, closers):
     start, end = rows[k]
     body = text[i:start]
     marks = (shell_marks(body, expanded=True)[0] if delim == opener.group(2) else []) or shell_marks(body)[0]
+    if delim != opener.group(2) and not shell and not SHELL_NAME.search(text[:i] + text[end:]):
+        marks = [m for m in marks if m[0] == "#"]
     return [(kind, i + a, i + min(b, len(body)), inner) for kind, a, b, inner in marks], end
 
 
@@ -884,6 +844,14 @@ def drop_comments(text):
         if kind == "#":
             out.append(text[i:a])
             i = b
+    return "".join(out) + text[i:]
+
+
+def _without(text, substitutions):
+    out, i = [], 0
+    for _, a, b, _ in substitutions:
+        out.append(text[i:a])
+        i = b
     return "".join(out) + text[i:]
 
 
@@ -913,22 +881,24 @@ def _consent_placed(segs, seps, substitutions):
     return out
 
 
-def consent_commands(text, dirs, env=None, depth=0):
+def consent_commands(text, dirs, env=None, depth=0, shell=False):
     """Every command `text` runs, as (its words with the prefixes stripped, the directories it may run in,
     the variables it sees); (None, dirs, env) stands for a nested body deeper than CONSENT_DEPTH. The
     directories follow `cd` as the shell does: after `cd X &&` the command is in X, and after `cd X ;` it
-    may be in X or where it was, because a cd that fails changes nothing."""
+    may be in X or where it was, because a cd that fails changes nothing. `shell`: a shell runs what text prints."""
     text = CONTINUATION.sub(" ", drop_comments(text))
     items, seen = [], set()
     blind = (SEGMENT_SPLIT.split(text), SEGMENT_SPLIT.findall(text))
-    substitutions = [m for m in shell_marks(text)[0] if m[0] == "$"]
-    for (segs, seps), split_pipes in ((_consent_cut(text, substitutions), pipeline), (blind, PIPE.split)):
-        _consent_walk(segs, seps, _consent_placed(segs, seps, substitutions), split_pipes, dirs,
-                      env or {"HOME": HOME}, depth, items, seen)
+    substitutions = [m for m in shell_marks(text, shell=shell)[0] if m[0] == "$"]
+    segs, seps = _consent_cut(text, substitutions)
+    env = env or {"HOME": HOME}
+    shell = shell or bool(SHELL_NAME.search(_without(text, substitutions)))
+    _consent_walk(segs, seps, _consent_placed(segs, seps, substitutions), pipeline, dirs, env, depth, items, seen, shell)
+    _consent_walk(*blind, [()] * len(blind[0]), PIPE.split, dirs, env, depth, items, seen, shell)
     return items
 
 
-def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen):
+def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen, shell):
     dirs, env, groups = list(dirs), dict(env), []
     for i, seg in enumerate(segs):
         seg, opens, closes = group_marks(" ".join(split_unquoted(seg, REDIRECT)))
@@ -947,7 +917,7 @@ def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen
             if depth >= CONSENT_DEPTH:
                 items.append((None, list(dirs), dict(env)))
             else:
-                items.extend(consent_commands(body, dirs, env, depth + 1))
+                items.extend(consent_commands(body, dirs, env, depth + 1, shell))
         if len(words) == 1 and ASSIGNMENT.match(words[0]):
             k, v = words[0].split("=", 1)
             v = expand(v, env)
@@ -985,7 +955,7 @@ def _consent_part(part, dirs, env, depth, items, seen):
         if depth >= CONSENT_DEPTH:
             items.append((None, where, inner))
         else:
-            items.extend(consent_commands(body, where, inner, depth + 1))
+            items.extend(consent_commands(body, where, inner, depth + 1, True))
 
 
 def _consent_entries(p):
@@ -1262,7 +1232,7 @@ def consent_match(cfg, payload):
             seen.add(key)
             matches.append({"rule": rule, "project": project, "kind": kind, "changes": changes})
 
-    for words, dirs, env in consent_commands(strip_prose(command), [os.path.realpath(cwd)]):
+    for words, dirs, env in consent_commands(_python_prose(_prose_heredocs(command)), [os.path.realpath(cwd)]):
         for d in dirs:
             profs = _consent_resolve(cfg, d)
             if words is None:
