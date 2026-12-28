@@ -1137,7 +1137,17 @@ CONSENT_MATCH = [
     ("push in a subshell, piped", "Bash", _sh("(git push origin main) | tail -3"), A_A, _push_a),
     ("command gh pr merge in a subshell, redirected", "Bash", _sh("(gh pr merge) >merge.log"), A_A, _cmd("gh pr merge")),
     ("push to feature in a subshell, redirected", "Bash", _sh("(git push origin feature) 2>&1"), A_A, None),
-    # ---- a word split over two lines. Red before, by the same probe: the first two rows matched [].
+    # ---- a subshell piped into another: the `)` to take off is the unmatched one, not the last. Red while the last one
+    # was taken: the three rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter
+    # calls: 0)". The control got the same while the group opened behind the pipe was not counted.
+    ("push in a subshell piped into a subshell", "Bash", _sh("(git push origin main) | (tee /tmp/log)"), A_A, _push_a),
+    ("command gh pr merge in a subshell piped into a subshell", "Bash", _sh("(gh pr merge) | (tee /tmp/log)"), A_A,
+     _cmd("gh pr merge")),
+    ("push in a subshell piped into a subshell of two commands", "Bash", _sh("(git push origin main) | (cat; true)"), A_A, _push_a),
+    ("push to feature in a subshell piped into a subshell", "Bash", _sh("(git push origin feature) | (tee /tmp/log)"), A_A, None),
+    ("push after a cd, past two subshells piped (control)", "Bash",
+     lambda w: {"command": "(cd %s; (true) | (true; true); git push origin main)" % w.a}, A_OUT, _push_a),
+    # ---- a word split over two lines. Red before,by the same probe: the first two rows matched [].
     ("push to a branch split over two lines", "Bash", _sh("git push origin ma\\\nin"), A_A, _push_a),
     ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
     ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),

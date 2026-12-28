@@ -457,12 +457,13 @@ def group_marks(seg):
     if s.strip() == "}":
         return "", opens, ["}"]
     s, bare, _ = read_shell(s, clean=True)
-    bare = bare.replace(SUBSTITUTED, "xxx")
-    closes = [")"] * max(0, bare.count(")") - bare.count("("))
-    for _ in closes:  # what follows the last one may be a pipe
-        at = bare.rindex(")")
-        s, bare = s[:at] + " " + s[at + 1:], bare[:at] + " " + bare[at + 1:]
-    return s, opens, closes
+    closes, depth = [], 0
+    for at, c in enumerate(bare.replace(SUBSTITUTED, "xxx")):  # what follows an unmatched one may be a pipe into another group
+        depth += 1 if c == "(" else -1 if c == ")" else 0
+        if depth < 0:
+            s, depth = s[:at] + " " + s[at + 1:], 0
+            closes.append(")")
+    return s, opens + ["("] * depth, closes  # a group opened behind a pipe is closed by a later `)`
 
 
 def ungroup(words):
