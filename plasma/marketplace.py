@@ -69,7 +69,9 @@ def _claude(cmd, cwd=None, timeout=CLAUDE_TIMEOUT):
         return "`claude` is not on PATH"
     try:
         with contextlib.nullcontext(cwd) if cwd else tempfile.TemporaryDirectory(prefix="plasma-marketplace-") as where:
-            r = subprocess.run([exe] + cmd[1:], cwd=where, capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run([exe] + cmd[1:], cwd=where, capture_output=True, text=True, timeout=timeout,
+                               encoding="utf-8", errors="replace",  # not Windows' code page, which lacks some of the bytes `claude` prints
+                               stdin=subprocess.DEVNULL)  # nor the start hook's own input
     except (OSError, subprocess.TimeoutExpired) as e:
         return "%s did not finish (%s)" % (text, type(e).__name__)
     if r.returncode:

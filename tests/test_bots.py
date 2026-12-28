@@ -48,6 +48,11 @@ Seen failing with no install, and with an install planted in a dry-run, in a sec
   FAIL a sync by hand ran `claude plugin install`, want it in a first chat only
 Seen failing with a `!` planted on the line:
   FAIL a failed install says '   ! plugin toy -> `claude` is not on PATH: loads from the next start'
+Seen failing while `plasma update` asked a bots file's plugins whether they have a run open:
+  FAIL busy commands of the bots file that gave no answer = [('bots', 'toyall', 'exit 1')], want []
+Seen failing on Windows while `claude`'s output was read by the code page, and then while it could read the caller's input:
+  FAIL a failed install that printed a sign says '' -- ... AttributeError: 'NoneType' object has no attribute 'strip'
+  FAIL a failed install that printed a sign says "[... exited 1 (\u274ctyped): loads from the next start']" --
 Planted in every run of `write`, each has to fail with its line:
   Plasma's own exemption given to the bots file: deny rules on Plasma's folders in bot-a = 0, want 2 or more
   the skip of links and other projects' folders taken out: the other project's folder was written = True, want False
@@ -366,7 +371,8 @@ def asks_everything():
     path, d = os.path.join(PROJECTS, "bots.claude.json"), os.path.join(MACHINE, "plugins", "toyall")
     store = os.path.join(MACHINE, "credentials", "secrets.json")
     plugin("toyall", settings=True, ignore=True, worktrees=True, permissions_file="permissions.json", scripts=["tool.py"], env={"TOY_SECRET": ""},
-           catalogue=["tool.py"])
+           catalogue=["tool.py"], busy=["busy.py"])
+    write(os.path.join(d, "busy.py"), "raise SystemExit(1)\n")  # as one that needs a checkout answers in a folder that is none
     write(os.path.join(d, "permissions.json"), {"schema": 1, "allow": [{"rule": "Bash(toy-tool:*)", "roles": ["toy"]}]})
     write(os.path.join(d, "tool.py"), "\n")
     write(store, {"TOY_SECRET": "toy-value"})
@@ -386,6 +392,7 @@ def asks_everything():
                  "bots/bot-a/.claude/settings.local.json"])),
         ("keys of bot-a", sorted(doc), ["enabledPlugins", "extraKnownMarketplaces", "permissions"]),
         ("plugins of bot-a", doc.get("enabledPlugins"), {"toyall@toyall": True}),
+        ("busy commands of the bots file that gave no answer", [u for u in plugins.busy()[1] if u[0] == "bots"], []),
         ("permissions of bot-a", (sorted(perms), perms.get("allow")), (["allow", "deny"], OWN_RULES["allow"])),
         ("what the doctor's framework rows look at", [list(plugins._asks(k, "bots")) for k in ("ignore", "settings", "catalogue")], [[]] * 3))
     write(path, bots_file())
@@ -396,10 +403,19 @@ def asks_everything():
 
 def install_fails():
     """The failures of what a failed `claude plugin install` says: no `!` line, which would fail the sync, but why and that the plugin loads
-    later."""
+    later. What `claude` printed is read as UTF-8 whatever the system's code page, and it is given nothing to read."""
     with patched(sysutil, "which", lambda name: None):
         line = marketplace.install("plugin toy", "toy@toy", BOTS)[0]
-    return [] if "not on PATH: loads from the next start" in line and not lib.BANG.match(line) else ["a failed install says %r" % line]
+    bad = [] if "not on PATH: loads from the next start" in line and not lib.BANG.match(line) else ["a failed install says %r" % line]
+    # a sign whose UTF-8 bytes cp1252 cannot decode, then whatever the stand-in could read; a child, to be without Python's UTF-8 mode
+    fakebin.script(BIN, "claude", "import sys\nsys.stderr.buffer.write(b'\\xe2\\x9d\\x8c' + sys.stdin.buffer.read())\nsys.exit(1)\n")
+    code = "from plasma import marketplace; print(ascii(marketplace.install('plugin toy', 'toy@toy', %r)))" % TOY
+    r = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, PYTHONUTF8="0", PYTHONPATH=sandbox.PLASMA), cwd=TOY, input="typed",
+                       capture_output=True, text=True)
+    sandbox.stub_claude(BIN, CALLS)
+    if r"(\u274c): loads from the next start" not in r.stdout:
+        bad.append("a failed install that printed a sign says %r -- %s" % (r.stdout, r.stderr[-700:]))
+    return bad
 
 
 def group_write():
