@@ -196,6 +196,9 @@ def around(a, run):
             unsaved, _, now, held = state()
             left = _memory().get("left", {})
             before = {p for p in unsaved if now.get(p) != held.get(p) and left.get(p, False) != now.get(p)}
+            # A staged change is somebody's too, even when the file itself went back to HEAD's content.
+            staged = _git("status", "--porcelain", "-z", "-uno", "--no-renames").split("\0")
+            before |= {e[3:] for e in staged if e and e[0] != " "}
     except Exception as e:
         why = e
     outer = os.environ.get("PLASMA_WRITE_LOG")

@@ -732,6 +732,15 @@ with contextlib.redirect_stdout(out_):
 check("F6: a folder that became a file", (out_.getvalue().split(" ")[0], w.shows("master", "skills/x"), status(w.stack)),
       ("saved", "elsewhere\n", []))
 
+# F7: a staged change whose file went back to HEAD's content is still somebody's.
+w = World()
+put(w.stack, "config/a.json", "staged by hand\n")
+git(w.stack, "add", "config/a.json")
+git(w.stack, "restore", "--source=HEAD", "--worktree", "config/a.json")
+code, out = run({"config/a.json": "plasma's\n"})
+check("F7: their staged change stays", (git(w.stack, "show", ":config/a.json"), out),
+      ("staged by hand", "! not saved: config/a.json held unsaved changes before this command, so it is yours to commit"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
