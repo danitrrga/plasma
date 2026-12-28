@@ -9,6 +9,10 @@ More than five hundred merged pull requests built the engine. The owner asked on
 - Each change went in as a pull request with one idea, reviewed, with its lines removed and added counted.
 
 ## Decisions
+- Value before deletion. That nobody uses a thing is a question, not a reason: why was it built, what would it give if it were used, and why is it not used (nobody needs it, nobody knows it, no skill tells an agent to, or it is broken)? The answer can be to use it, with a skill, a gate or a default that makes sure of it, to repair it, to keep it for the factory, to join it with something else, or to take it out. Owner, 2026-12-28: "We're not going to simplify for the sake of it. We're just going to simplify what's not needed and not aligned with the main intention of the whole software."
+- Dead code that nothing can reach, copies, and code whose purpose is gone still go. 2026-12-28.
+- Code that is changed anyway puts the work in a function with clear input and output and leaves the command a thin layer over it, so that a later factory can call it too. A direction, not a task: nothing is built for the factory, and no layer that has only a possible future user. 2026-12-28.
+- A proposal to the owner says in plain words what the thing is, what was found, the best argument for keeping it, the best argument against, what to do and how sure that is; a Gemini opinion goes with it. 2026-12-28.
 - Ponytail reviews every area and every pull request before it is ready. Owner, 2026-12-28.
 - One Gemini review for each pull request, near its end, never two at once; always Gemini 4 Neon. Owner, 2026-12-28: Neon for every review, Helium for a light second view, Carbon for nothing.
 - The heavy work is Claude's. Owner, 2026-12-28: "We have a ton of Claude tokens".
