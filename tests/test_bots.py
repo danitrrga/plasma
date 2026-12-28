@@ -469,10 +469,17 @@ def uninstalled(case):
 
 
 def group_uninstall():
+    from plasma import uninstall  # here, not at the top, as in uninstalled()
     bad = [line for case in ("deleted", "everything") for line in uninstalled(case)]
+
+    # Seen failing: "the uninstall of a live bots file says = '...: set "frozen": true in config/projects/bots.claude.json, or delete it, first'".
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = uninstall.main(argparse.Namespace(project="bots", integration=None, apply=True))
+    if code != 1 and code != 2 or "delete config/projects/bots.claude.json first" not in out.getvalue() or "frozen" in out.getvalue():
+        bad.append("the uninstall of a live bots file says = %r (exit %s), want it to say 'delete config/projects/bots.claude.json first'" % (out.getvalue(), code))
     # Seen failing on Windows: "whether another checkout's session-start row is this one's = ValueError, want False": one spelling
     # of the row's words is `-P C:\...`, which is no path.
-    from plasma import uninstall
     for whose, root, wanted in (("another checkout's", os.path.join(TOY, "elsewhere"), False), ("this checkout's", lib.ROOT, True)):
         try:
             got = uninstall._session_start({"command": sys.executable, "args": ["-P", os.path.join(root, "bin", "plasma"), "session-start"]})

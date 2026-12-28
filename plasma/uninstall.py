@@ -241,8 +241,9 @@ class Scope:
         # Who owns an ignore block of this project: its claims carry the project's `project` (else its name).
         self.owners = {a.project, (prof or {}).get("project") or a.project} if a.project else set()
         if prof is not None and not prof.get("frozen"):
-            self.refusal = ("%s is a live project, which the next plasma sync writes again: set \"frozen\": true in "
-                            "config/projects/%s.claude.json, or delete it, first" % (a.project, a.project))
+            self.refusal = "%s is a live project, which the next plasma sync writes again: %s" % (a.project, (
+                "delete config/projects/%s.claude.json first" if lib.is_bots(prof) else
+                "set \"frozen\": true in config/projects/%s.claude.json, or delete it, first") % a.project)
         on_claude = (claims or {}).get(CLAUDE_JSON, [])
         if a.project and prof is None:  # gone: its paths are where its claims are
             keys = set(mcp.recorded(on_claude, {a.project}, []))

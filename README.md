@@ -239,7 +239,7 @@ project with `shared` pointing at it), so a `git pull` brings later changes of t
 not yours to edit through Plasma.
 
 On Windows Plasma writes Claude Code's hooks in exec form (the Python that runs Plasma, no shell), renders its deny rules in the form
-Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project it manages (Claude uses Git Bash, whose commands
+Windows' Claude Code honours, denies Claude Code's PowerShell tool in every project it manages, not below a bots file (Claude uses Git Bash, whose commands
 the guard reads) and keeps secret files private to your account. Profiles (`plasma start @NAME`), the toolchain and the memory check run there too.
 What stays Linux-only for now: the consent window, skill-bench, the shell completion and the prune timer (on Windows a scheduled task, see
 [Cleaning up](#cleaning-up)); `plasma doctor` says so. What each harness gets is in `docs/harness-support.md`, and every command and doctor row is

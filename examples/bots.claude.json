@@ -11,8 +11,12 @@
       "Bash(rm -* ~/)",
       "Bash(rm -* ~/\\*)",
       "Bash(rm -* *$HOME)",
+      "Bash(rm -* *$HOME/)",
+      "Bash(rm -* *$HOME/\\*)",
       "Bash(gh auth token*)",
-      "Bash(git credential fill*)"
+      "Bash(git credential fill*)",
+      "PowerShell(gh auth token*)",
+      "PowerShell(git credential fill*)"
     ]
   }
 }
