@@ -29,7 +29,8 @@
     {"what": "a memo for lib.projects", "why": "plasma/lib.py is a file of the highest class; a change of its own when it is worth it"},
     {"what": "asking GitHub for several repositories side by side", "why": "the gain is not measured"}
   ],
-  "later": []
+  "later": [],
+  "security_review": false
 }
 ---
 
