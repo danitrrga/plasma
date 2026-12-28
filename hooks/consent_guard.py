@@ -416,8 +416,8 @@ def nested_bodies(words, shells=NESTING_SHELLS):
 
 
 # A redirect: the descriptor in front, the operator and the target. Matched on read_shell's mask, where a quoted target
-# has no blank.
-REDIRECT = re.compile(r"(?:(?<![^\s;&|()])\d+|(?<!&)&)?(?:<<<|<<-?|<>|[<>]&|>>|>\||[<>])[ \t]*(?:\$\(\)|[^\s;&|<>()])*")
+# has no blank. A here-string's `<<<` is matched alone: its word is no file name but text a shell may run.
+REDIRECT = re.compile(r"(?:(?<![^\s;&|()])\d+|(?<!&)&)?(?:<<<|(?:<<-?|<>|[<>]&|>>|>\||[<>])[ \t]*(?:\$\(\)|[^\s;&|<>()])*)")
 STAGE_SPLIT = re.compile(SEGMENT_SPLIT.pattern + "|" + PIPE.pattern)
 
 UNREADABLE_DIR = re.compile(r"[$`*?\[{(]")
