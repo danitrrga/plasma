@@ -270,7 +270,8 @@ plasma update
 It brings the engine (`~/.plasma/engine`), your plugins, your stack (when `~/stack` is a git repository) and the tools of
 `config/toolchain.json` to their newest version, writes the setup of every project again and checks it with `plasma doctor`. With nothing
 new it still writes and checks, so running it again finishes an update that was cut off. `plasma update --dry-run` shows what would move and
-writes nothing.
+writes nothing. A tool, a pip library and an online skill have to be out a day first (`minimum_release_age_days` in `config/plasma.json`,
+`0` for at once); a younger version is held, and its line says until when. The engine and the plugins do not wait.
 
 - **It goes back by itself.** When the new version is broken, the engine, the plugins and the stack return to the version you had, and the
   command prints the checks that failed and exits 1. A problem you had before the update does not count. A tool that does not install is
@@ -539,7 +540,7 @@ plasma run @NAME "PROMPT" [--model M] [--cwd DIR] [--permission-mode MODE] [--ti
 plasma shim [--shell fish|zsh|bash] | --check @NAME         print a shell function `claude`: `claude @NAME` runs `plasma start @NAME` when this project offers that profile (or it is the default label); any other `claude`, `claude @notes.md` (a file mention) included, is the real one, and a plain `claude` is never wrapped nor probed (the probe costs about 33 ms), so in a project with profiles it starts the default as before
 plasma completion fish|zsh|bash                          print the completion script of a shell (nothing is installed): commands and flags from the parser, and the projects, this directory's `@` profiles and the `--on`/`--off` values (`plasma config --names`) asked of `plasma` at each tab; `claude @` completes too, every other `claude` word is left to what completed it before
 plasma lock [--apply]                                        record the versions mise does not install (plugins, outside skills, MCP packages)
-plasma update [--dry-run]                                    everything to its newest version (the engine, the plugins, the stack and the tools), the setup written and checked, and back to the old version when the new one is broken; `--dry-run` shows what would move and writes nothing (see Updating Plasma)
+plasma update [--dry-run]                                    everything to its newest version (the engine, the plugins, the stack and the tools, a tool once its release is old enough), the setup written and checked, and back to the old version when the new one is broken; `--dry-run` shows what would move and writes nothing (see Updating Plasma)
 plasma update NAME... [--apply]                              only these: an entry of config/toolchain.json, a plugin or `plasma` (the engine); a dry-run unless `--apply`
 plasma update --check [--md]                                 the toolchain pins and the lock as they are now, for release notes (asks upstream nothing)
 plasma lint [--root DIR] --all                               personal data in the files the engine publishes (--root: another repository's)

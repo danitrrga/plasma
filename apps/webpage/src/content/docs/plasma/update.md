@@ -3,7 +3,7 @@ title: Update Plasma
 description: Update Plasma, your stack, plugins, pinned tools, and online skills, or go back to an earlier version of any part.
 ---
 
-Nothing in Plasma updates on its own. One command, `plasma update`, updates every part to its latest version, writes the setup for all your projects again, and checks it. If the updated version is broken, Plasma reverts to the version you had.
+Nothing in Plasma updates on its own. One command, `plasma update`, updates every part to its latest version (for some parts, once that version is [old enough](#new-versions-wait)), writes the setup for all your projects again, and checks it. If the updated version is broken, Plasma reverts to the version you had.
 
 ## Update everything
 
@@ -75,6 +75,23 @@ Open sessions keep running. Restart them to pick up the updated version.
 For your stack, updating pulls in changes you pushed from another computer.
 
 `plasma update` does not update Claude Code, Codex, Antigravity, `mise`, Claude Code plugins, your own skills, or copies from `plasma import`. Use `plasma import SRC --update` for imported copies, and `plasma sync` after editing your own settings; see [Projects and sync](/docs/projects-and-sync/).
+
+## New versions wait
+
+A tool, a Python package or an online skill has to be out for a day before `plasma update` installs it. Set the number of days with [`minimum_release_age_days`](/docs/stack-settings/#minimum_release_age_days) in `~/stack/config/plasma.json`; `0` installs at once. A version that is still too young stays where it is, and its line says until when:
+
+```text
+jq  skipped, held at 1.8.0: 1.8.2 was released YYYY-MM-DD, may come YYYY-MM-DD
+```
+
+`1` means 24 hours, and the days printed are in UTC. The rest of the update goes on as usual, and a held version is not a failure.
+
+- A tool moves to the newest version that is old enough, as `mise` answers, so it can move to a version in between. Its line then ends with the newer one that waits.
+- A Python package or an online skill waits for its newest version and never takes an older one in between. A skill repository with a new commit every day stays where it is until it pauses that long.
+- Plasma itself, Apex and other plugins do not wait.
+- A version that comes without a date does not wait, and a `mise` older than 2026.4.22 does not hold tools back. The date of a skill's commit is set by whoever makes it.
+
+When you need the newest version of one tool at once, add `"options": {"minimum_release_age": "0s"}` to its entry in `~/stack/config/toolchain.json`, run `plasma toolchain --fix`, then `plasma update`. This is `mise`'s own option for one tool.
 
 ## Update one part
 
