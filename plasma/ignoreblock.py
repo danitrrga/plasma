@@ -18,7 +18,7 @@ negates:
     /.apex/**/ui-walk/        a UI walk's run folders (findings, earlier/, scratch, downloads) stay out of git, as
                              `apex docs commit` skips them; after the `!` lines, because git cannot re-include a file
                              under an ignored directory
-    /.claude/<plugin>.json   generated; it used to be one claimed line of its own, which the block folds in
+    /.claude/<plugin>.json   generated
     /.claude/worktrees/      where the framework creates its worktrees
     # END PLASMA-APEX
 
@@ -292,22 +292,6 @@ def check(ppath, plugin):
     return None if lay is None else _outcome(lay, plugin)
 
 
-def _claimed_line(file, line, text):
-    """True when `file`'s record holds the ignore line `line` as plasma's own (part framework) and a line of `text`
-    is it now: the single line an earlier plasma wrote for the generated file."""
-    for c in owned.previous(file, PART)[0]:
-        if owned.is_line(c) and c["at"][1] == line:
-            return owned.current(file, c, text)[0]
-    return False
-
-
-def _without_lines(text, line, tag=""):
-    """`text` minus the lines equal to `line` that lie outside the block."""
-    s = gitblock.span(text, tag)
-    return "".join(l for i, l in enumerate(text.splitlines(keepends=True))
-                   if l.strip() != line or (s is not None and s[0] <= i <= s[1]))
-
-
 def _fix(repo_owned):
     if repo_owned:
         return ("a rule of the repo's own .gitignore ranks above .git/info/exclude, so the project must carry the block itself: "
@@ -395,17 +379,14 @@ def ensure(apply, ppath, plugin, repo_owned, owner):
         return Out(False, ["   ! framework -> %s:%d: %s -- the file is left as it is, and so is the framework in this project"
                            % (lib.short(target), err[0], err[1])])
     bl = gitblock.lines_for(plugin, prefix, tag)
-    old = "/" + prefix + entry if repo_owned else entry
-    folded = _claimed_line(target, old, text)
-    body = _without_lines(text, old, tag) if folded else text
-    has = gitblock.span(body, tag) is not None
+    has = gitblock.span(text, tag) is not None
 
     def outcome(t):
         """What git answers when the file being written reads `t`."""
         return _outcome(lay._replace(exclude=t) if repo_owned else lay._replace(chain={**lay.chain, at: t}), plugin)
 
     notes = []
-    if repo_owned and not has and not folded:
+    if repo_owned and not has:
         wrong = outcome(text)
         if wrong is None:
             return _cannot(ppath)
@@ -413,9 +394,9 @@ def ensure(apply, ppath, plugin, repo_owned, owner):
             # The repo's own rules already give the wanted answer: nothing for this clone to add.
             return Out(True, ["   framework -> %s PLASMA-APEX block (already current: the repo's own ignore rules give the wanted answer, "
                               "nothing to add in .git/info/exclude)" % lib.short(target)])
-    if has and gitblock.held(body, tag) != gitblock.text_of(bl):
+    if has and gitblock.held(text, tag) != gitblock.text_of(bl):
         notes.append("the block differed from what plasma writes: rewritten (everything between the markers is plasma's)")
-    new = gitblock.replace(body, bl, tag) if has else gitblock.append(body, bl)
+    new = gitblock.replace(text, bl, tag) if has else gitblock.append(text, bl)
     wrong = outcome(new)
     if wrong is None:
         return _cannot(ppath)
@@ -427,8 +408,6 @@ def ensure(apply, ppath, plugin, repo_owned, owner):
         wrong = outcome(new)
         if wrong is None:
             return _cannot(ppath)
-    if folded:
-        notes.append("folded the single %s line into it" % old)
     wrote = new != text
     verb = "update" if has else "create"
     state = "already current" if not wrote else verb[:-1] + "ed" if apply else "would " + verb
@@ -437,7 +416,7 @@ def ensure(apply, ppath, plugin, repo_owned, owner):
     if apply and wrote:
         os.makedirs(os.path.dirname(target), exist_ok=True)
         lib.write_text(target, new, mode="keep" if cur is not None else None)
-    owned.claim_ignore_block(apply, target, bl, PART, owner, wrote, (old,) if folded else (), tag)
+    owned.claim_ignore_block(apply, target, bl, PART, owner, wrote, tag=tag)
     lines = ["   framework -> %s PLASMA-APEX block (%s%s)" % (lib.short(target), state, "".join("; " + n for n in notes))]
     if wrong:
         lines.append("   ! framework -> %s: after the block %s -- %s" % (lib.short(ppath), _says(wrong), advice(wrong, repo_owned)))
