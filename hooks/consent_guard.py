@@ -885,7 +885,7 @@ def consent_commands(text, dirs, env=None, depth=0, shell=False):
     the variables it sees); (None, dirs, env) stands for a nested body deeper than CONSENT_DEPTH. The
     directories follow `cd` as the shell does: after `cd X &&` the command is in X, and after `cd X ;` it
     may be in X or where it was, because a cd that fails changes nothing. `shell`: a shell runs what text prints."""
-    text = CONTINUATION.sub(" ", drop_comments(text))
+    text = CONTINUATION.sub("", drop_comments(text))
     items, seen = [], set()
     blind = (SEGMENT_SPLIT.split(text), SEGMENT_SPLIT.findall(text))
     substitutions = [m for m in shell_marks(text, shell=shell)[0] if m[0] == "$"]
@@ -1220,7 +1220,7 @@ def consent_match(cfg, payload):
             ew = [] if e.startswith("mcp__") else (split_words(e) or e.split())
             if ew:
                 needles.append(os.path.basename(ew[0]))
-    if not any(n in t for n in needles for t in (command, re.sub(r"['\"\\]", "", command))):
+    if not any(n in t for n in needles for t in (command, re.sub(r"\\\r?\n|['\"\\]", "", command))):
         return []
     push_rule, cmd_rule = rule_of.get("production.branches"), rule_of.get("production.commands")
     matches, seen = [], set()

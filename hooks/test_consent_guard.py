@@ -1118,6 +1118,11 @@ CONSENT_MATCH = [
     ("push in a subshell, piped", "Bash", _sh("(git push origin main) | tail -3"), A_A, _push_a),
     ("command gh pr merge in a subshell, redirected", "Bash", _sh("(gh pr merge) >merge.log"), A_A, _cmd("gh pr merge")),
     ("push to feature in a subshell, redirected", "Bash", _sh("(git push origin feature) 2>&1"), A_A, None),
+    # ---- a word split over two lines. Red before, by the same probe: the first two rows matched [].
+    ("push to a branch split over two lines", "Bash", _sh("git push origin ma\\\nin"), A_A, _push_a),
+    ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
+    ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),
+    ("push to feature split over two lines", "Bash", _sh("git push origin fea\\\nture"), A_A, None),
     # ---- an MCP tool that writes to production
     ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),
