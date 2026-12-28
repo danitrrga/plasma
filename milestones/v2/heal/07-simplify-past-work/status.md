@@ -8,10 +8,10 @@ Paused on 28 December until there is room for more agents again. Where each part
 - `10`: pull request 615, its checks are green. Next: `apex wave close`, which was stopped before any reviewer started.
 - `09`: pull request 613, its second round is in and its checks are green. Next: `apex wave close` with a security review.
 - `12-metrics-are-tested`: pull request 616, its checks are green. Next: `apex wave close`.
-- `13-update-waits-for-new-releases`: with its executor. Next: its gate.
+- `13-update-waits-for-new-releases`: pull request 617, its checks are green. Next: `apex wave close`.
 - `14`: planned, its worktree is made. Next: `apex wave run`.
-- Then two more weaknesses parts, in the personal-data check and in the benches, and the simplifications by area.
-- Every part that seemed unused was weighed again by what it would give if it were used: 25 decisions for the owner. A second model family gives its opinion on them next.
+- Then two more parts for weaknesses, in the personal-data check and in the benches, and the simplifications by area.
+- Every part that seemed unused was weighed again by what it would give if it were used: 25 decisions for the owner. A second model family has read them and the code; its corrections are taken up.
 
 The repairs of weaknesses have their plans off this branch until they are merged.
 
