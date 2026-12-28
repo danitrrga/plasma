@@ -465,6 +465,13 @@ code, out = run({"config/b.json": "2\n"}, code=3)
 stacksave._scan = scan
 check("F10: interrupted", (code, out), (3, "! not saved: interrupted"))
 
+# F11: a folder of the stack that is its own repository is named, not passed over.
+w = World()
+os.makedirs(os.path.join(w.stack, "skills", "n"))
+git(os.path.join(w.stack, "skills", "n"), "init", "-q")
+put(w.stack, "skills/n/SKILL.md", "n\n")
+check("F11: the doctor names it", (row()[0], "skills/n/" in row()[2]), ("WARN", True))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

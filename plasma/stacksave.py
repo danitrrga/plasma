@@ -123,10 +123,12 @@ def _waiting():
 
 def state():
     """(the stack's paths that are not saved, those that differ from HEAD and wait in the pull request). A path is saved when what
-    it holds is what HEAD or REF holds; an ignored file is not looked at."""
-    paths = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e and not e.endswith("/")]
+    it holds is what HEAD or REF holds; an ignored file is not looked at. A path ending in / is a folder that is its own git
+    repository: nothing in it is ever saved."""
+    listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
+    paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
     if not paths:
-        return [], []
+        return nested, []
     head, kept = _rev("HEAD"), _waiting()
     with _index(head, paths, "--info-only") as env:  # no object written: reading the state changes nothing in the repository
         now = {path: "%s %s" % tuple(meta.split()[:2])
@@ -134,7 +136,7 @@ def state():
     held = _tree(head)
     changed = [p for p in paths if now.get(p) != held.get(p)]
     waits = [p for p in changed if p in kept and kept[p] == now.get(p)]
-    return sorted(set(changed) - set(waits)), sorted(waits)
+    return sorted(set(changed) - set(waits) | set(nested)), sorted(waits)
 
 
 def _names(paths):
@@ -204,6 +206,8 @@ def _save(a, lines, before, why):
         trees = tuple(k + "/" for k in (_key(p) for what, p in lines if what == "rmtree") if k)
         mine, theirs = [], []
         for path in state()[0]:
+            if path.endswith("/"):
+                continue
             key = os.path.normcase(path).replace("\\", "/")
             if path == own:
                 mine.append(path)
@@ -395,7 +399,8 @@ def row():
     files = len([p for p in _git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if p])
     unsaved, waiting = state()
     if unsaved:
-        return lib.Result("WARN", name, "not saved: %s -- plasma sync --apply NAME saves a project file, git the rest" % _names(unsaved))
+        own = " (a folder ending in / is its own git repository)" if any(p.endswith("/") for p in unsaved) else ""
+        return lib.Result("WARN", name, "not saved: %s%s -- plasma sync --apply NAME saves a project file, git the rest" % (_names(unsaved), own))
     if not files:
         return lib.Result("SKIP", name, lib.NOT_ARMED + "the stack holds no file")
     return lib.Result("PASS", name, "looked at %d file(s), each is saved%s" % (
