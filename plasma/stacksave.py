@@ -163,7 +163,8 @@ def state():
     repository: nothing in it is ever saved."""
     listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
-    head, kept = _rev("HEAD"), _waiting()
+    from . import guard
+    head, kept = _rev("HEAD"), _waiting() if guard._plugin_flag(lib.STACK) else {}  # unprotected, REF only marks what is ours to push
     paths = sorted(set(paths) | set(kept))
     if not paths:
         return nested, [], {}, {}
@@ -382,7 +383,8 @@ def _commit(cmd, paths):
     message = "plasma %s: %s" % (cmd, _names(paths))
 
     frozen, head, upstream = _scanned(paths), _rev("HEAD"), _rev("@{u}")
-    local = upstream and _git("rev-list", upstream + "..HEAD")
+    # Every commit the upstream lacks is plasma's: there is none, or HEAD is the one it last left in REF for this reason.
+    ours = upstream and (not _git("rev-list", upstream + "..HEAD") or head == _rev(REF))
     # `git commit` of a scratch index: the commit holds what was scanned, its hooks run, and what somebody staged stays staged.
     with _index(head) as env:
         _stage(frozen, **env)
@@ -390,10 +392,12 @@ def _commit(cmd, paths):
     if r.returncode:
         raise Unsaved("git commit: %s" % _said(r))
     _stage(frozen)
+    if ours:
+        _git("update-ref", REF, "HEAD")
     done = "saved  %s (committed" % _names(paths)
     if not upstream:
         return done + ", not pushed: the branch has no upstream)"
-    if local:
+    if not ours:
         return done + ", not pushed: the branch had local commits before)"
     r = _try("push", "-q", remote, "HEAD:" + theirs)
     return done + (", not pushed: %s)" % _said(r) if r.returncode else " and pushed)")

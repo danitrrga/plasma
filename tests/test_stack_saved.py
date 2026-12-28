@@ -555,6 +555,15 @@ except stacksave.Unsaved:
 stacksave.TIMEOUT = limit
 check("F8: the whole group ends at the limit", (said, os.path.exists(done)), ("unsaved", False))
 
+# F9: a push that failed once goes with the next save.
+w = World()
+git(w.stack, "remote", "set-url", "origin", os.path.join(TOY, "nowhere.git"))
+run({"config/b.json": "2\n"})
+git(w.stack, "remote", "set-url", "origin", w.remote)
+code, out = run({"config/a.json": "2\n"})
+check("F9: plasma's own unpushed commit is pushed with the next", (out, w.shows("master", "config/b.json"), w.shows("master", "config/a.json")),
+      ("saved  config/a.json (committed and pushed)", "2\n", "2\n"))
+
 # F10: Ctrl+C during the save leaves the command's exit code.
 w = World()
 
