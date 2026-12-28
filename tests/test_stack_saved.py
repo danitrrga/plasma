@@ -444,6 +444,24 @@ w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:
 code, out = run({"package-lock.json": "token = \"%s\"\n" % TOKEN})
 check("F3: nor another file whose name ends the entry", w.shows("master", "package-lock.json"), None)
 
+# F4: what is committed is what was scanned.
+scan = stacksave._scan
+for protected in (False, True):
+    w = World(protected=protected)
+    put(w.stack, "config/staged.json", "staged\n")
+    git(w.stack, "add", "config/staged.json")
+
+    def late(*args, _w=w):
+        scan(*args)
+        put(_w.stack, "config/b.json", "the token is %s\n" % TOKEN)
+
+    stacksave._scan = late
+    run({"config/b.json": "2\n"})
+    stacksave._scan = scan
+    check("F4 protected=%s: the scanned bytes are saved" % protected, w.shows(w.branch() if protected else "master", "config/b.json"), "2\n")
+    check("F4 protected=%s: the disk and the staged file stay" % protected,
+          (TOKEN in read(w.stack, "config/b.json"), "A  config/staged.json" in status(w.stack)), (True, True))
+
 # F7: with --json stdout is the command's alone.
 w = World()
 err, out_ = io.StringIO(), io.StringIO()
@@ -464,7 +482,6 @@ except stacksave.Unsaved:
 stacksave.TIMEOUT = limit
 check("F8: the whole group ends at the limit", (said, os.path.exists(done)), ("unsaved", False))
 
-scan = stacksave._scan
 # F10: Ctrl+C during the save leaves the command's exit code.
 w = World()
 

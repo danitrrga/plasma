@@ -65,7 +65,7 @@ def _said(r):
 
 
 def _try(*args, data=b"", **env):
-    return _run(["git", "--no-optional-locks", "-C", lib.STACK] + list(args), lib.STACK, data, GIT_LITERAL_PATHSPECS="1", **env)
+    return _run(["git", "--no-optional-locks", "-C", lib.STACK] + list(args), lib.STACK, data, **env)
 
 
 def _git(*args, data=b"", **env):
@@ -97,14 +97,28 @@ def _tree(rev):
 
 
 @contextlib.contextmanager
-def _index(rev, paths, *flags):
-    """The environment of a scratch index that holds the commit `rev` with `paths` as they stand on disk (gone when they are)."""
+def _index(rev):
+    """The environment of a scratch index that holds the commit `rev` (nothing for None)."""
     with tempfile.TemporaryDirectory(prefix="plasma-index-", ignore_cleanup_errors=True) as room:
         env = {"GIT_INDEX_FILE": os.path.join(room, "index")}
         if rev:
             _git("read-tree", rev, **env)
-        _git("update-index", "--add", "--remove", *flags, "-z", "--stdin", data=_nul(paths), **env)
         yield env
+
+
+def _read(rev, paths, *flags):
+    """{path: "mode sha" or None when it is gone} of `paths` as they stand on disk, for a repository at the commit `rev`."""
+    with _index(rev) as env:
+        _git("update-index", "--add", "--remove", *flags, "-z", "--stdin", data=_nul(paths), **env)
+        now = {path: "%s %s" % tuple(meta.split()[:2])
+               for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
+    return {p: now.get(p) for p in paths}
+
+
+def _stage(entries, **env):
+    """Puts `entries` ({path: "mode sha" or None}) into the index `env` names, the checkout's own without one; no file is read."""
+    zero = "0 " + "0" * len(_git("hash-object", "--stdin").strip())
+    _git("update-index", "-z", "--index-info", data=b"".join(os.fsencode("%s\t%s\0" % (v or zero, p)) for p, v in entries.items()), **env)
 
 
 def _waiting():
@@ -130,9 +144,7 @@ def state():
     if not paths:
         return nested, []
     head, kept = _rev("HEAD"), _waiting()
-    with _index(head, paths, "--info-only") as env:  # no object written: reading the state changes nothing in the repository
-        now = {path: "%s %s" % tuple(meta.split()[:2])
-               for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
+    now = _read(head, paths, "--info-only")  # no object written: reading the state changes nothing in the repository
     held = _tree(head)
     changed = [p for p in paths if now.get(p) != held.get(p)]
     waits = [p for p in changed if p in kept and kept[p] == now.get(p)]
@@ -216,7 +228,6 @@ def _save(a, lines, before, why):
         if theirs:
             say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
         if mine:
-            _scan(mine)
             say(_commit(a.cmd, mine), flush=True)
     except Unsaved as e:
         say("! not saved: %s" % e)
@@ -237,16 +248,38 @@ def _gitleaks(room, names):
     raise Unsaved("%s: no gitleaks (neither mise nor a gitleaks on PATH starts it), so no secret was looked for" % _names(names))
 
 
-def _scan(paths):
-    """Unsaved, naming the file and never the value, when one of `paths` may hold a secret."""
+def _blobs(shas):
+    """{sha: its bytes} of the repository's objects."""
+    r = _try("cat-file", "--batch", data="".join(s + "\n" for s in shas).encode())
+    if r.returncode:
+        raise Unsaved("git cat-file: %s" % _said(r))
+    out, rest = {}, r.stdout
+    for sha in shas:
+        head, rest = rest.split(b"\n", 1)
+        size = int(head.split()[2])
+        out[sha], rest = rest[:size], rest[size + 1:]
+    return out
+
+
+def _scanned(paths):
+    """What `paths` hold, written into the repository once and looked at for secrets: what is committed is these objects."""
+    frozen = _read(_rev("HEAD"), paths)
+    _scan(frozen)
+    return frozen
+
+
+def _scan(frozen):
+    """Unsaved, naming the file and never the value, when what `frozen` holds may be a secret."""
     from . import stack_io
-    present = [p for p in paths if os.path.lexists(os.path.join(lib.STACK, p))]
-    if not present:
+    shas = {p: v.split()[1] for p, v in frozen.items() if v and not v.startswith("160000")}
+    if not shas:
         return
+    blobs = _blobs(list(shas.values()))
+    data = {p: blobs[sha] for p, sha in shas.items()}
+    present = list(data)
     if REGISTRY in present:
         try:
-            with open(os.path.join(lib.STACK, REGISTRY), encoding="utf-8") as fh:
-                servers = json.load(fh)["servers"]
+            servers = json.loads(data[REGISTRY].decode("utf-8"))["servers"]
             found = [f for f in (stack_io.literal_secret(n, d) for n, d in servers.items() if isinstance(d, dict)) if f]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise Unsaved("%s cannot be read, so it was not looked at for secrets" % REGISTRY)
@@ -254,15 +287,9 @@ def _scan(paths):
             raise Unsaved("%s holds a secret written out at %s; write it as ${VAR}" % (REGISTRY, found[0]))
     with tempfile.TemporaryDirectory(prefix="plasma-scan-", ignore_cleanup_errors=True) as room:
         files, report = os.path.join(room, "files"), os.path.join(room, "report.json")
-        data = {}
         for p in present:
-            source, copy = os.path.join(lib.STACK, p), os.path.join(files, p)
+            copy = os.path.join(files, p)
             os.makedirs(os.path.dirname(copy), exist_ok=True)
-            if os.path.islink(source):
-                data[p] = os.fsencode(os.readlink(source))
-            else:
-                with open(source, "rb") as fh:
-                    data[p] = fh.read()
             with open(copy, "wb") as fh:
                 fh.write(data[p])
         listed = set()
@@ -320,13 +347,15 @@ def _commit(cmd, paths):
     if guard._plugin_flag(lib.STACK):
         return _pull_request(branch, remote or "origin", paths, message)
 
-    upstream = _rev("@{u}")
+    frozen, head, upstream = _scanned(paths), _rev("HEAD"), _rev("@{u}")
     local = upstream and _git("rev-list", upstream + "..HEAD")
-    _git("update-index", "--add", "--remove", "-z", "--stdin", data=_nul(paths))
-    r = _try("commit", "-q", "-m", message, "--", *paths)
+    # `git commit` of a scratch index: the commit holds what was scanned, its hooks run, and what somebody staged stays staged.
+    with _index(head) as env:
+        _stage(frozen, **env)
+        r = _try("commit", "-q", "-m", message, **env)
     if r.returncode:
-        _try("reset", "-q", "--", *paths)
         raise Unsaved("git commit: %s" % _said(r))
+    _stage(frozen)
     done = "saved  %s (committed" % _names(paths)
     if not upstream:
         return done + ", not pushed: the branch has no upstream)"
@@ -367,7 +396,8 @@ def _pull_request(branch, remote, paths, message):
     # Open, or never seen as a pull request and not yet in HEAD: go on top of it. Merged or closed: start again from HEAD.
     pending = ref and (opened or not contained and not any(p["headRefOid"] == ref for p in prs or ()))
     parent = ref if pending else head
-    with _index(parent, paths) as env:
+    with _index(parent) as env:
+        _stage(_scanned(paths), **env)
         tree = _git("write-tree", **env).strip()
     commit = _git("commit-tree", tree, "-p", parent, "-m", message).strip()
     there = (_git("ls-remote", remote, "refs/heads/" + name).split() or [""])[0]
