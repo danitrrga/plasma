@@ -254,7 +254,9 @@ def _save(a, lines, before, why):
         if theirs:
             say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
         if mine:
-            say(_commit(a.cmd, mine), flush=True)
+            line = _commit(a.cmd, mine, say)
+            if line:  # None: every file was refused, each in a line of its own
+                say(line, flush=True)
     except Unsaved as e:
         say("! not saved: %s" % e)
     except KeyboardInterrupt:  # the command had ended: its exit code stands
@@ -287,30 +289,31 @@ def _blobs(shas):
     return out
 
 
-def _scanned(paths):
+def _scanned(paths, say):
     """What `paths` hold, written into the repository once and looked at for secrets: what is committed is these objects."""
     frozen = _read(_rev("HEAD"), paths)
-    _scan(frozen)
+    _scan(frozen, say)
     return frozen
 
 
-def _scan(frozen):
-    """Unsaved, naming the file and never the value, when what `frozen` holds may be a secret."""
+def _scan(frozen, say):
+    """Takes out of `frozen` each file whose content may hold a secret, and names it, never the value."""
     from . import stack_io
     shas = {p: v.split()[1] for p, v in frozen.items() if v and not v.startswith("160000")}
     if not shas:
         return
     blobs = _blobs(list(shas.values()))
     data = {p: blobs[sha] for p, sha in shas.items()}
-    present = list(data)
+    present, refused, hits = list(data), {}, {}  # hits: {path: {its .gitleaksignore entry: the rule}}
     if REGISTRY in data:
         try:
             servers = json.loads(data[REGISTRY].decode("utf-8"))["servers"]
             found = [f for f in (stack_io.literal_secret(n, d) for n, d in servers.items() if isinstance(d, dict)) if f]
         except (ValueError, KeyError, TypeError, AttributeError):
-            raise Unsaved("%s cannot be read, so it was not looked at for secrets" % REGISTRY)
-        if found:
-            raise Unsaved("%s holds a secret written out at %s; write it as ${VAR}" % (REGISTRY, found[0]))
+            refused[REGISTRY] = "cannot be read, so it was not looked at for secrets"
+        else:
+            if found:
+                refused[REGISTRY] = "holds a secret written out at %s; write it as ${VAR}" % found[0]
     with tempfile.TemporaryDirectory(prefix="plasma-scan-", ignore_cleanup_errors=True) as room:
         files, report = os.path.join(room, "files"), os.path.join(room, "report.json")
         for p in present:
@@ -343,7 +346,8 @@ def _scan(frozen):
             return findings
 
         for found in looked(["dir", ".", "--gitleaks-ignore-path", "."], files):
-            raise Unsaved("%s holds a secret (gitleaks rule %s)" % (found["File"].replace("\\", "/"), found["RuleID"]))
+            name = found["File"].replace("\\", "/")
+            hits.setdefault(name, {})["%s:%s:%d" % (name, found["RuleID"], found["StartLine"])] = found["RuleID"]
         # `dir` passes some files over by their name (a lockfile): their text once more, as githooks/gitleaks.sh does, with a blank
         # line after each line so gitleaks cuts no token, and blanks in front so it takes no text for a binary file. Its entries of
         # .gitleaksignore do not reach this pass, so a finding is dropped here when `file:rule:line` is one of them, whole.
@@ -354,11 +358,18 @@ def _scan(frozen):
         for found in looked(["stdin"], room, text):
             line = found["StartLine"] - 1
             start, name = [s for s in starts if s[0] <= line][-1]
-            if "%s:%s:%d" % (name, found["RuleID"], (line - start) // 2 + 1) not in listed:
-                raise Unsaved("%s holds a secret (gitleaks rule %s)" % (name, found["RuleID"]))
+            entry = "%s:%s:%d" % (name, found["RuleID"], (line - start) // 2 + 1)
+            if entry not in listed:
+                hits.setdefault(name, {})[entry] = found["RuleID"]
+    for name, found in hits.items():
+        refused.setdefault(name, "holds a secret (gitleaks rule %s); if it is none, add to .gitleaksignore: %s"
+                           % (", ".join(sorted(set(found.values()))), ", ".join(sorted(found))))
+    for p in sorted(refused):
+        del frozen[p]
+        say("! not saved: %s %s" % (p, refused[p]))
 
 
-def _commit(cmd, paths):
+def _commit(cmd, paths, say):
     """Saves `paths`; the line that says where."""
     from . import guard
     r = _try("symbolic-ref", "-q", "--short", "HEAD")
@@ -370,10 +381,13 @@ def _commit(cmd, paths):
         raise Unsaved("a merge or a rebase is in progress in the stack")
     remote, theirs = (os.fsdecode(_try("config", "branch.%s.%s" % (branch, k)).stdout).strip() for k in ("remote", "merge"))
     if guard._plugin_flag(lib.STACK):
-        return _pull_request(branch, remote or "origin", paths, cmd)
-    message = "plasma %s: %s" % (cmd, _names(paths))
+        return _pull_request(branch, remote or "origin", paths, cmd, say)
 
-    frozen, head, upstream = _scanned(paths), _rev("HEAD"), _rev("@{u}")
+    frozen, head, upstream = _scanned(paths, say), _rev("HEAD"), _rev("@{u}")
+    if not frozen:
+        return None
+    paths = list(frozen)
+    message = "plasma %s: %s" % (cmd, _names(paths))
     # Every commit the upstream lacks is plasma's: there is none, or HEAD is the one it last left in REF for this reason.
     ours = upstream and (not _git("rev-list", upstream + "..HEAD") or head == _rev(REF))
     # `git commit` of a scratch index: the commit holds what was scanned, its hooks run, and what somebody staged stays staged.
@@ -404,7 +418,7 @@ def _default_branch(remote):
     return m[1]
 
 
-def _pull_request(branch, remote, paths, cmd):
+def _pull_request(branch, remote, paths, cmd, say):
     """The protected stack: a commit on a branch of its own and a pull request for it, with the checkout left as it is. The parent is
     the local HEAD, never the upstream's newest, which the files on disk are not based on: committing them on it would silently
     undo what it changed. While the pull request is open the parent is its last commit (REF). No push is forced."""
@@ -431,8 +445,11 @@ def _pull_request(branch, remote, paths, cmd):
     held = _tree(head)
     if parent == head:  # a new branch: what the last one held and the disk still holds goes along, or it would be left behind
         paths = sorted(set(paths) | set(state()[1]))
+    frozen = _scanned(paths, say)
+    if not frozen:
+        return None
+    paths = list(frozen)
     message = "plasma %s: %s" % (cmd, _names(paths))
-    frozen = _scanned(paths)
     with _index(parent) as env:
         _stage(frozen, **env)
         tree = _git("write-tree", **env).strip()

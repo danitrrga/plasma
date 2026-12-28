@@ -292,9 +292,8 @@ check("merge in progress", out, "! not saved: a merge or a rebase is in progress
 TOKEN = "gh" + "p_" + "R7mQ2xKd9LpW4vTz8NbC3yHf6JsA1eUg5oXi"
 for rel, text in (("skills/s/SKILL.md", "the token is %s\n" % TOKEN), ("skills/s/uv.lock", "token = \"%s\"\n" % TOKEN)):
     w = World()
-    before = w.head()
     code, out = run({rel: text, "config/b.json": "2\n"})
-    check("a secret in %s: nothing committed" % rel, (w.head(), w.shows("master", "config/b.json")), (before, "b\n"))
+    check("a secret in %s: that file stays out" % rel, (w.shows("master", rel), w.shows("master", "config/b.json")), (None, "2\n"))
     check("a secret in %s: the file is named, the value is not printed" % rel,
           (out.startswith("! not saved: %s holds a secret" % rel), TOKEN in out, code), (True, False, 0))
 w = World()
@@ -664,6 +663,19 @@ for first_ever in (True, False):
     run({"config/a.json": "new\n"})
     stacksave._git = real_git
     moved(w, "F5: a push cut off, %s" % ("the first one" if first_ever else "on the pull request"))
+
+# F2: a file with a finding is left out and named with the entry that .gitleaksignore takes; the rest is saved. Before: "F2: the rest
+# is saved: got ('b\n', None), want ('2\n', None)".
+w = World()
+code, out = run({"skills/s/SKILL.md": "a\nthe token is %s\n" % TOKEN, "config/b.json": "2\n"})
+check("F2: the rest is saved", (w.shows("master", "config/b.json"), w.shows("master", "skills/s/SKILL.md")), ("2\n", None))
+entries = out.splitlines()[0].rpartition(".gitleaksignore: ")[2]
+check("F2: the line names file, rule and line", entries, "skills/s/SKILL.md:github-pat:2")
+code, out = run({"config/a.json": "2\n"})
+check("F2: and the next command's file is saved too", (w.shows("master", "config/a.json"), TOKEN in out), ("2\n", False))
+put(w.stack, ".gitleaksignore", entries.replace(", ", "\n") + "\n")
+run({"config/b.json": "3\n"})
+check("F2: with that entry it is saved", w.shows("master", "skills/s/SKILL.md") is not None, True)
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))
