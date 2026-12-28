@@ -14,6 +14,10 @@ Seen failing before the change, 38 of 122 checks red:
   let back in (all three): the value -- file there True, value in it True; exit 0, '!' lines []
   git fails: no value in any file -- value in ['.claude/settings.local.json', '.agents/mcp_config.json']
   a link into a repository (all three): the value -- file there True, value in it True
+and, for the .bak of an earlier sync, before the sync saw to it, 6 of 146:
+  settings.local.json.bak and config.toml.bak (added by force): gone -- there, value in it True
+  the same two, let back in: gone -- there
+  a .bak plasma did not make (settings.local.json, mcp_config.json): kept and named -- the line names the file alone
 """
 import contextlib
 import io
@@ -45,6 +49,7 @@ from plasma import memory, sync  # noqa: E402
 assert lib.HOME == HOME, "plasma/lib.py saw the real HOME"
 sandbox.assert_toy_homes(lib, HOME)
 lib.context = lambda argv: lib.Ctx("--apply" in argv, {"toy"}, False)
+lib.may_write = lambda: (True, "")  # this checkout may be a linked worktree, which records no claim, and a .bak is known by its claim
 memory.LITE_ROOT = os.path.join(TOY, "lite")
 
 VALUE = "fake-value-4b8e-NOT-REAL"
@@ -244,6 +249,54 @@ if lib.sysutil.can_symlink():
     table("a link into a repository, after the commands", sub, out, code, ())
 else:
     unarmed.append("a project folder that is a link to a subfolder of a repository")
+
+# 7. A .bak an earlier sync left (its second write keeps the first content, values included) is as reachable as its file once git
+# does not ignore them: the one plasma made goes, and a tracked one is named in the command, which takes both out of git.
+def resync(proj, cfg):
+    """A second sync over a changed project, so that each writer that keeps a .bak makes it."""
+    run(cfg)
+    path = os.path.join(cfg, "projects", "toy.claude.json")
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    seed(path, json.dumps(dict(doc, env=dict(doc["env"], PLAIN2="x"), permissions={"allow": ["Bash(true)", "Bash(false)"]})))
+    run(cfg)
+
+
+BAKS = tuple(rel + ".bak" for rel in (CLAUDE, CODEX))  # agy's writer keeps none
+
+proj, cfg = project("bak-forced")
+resync(proj, cfg)
+check("a .bak of an earlier sync: it holds the value", all(VALUE in (text_of(proj, b) or "") for b in BAKS),
+      "without it %r" % [b for b in BAKS if VALUE not in (text_of(proj, b) or "")])
+git(proj, "add", "-f", *FILES, *BAKS)
+code, out = run(cfg, apply=False)
+check("a .bak of an earlier sync, dry run: kept", all(VALUE in (text_of(proj, b) or "") for b in BAKS), "gone or changed")
+code, out = run(cfg)
+table("a .bak of an earlier sync", proj, out, code, FILES)
+for rel in (CLAUDE, CODEX):
+    check("a .bak of an earlier sync, %s: gone" % rel, text_of(proj, rel + ".bak") is None,
+          "there, value in it %s" % (VALUE in (text_of(proj, rel + ".bak") or "")))
+
+proj, cfg = project("bak-let-in")
+resync(proj, cfg)
+with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n") as fh:
+    fh.write(lets)
+code, out = run(cfg)
+for rel in (CLAUDE, CODEX):
+    check("a .bak of an earlier sync, let back in, %s: gone" % rel, text_of(proj, rel + ".bak") is None, "there")
+
+# A .bak plasma did not make stays, and the line names it when it holds the value.
+proj, cfg = project("bak-own")
+run(cfg)
+for rel in (CLAUDE, AGY):
+    seed(os.path.join(proj, rel + ".bak"), json.dumps({"mine": VALUE}))
+git(proj, "add", "-f", CLAUDE, AGY)
+code, out = run(cfg)
+for rel in (CLAUDE, AGY):
+    check("a .bak plasma did not make, %s: kept and named" % rel,
+          VALUE in (text_of(proj, rel + ".bak") or "") and any(rel + ".bak" in l for l in said(out, rel)),
+          "there %s, lines %r" % (text_of(proj, rel + ".bak") is not None, said(out, rel)))
+check("a .bak plasma did not make: no value printed", VALUE not in out, "the value is in the output")
 
 sandbox.cleanup(bool(failures))
 if failures:
