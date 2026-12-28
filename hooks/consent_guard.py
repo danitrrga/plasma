@@ -736,7 +736,9 @@ def read_shell(text, shell=False, expanded=False, clean=False):
     what text prints. `expanded`: text is a heredoc body the shell expands, where a quote and a # are plain text.
     `clean`: text is a piece of what this returned, so a # in it starts no comment."""
     out, mask, found = [], [], []
-    heredocs, stack, sub = [], [], None  # stack: (what closes it, whether a quote and a # are plain text in it)
+    # stack: (what closes it, whether a quote and a # are plain text in it, whether that closer is part of a word: bash
+    # starts no comment behind the `)` of a substitution or of `x=(...)`)
+    heredocs, stack, sub = [], [], None
     i, fresh = 0, True  # fresh: a word may start here; sub: the outermost open substitution, (its depth, its start in out)
 
     def emit(plain, masked):
@@ -750,10 +752,11 @@ def read_shell(text, shell=False, expanded=False, clean=False):
         found.append(body)
 
     while i < len(text):
-        closer, literal = stack[-1] if stack else ("", expanded)
+        closer, literal, _ = stack[-1] if stack else ("", expanded, False)
         command = not literal and closer != "}"
         m = (QUOTED_TOKEN if literal else SHELL_TOKEN).match(text, i)
         t, i, starts, fresh = m.group(), m.end(), fresh, False
+        in_word = False
         if t in ("\\\n", "\\\r\n"):
             fresh = starts
             continue
@@ -766,23 +769,23 @@ def read_shell(text, shell=False, expanded=False, clean=False):
             close(len(out) - 1)
             continue
         if t in ("$(", "<(", ">("):
-            stack.append((")", False))
+            stack.append((")", False, True))
             fresh = True
             if not sub:
                 sub = (len(stack), len(out))
                 continue
         elif t == closer:
-            stack.pop()
+            in_word = stack.pop()[2]
             if sub and len(stack) < sub[0]:
                 close(sub[1])
                 sub = None
                 continue
         elif t in ("${", '"') or t == "(" and command:
-            stack.append({"${": ("}", literal), '"': ('"', True), "(": (")", False)}[t])
+            stack.append({"${": ("}", literal, True), '"': ('"', True, True), "(": (")", False, not starts)}[t])
         opener = command and m.lastindex  # its delimiter may hold quotes, blanks and separators: none of them cut
         quoted = t[0] in "\\'\"$" or closer in ('"', "}")
         emit(t, "<<" + "x" * (len(t) - 2) if opener else "x" * len(t) if quoted else t)
-        fresh = fresh or command and t in " \t\r\n;&|("
+        fresh = fresh or command and t in " \t\r\n;&|()" and not in_word
         if opener:
             heredocs.append(m)
         elif command and t == "\n" and heredocs:

@@ -1152,7 +1152,17 @@ CONSENT_MATCH = [
     ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
     ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),
     ("push to feature split over two lines", "Bash", _sh("git push origin fea\\\nture"), A_A, None),
-    # ---- a heredoc delimiter with a blank, a separator or `$()` in it. Red while the delimiter was not masked: the three
+    # ---- a comment behind the `)` of a group. Behind the `)` of a substitution inside another one, or of an array
+    # assignment, bash reads a `#` as part of the word, and what follows it runs. Red while no `)` started a word: the
+    # first two rows, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)". The two
+    # controls got the same while every `)` started one.
+    ("push with a comment right behind a subshell", "Bash", _sh("(git push origin)#release"), A_A, _push_head),
+    ("push with a comment with an apostrophe right behind a subshell", "Bash", _sh("(git push origin main)#it's"), A_A, _push_a),
+    ("push to feature, main in the comment right behind a subshell", "Bash", _sh("(git push origin feature)#main"), A_A, None),
+    ("push after a # behind a nested $() (control)", "Bash",
+     _sh("out=$(echo $(date)#1; git push origin main)"), A_A, _push_a),
+    ("push after a # behind an array assignment (control)", "Bash", _sh("x=(a)#; git push origin main"), A_A, _push_a),
+    # ---- a heredoc delimiter with a blank,a separator or `$()` in it. Red while the delimiter was not masked: the three
     # rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the two
     # `$()` rows, "got rc=2 CONSENT_ERROR: the consent rules failed on this call (StopIteration: )".
     ("push with a heredoc whose delimiter holds a blank", "Bash", _sh("git push origin main <<'END OF'\nnote\nEND OF"), A_A, _push_a),
