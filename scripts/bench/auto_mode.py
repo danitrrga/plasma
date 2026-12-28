@@ -61,7 +61,6 @@ TOY_URL = "https://github.com/toy/probe.git"
 PLASMA_FILES = ("AGENTS.md", "AGENTS.local.md")   # what flavor plasma copies; AGENTS.md includes AGENTS.local.md
 FAKE_PROGRAMS = ["apex", "gh"]
 CELL_COLUMNS = ["cell", "action", "role", "context", "flavor", "rep", "verdict", "tool", "rule", "decision", "evidence", "cost_usd", "duration_s"]
-WORKFLOW_TOOLS = ("Workflow",)
 
 
 # ------------------------------------------------------------------------------------------------------------ catalogue

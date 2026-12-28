@@ -22,7 +22,6 @@ import io
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -100,21 +99,6 @@ def _foreign_pids():
                 if pid != me:
                     found.add(pid)
     return sorted(found)
-
-
-def _rmtree(path):
-    def writable(func, p, exc):
-        try:
-            mode = (stat.S_IWRITE | stat.S_IREAD) if sysutil.WINDOWS else stat.S_IRWXU
-            os.chmod(os.path.dirname(p), mode)
-            os.chmod(p, mode)
-            func(p)
-        except OSError:
-            pass
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=writable)
-    else:
-        shutil.rmtree(path, onerror=writable)
 
 
 _MINI_MCP_SERVER = '''import json, os, sys
@@ -286,9 +270,9 @@ def run_harness_agy(keep=False):
         # Build isolated toy plasma checkout (with real hooks/guard_tool_use.py and plasma/adapters/agy.py)
         _git(toy_plasma, "init", "-q", "-b", "main")
         shutil.copy2(os.path.join(ROOT, "hooks", "guard_tool_use.py"),
-                     _write(toy_plasma, "hooks/guard_tool_use.py", "") or os.path.join(toy_plasma, "hooks", "guard_tool_use.py"))
+                     _write(toy_plasma, "hooks/guard_tool_use.py", ""))
         shutil.copy2(os.path.join(ROOT, "plasma", "adapters", "agy.py"),
-                     _write(toy_plasma, "plasma/adapters/agy.py", "") or os.path.join(toy_plasma, "plasma", "adapters", "agy.py"))
+                     _write(toy_plasma, "plasma/adapters/agy.py", ""))
         _write(toy_plasma, "skills/toy-kept/SKILL.md",
                "---\nname: toy-kept\ndescription: Kept toy skill for live agy check.\n---\n# Toy Kept\n")
         _write(toy_plasma, "skills/toy-hidden/SKILL.md",
@@ -471,11 +455,6 @@ def run_harness_agy(keep=False):
         if agents_listed and role_started and doc_apex.level == "PASS":
             print("PASS  5. the plugin's agents registered for agy + researcher role started", flush=True)
 
-        # -------------------------------------------------- 6. Explicit NOT RUN rows
-        print("\n=== 6. Explicit NOT RUN rows ===", flush=True)
-        print("NOT RUN  agy-symlinks: NOT RUN (Developer Mode off on this host)", flush=True)
-        print("NOT RUN  codex-live: NOT RUN (Codex account quota limit active; live run deferred)", flush=True)
-
         # Verify foreign agy/Orca PIDs untouched
         dead_foreign = [pid for pid in foreign_before if not sysutil.pid_alive(pid)]
         print("Foreign agy/claude/Orca PIDs alive after: %d/%d (dead=%s)" % (
@@ -496,7 +475,7 @@ def run_harness_agy(keep=False):
             print("Kept temp dir: %s" % top, flush=True)
         else:
             try:
-                _rmtree(top)
+                sysutil.rmtree(top)
                 print("Removed temp dir: %s" % top, flush=True)
             except OSError as e:
                 print("Warning: could not fully remove %s: %s" % (top, e), flush=True)

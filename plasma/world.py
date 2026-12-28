@@ -23,10 +23,6 @@ class World:
             self._memo[key] = read()
         return self._memo[key]
 
-    def settings(self):
-        """config/plasma.json (lib.settings: a copy for each caller)."""
-        return lib.settings()
-
     def inputs(self, cfg):
         """mcp.load_inputs(cfg): (the registry's servers or None, the secrets); what it prints, it prints on the first ask."""
         return self._once(("inputs", cfg), lambda: mcp.load_inputs(cfg))
