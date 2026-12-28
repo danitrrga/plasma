@@ -80,7 +80,7 @@ REFUSED = [(B, c) for c in (
     "gh auth token", "gh auth token | cat", "git credential fill", "claude mcp get docs", "echo \"$(gh auth token)\"")] + [(P, c) for c in (
     "Get-Content .env", "cat .env", "type .\\.env", "gc sub\\.env", "Get-Content -Path .env", "Select-String KEY .env", "[IO.File]::ReadAllText(\"$PWD\\.env\")", "Get-Content .e*", "Write-Output \"$(Get-Content .env)\"", "$s = Get-Content .env; $s", "Get-Content .env | Select-Object -First 1", "Get-Content ~/.codex/auth.json | ConvertFrom-Json", "Get-Content .env | select -First 5", "Get-Content secrets.json | fl", "Select-String -Path .env -Pattern KEY",
     "$s = Get-Content .env | ConvertFrom-StringData; Write-Host \"key $($s.KEY)\"", "$s = Get-Content .env; \"$($s)\"", "$t = gh auth token; \"token: $t\"", "$t = (gh auth token); $t",
-    "$s = Get-Content .env; Write-Output $s", "$s = Get-Content .env | ConvertFrom-StringData; $s.KEY", "$env:T = gh auth token; $env:T", "$t = gh auth token; Write-Host \"it is $t\"",
+    "$s = Get-Content .env; Write-Host ($s)", "$s = Get-Content .env; ($s)", "$s = Get-Content .env; Write-Output $s", "$s = Get-Content .env | ConvertFrom-StringData; $s.KEY", "$env:T = gh auth token; $env:T", "$t = gh auth token; Write-Host \"it is $t\"",
     "$s = $(Get-Content .env); $s", "$s=Get-Content .env; $s", "python -c \"print(open(\\\".env\\\").read())\"", "findstr KEY .env",
     "Get-Content $env:APPDATA\\com.vercel.cli\\Data\\auth.json", "gh auth token")]
 RUNS = [(B, c) for c in (
@@ -117,7 +117,7 @@ RUNS = [(B, c) for c in (
     "git log --oneline HEAD~1", "git config user.name", "wsl -l -v", "powershell -NoProfile -Command Get-Date", "echo x > ~/stack/note.md", "sed -i s/a/b/ .claude/settings.json", "ls hooks credentials", "git commit --no-verify -m x", "rm -rf build",
     "grep -n 'credentials' docs/x.md", "cat plasma/hooks.py | head", "echo \"it's\" .env", "plasma secrets", "plasma secrets on", "git commit -m 'docs: plasma secrets off'", "grep -rn 'plasma secrets off' docs")] + [(P, c) for c in (
     "$port = (Get-Content .env | Select-String '^PORT=') -replace 'PORT=', ''; node src\\app.js --port $port", "$t = (gh auth token); \"logged in\"",
-    "$t = gh auth token; if (-not $t) { throw 'no token' }", "$t = gh auth token; if ($t) { gh pr list }", "$s = Get-Content .env; if ($s -match '^PORT=') { 'has a port' }",
+    "$t = gh auth token; if (-not $t) { throw 'no token' }", "$t = gh auth token; if ($t) { gh pr list }", "$t = gh auth token; Connect-Tool ($t)", "$s = Get-Content .env; if ($s -match '^PORT=') { 'has a port' }",
     "$env:GH_TOKEN = gh auth token; gh pr list", "$token = gh auth token; Invoke-RestMethod -Headers @{Authorization=\"Bearer $token\"} https://example.com", "$k = Get-Content .env; Write-Output done",
     "Test-Path .env", "Get-ChildItem -Force -Name", "Get-Content .env.example", "Write-Output 'see .env'", "Get-Date", "node --env-file=.env src\\app.js", "Select-String -Path src\\app.js -Pattern 'process.env'", "git commit -m \"never open('.env') in tests\"")]
 for want, cases in ((True, REFUSED), (False, RUNS)):

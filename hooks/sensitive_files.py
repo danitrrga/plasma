@@ -102,21 +102,21 @@ def program(word):
 
 
 def stages(cmd):
-    """The commands of a line: [(its words, the program its output is piped into or None, whether it stands in brackets)]."""
+    """The commands of a line: [(its words, the program its output is piped into or None, the program whose brackets it stands in)]."""
     try:
         lx = shlex.shlex(cmd, posix=True, punctuation_chars=";&|()<>\n")
         lx.whitespace, lx.commenters, lx.whitespace_split = " \t\r", "", True
         words = list(lx)
     except ValueError:  # an open quote
         words = re.findall(r"[^\s;&|()]+|[;&|()\n]+", cmd)
-    out = [([], "")]
+    out = [([], "", None)]
     for w in words:
         if w and set(w) <= set(";&|()\n"):
-            out.append(([], w))
+            out.append(([], w, program(out[-1][0][0]) if w == "(" and out[-1][0] else None))
         else:
             out[-1][0].append(w)
     out = [s for s in out if s[0]]
-    return [(s, program(n[0][0]) if n and n[1] in ("|", "|&") else None, sep.endswith("(")) for (s, sep), n in zip(out, out[1:] + [None])]
+    return [(s, program(n[0][0]) if n and n[1] in ("|", "|&") else None, bracket) for (s, _, bracket), n in zip(out, out[1:] + [None])]
 
 
 def to_file(words):
@@ -160,7 +160,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
         m = re.match(r"\$(?:env:)?(\w+)(=?)|(\w+)=", first, re.I)
         if m and (m.group(2) or m.group(3) or words[1:2] == ["="]):  # `x=$(...)`, `$x = ...`: it shows nothing yet
             held[(m.group(1) or m.group(3)).lower()], hit = next(filter(None, [m.group(1) and hit] + within), None), None if m.group(1) else hit
-        elif not hit and not (windows and bracket):  # a printing program, or a value alone, which PowerShell shows (`if ($x)` does not)
+        elif not hit and not (windows and bracket and bracket not in PRINTS):  # a printing program, or a value alone, which PowerShell shows (`if ($x)` does not)
             line = first if re.match(r"__\d+__$|\$", first) or windows and " " in first else " ".join(words) if first.lower() in PRINTS and not to_file(words) else ""
             hit = next((h for h in within if h and "__" in line), None) or next((held[n.lower()] for n in re.findall(r"(?i)\$(?:env:|\{)?(\w+)\b(?!:?\+)", line) if held.get(n.lower())), None)
         if hit and into not in SILENT:
