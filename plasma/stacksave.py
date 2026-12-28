@@ -123,7 +123,7 @@ def _stage(entries, **env):
 
 
 def _waiting():
-    """{path: "mode sha" or None for a deletion} of what the commits behind REF change."""
+    """{path: (what it was, what it is)} of what the commits behind REF change, each "mode sha" or None for no file."""
     ref = _rev(REF)
     base = ref and _try("merge-base", ref, "HEAD")
     if not ref or base.returncode:
@@ -131,8 +131,8 @@ def _waiting():
     listed = _git("diff-tree", "-r", "-z", "--no-renames", os.fsdecode(base.stdout).strip(), ref).split("\0")
     out = {}
     for meta, path in zip(listed[::2], listed[1::2]):
-        mode, sha = meta.split()[1], meta.split()[3]
-        out[path] = None if mode == "000000" else "%s %s" % (mode, sha)
+        was, mode, old, sha = meta.lstrip(":").split()[:4]
+        out[path] = tuple(None if m == "000000" else "%s %s" % (m, s) for m, s in ((was, old), (mode, sha)))
     return out
 
 
@@ -158,19 +158,21 @@ def _remember(left):
 
 def state():
     """(the stack's paths that are not saved, those that differ from HEAD and wait in the pull request, what each path read holds,
-    what HEAD holds). A path is saved when what
-    it holds is what HEAD or REF holds; an ignored file is not looked at. A path ending in / is a folder that is its own git
+    what HEAD holds). A path is saved when what it holds is what HEAD or REF holds; one that REF changes and that is back as HEAD has
+    it is not, since merging the pull request would bring the change back. An ignored file is not looked at. A path ending in / is a folder that is its own git
     repository: nothing in it is ever saved."""
     listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
+    head, kept = _rev("HEAD"), _waiting()
+    paths = sorted(set(paths) | set(kept))
     if not paths:
         return nested, [], {}, {}
-    head, kept = _rev("HEAD"), _waiting()
     now = _read(head, paths, "--info-only")  # no object written: reading the state changes nothing in the repository
     held = _tree(head)
     changed = [p for p in paths if now.get(p) != held.get(p)]
-    waits = [p for p in changed if p in kept and kept[p] == now.get(p)]
-    return sorted(set(changed) - set(waits) | set(nested)), sorted(waits), now, held
+    waits = [p for p in changed if p in kept and kept[p][1] == now.get(p)]
+    back = [p for p, (was, _) in kept.items() if now.get(p) == held.get(p) == was]
+    return sorted(set(changed) - set(waits) | set(back) | set(nested)), sorted(waits), now, held
 
 
 def _names(paths):
@@ -251,7 +253,8 @@ def _save(a, lines, before, why):
             if path != own and path in before:
                 if wrote:
                     theirs.append(path)
-            elif wrote or path == own or left.get(path, False) == now.get(path):  # the last: what an earlier save could not do
+            # The last two: what an earlier save could not do, and what was undone while its pull request was open.
+            elif wrote or path == own or left.get(path, False) == now.get(path) or now.get(path) == held.get(path):
                 mine.append(path)
         # Remembered before it is saved, so a save that does not happen leaves it plasma's; forgotten once HEAD holds it.
         left.update((p, now.get(p)) for p in mine if p not in before)
@@ -423,16 +426,26 @@ def _pull_request(branch, remote, paths, cmd):
         else:
             prs = json.loads(r.stdout or b"[]")
     opened = next((p["url"] for p in prs or () if p["state"] == "OPEN"), None)
-    contained = ref and all(_tree(head).get(p) == v for p, v in _waiting().items())
+    held = _tree(head)
+    contained = ref and all(held.get(p) == v for p, (_, v) in _waiting().items())
     # Open, or never seen as a pull request and not yet in HEAD: go on top of it. Merged or closed: start again from HEAD.
     pending = ref and (opened or not contained and not any(p["headRefOid"] == ref for p in prs or ()))
     parent = ref if pending else head
     if not pending:  # what the merged or closed one held and the disk still holds goes along, or it would leave the branch
         paths = sorted(set(paths) | set(state()[1]))
     message = "plasma %s: %s" % (cmd, _names(paths))
+    frozen = _scanned(paths)
     with _index(parent) as env:
-        _stage(_scanned(paths), **env)
+        _stage(frozen, **env)
         tree = _git("write-tree", **env).strip()
+    if not pending:
+        undone = [p for p in frozen if frozen[p] == held.get(p)]  # only a path REF changes gets here as HEAD has it
+        if undone and any(p["state"] == "MERGED" and p["headRefOid"] == ref for p in prs or ()):
+            raise Unsaved("%s is back as before, but its pull request was merged and this machine has not pulled it: run `plasma update`, "
+                          "then make the change again" % _names(undone))
+        if len(undone) == len(frozen):
+            _git("update-ref", "-d", REF)
+            return "saved  %s (its pull request was closed, so nothing is left to propose)" % _names(paths)
     commit = _git("commit-tree", tree, "-p", parent, "-m", message).strip()
     there = (_git("ls-remote", remote, "refs/heads/" + name).split() or [""])[0]
     if there and there != ref and _try("merge-base", "--is-ancestor", there, "HEAD").returncode:
@@ -448,6 +461,8 @@ def _pull_request(branch, remote, paths, cmd):
             trouble = "gh said %s" % _said(r)
         else:
             opened = os.fsdecode(r.stdout).strip().splitlines()[-1]
+    if opened and not _try("diff", "--quiet", _git("merge-base", commit, "HEAD").strip(), commit).returncode:
+        return "saved  %s in pull request %s (it changes nothing now: close it)" % (_names(paths), opened)
     if opened:
         return "saved  %s in pull request %s (merge it)" % (_names(paths), opened)
     return "saved  %s on branch %s (%s: open its pull request yourself)" % (_names(paths), name, trouble)

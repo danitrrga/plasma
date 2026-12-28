@@ -462,6 +462,27 @@ check("F5: merged upstream and not pulled: no WARN", row()[0], "PASS")
 code, out = run({"config/a.json": "newer\n"})
 check("F5: a file of the merged pull request is saved again", (out.startswith("saved "), w.shows(w.branch(), "config/a.json")), (True, "newer\n"))
 
+# F1: undoing a change while its pull request is open is saved, or the merge brings the change back.
+w = World(protected=True)
+old = w.head()
+run({"config/a.json": "ON\n"})
+code, out = run({"config/a.json": ORIGINAL})
+url = "https://github.example.test/o/stack/pull/1"
+check("F1: the undo is put on the pull request", (w.shows(w.branch(), "config/a.json"), out, len(w.prs())),
+      (ORIGINAL, "saved  config/a.json in pull request %s (it changes nothing now: close it)" % url, 1))
+w.merge()
+git(w.stack, "fetch", "-q")
+check("F1: after the merge the undone change stays undone", (update.move_stack(old, git(w.stack, "rev-parse", "origin/master")),
+      read(w.stack, "config/a.json")), (None, ORIGINAL))
+# undone by hand: the doctor does not say saved, and the next save puts it back
+w = World(protected=True)
+run({"config/a.json": "ON\n"})
+put(w.stack, "config/a.json", ORIGINAL)
+check("F1: the doctor after an undo", row()[0], "WARN")
+run({"config/b.json": "2\n"})
+check("F1: the next save puts it back", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json"), row()[0]),
+      (ORIGINAL, "2\n", "PASS"))
+
 # F6: a pull request closed without a merge: its files go with the next one.
 w = World(protected=True)
 run({"config/a.json": "new\n"})
