@@ -791,6 +791,9 @@ FILE_CASES = [
     ("NotebookEdit", {"notebook_path": P(".mcp.json"), "new_source": "x"}, 2, "protected file"),
     ("NotebookEdit", {"notebook_path": P(".env.local"), "new_source": "x"}, 2, "protected file"),
     ("NotebookEdit", {"notebook_path": P("nb/analysis.ipynb"), "new_source": "x"}, 0, ""),
+    # Claude Code's Monitor tool runs a shell command, judged like Bash's.
+    ("Monitor", {"command": "cat .env"}, 2, STORE),
+    ("Monitor", {"command": "tail -f app.log"}, 0, ""),
 ]
 # A path is the file it opens: relative to the call's cwd, and through a symlink. (tool, input, cwd, rc, reason)
 _H4_TARGET = os.path.join(LOGS, ".claude.json")
