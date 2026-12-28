@@ -6,10 +6,16 @@ mutant of it (the commit message lists them, with the failure line each gave). T
 shown by a differential run of the old script's functions against resolve_lists over 154 inputs and the real config
 (the review of the PR) and by tests/test_profiles.py (profiles.resolve). tests/test_sync_fixture.py does not prove it: it never calls the resolver."""
 import copy
+import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import sandbox  # noqa: E402
 from plasma import lib, skills  # noqa: E402
 
 failures = []
@@ -129,6 +135,125 @@ try:
     want("skill_keep None", skills.resolve_lists({"skills_keep": ["a"]}, None, "x.claude.json"), ({"skills_keep": ["a"]}, []))
 except Exception as e:  # noqa: BLE001
     failures.append("skill_keep None raised %s: %s" % (type(e).__name__, e))
+
+# ---- skill_keep.common_fields and plugin_fields: what a project has whose file does not say it (layered) ----------------------------
+
+
+def layer(prof, sk, fn="d.claude.json"):
+    real = lib.settings
+    lib.settings = lambda: {"skill_keep": copy.deepcopy(sk)}
+    try:
+        return skills.layered(prof, fn)
+    finally:
+        lib.settings = real
+
+
+DEFAULTS = {
+    "common_fields": {"_note": "x", "writes_tracked_files": False, "ui": True, "env": {"A": "common", "B": "common", "_why": "n"},
+                      "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "common"}]}]}},
+    "plugin_fields": {"_note": "x", "rev": {"env": {"A": "plugin"}, "ui": False,
+                                            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "rev"}]}],
+                                                      "Stop": [{"hooks": [{"type": "command", "command": "stop"}]}]}}},
+    "common_exclude": ["d.claude.json"],
+}
+keep = copy.deepcopy(DEFAULTS)
+out = layer({"project": "d"}, keep)
+want("default: a field the file lacks", out.get("writes_tracked_files"), False)
+want("default: no note reaches a project", [k for k in [*out, *out.get("env", {})] if k.startswith("_") and k != "_skills_written"], [])
+want("default: no plugin, no plugin_fields", (out.get("ui"), out.get("env"), sorted(out.get("hooks", {}))),
+     (True, {"A": "common", "B": "common"}, ["SessionStart"]))
+out = layer({"project": "d", "plugins": ["rev"]}, DEFAULTS)
+want("plugin_fields before common_fields", (out.get("ui"), out.get("env")), (False, {"A": "plugin", "B": "common"}))
+want("plugin hooks joined by event, the plugin's event wins", [[g["hooks"][0]["command"] for g in out.get("hooks", {}).get("SessionStart", [])], sorted(out.get("hooks", {}))],
+     [["rev"], ["SessionStart", "Stop"]])
+out.get("hooks", {}).get("Stop", []).append("changed")
+out.get("env", {})["A"] = "changed"
+want("default: the tables are not shared with a project", DEFAULTS, keep)
+out = layer({"project": "d", "ui": False, "writes_tracked_files": True, "env": {"A": "own"}, "plugins": ["rev"]}, DEFAULTS)
+want("the file's value stands, its key of an object wins", (out.get("ui"), out.get("writes_tracked_files"), out.get("env")),
+     (False, True, {"A": "own", "B": "common"}))
+out = layer({"project": "d", "plugins": ["rev"], "hooks": {"SessionStart": []}}, DEFAULTS)
+want("an empty event turns a default's off", sorted(out.get("hooks", {})), ["Stop"])
+out = layer({"project": "d", "hooks": {"SessionStart": []}}, DEFAULTS)
+want("nothing empty is left", "hooks" in out, False)
+out = layer({"project": "d", "hooks": {"SessionStart": []}}, {"common_fields": {"ui": True}})
+want("an empty event of a file without a default for hooks stays", out.get("hooks"), {"SessionStart": []})
+want("a bots file takes nothing", layer({"type": "bots"}, DEFAULTS), {"type": "bots"})
+
+# `[]` lists as common fields are what a file that says `[]` gets
+LISTS = dict(TABLE, common_fields={"skills_keep": [], "plugins_keep": []})
+want("default [] lists equal the file's []", layer({"project": "d"}, LISTS), layer({"project": "d", "skills_keep": [], "plugins_keep": []}, TABLE))
+want("default [] lists: trimmed to the common ones", layer({"project": "d"}, LISTS).get("skills_keep"), ["c1", "c2"])
+
+# the plugins of a shared file take plugin_fields too; a field the shared file sets is the team's, whole
+top = tempfile.mkdtemp()
+with open(os.path.join(top, "team.json"), "w", encoding="utf-8") as fh:
+    json.dump({"plugins": ["rev"], "checks": ["team"]}, fh)
+team = {"project": "d", "project_path": top, "shared": "team.json"}
+TEAM = {"common_fields": {"checks": ["common"], "factory": "off"}, "plugin_fields": {"rev": {"ui": True, "checks": ["rev"]}}}
+out = layer(team, TEAM)
+want("a team's plugin takes plugin_fields", out.get("ui"), True)
+merged = lib.with_shared(out)[0]
+want("a field the shared file sets stays the team's", (merged.get("checks"), merged.get("factory"), merged.get("plugins")), (["team"], "off", ["rev"]))
+shutil.rmtree(top)
+
+# a default of the wrong type is the fault of config/plasma.json
+for label, sk, say in (
+        ("a field", {"common_fields": {"ui": "yes"}}, "skill_keep.common_fields: ui is not a boolean"),
+        ("a plugin's field", {"plugin_fields": {"rev": {"env": {"A": 1}}}}, "skill_keep.plugin_fields.rev: env is not a JSON object of strings"),
+        ("the table", {"common_fields": []}, "skill_keep.common_fields is not a JSON object"),
+        ("a plugin's table", {"plugin_fields": {"rev": []}}, "skill_keep.plugin_fields.rev is not a JSON object"),
+        ("a field a hook reads in the file alone", {"common_fields": {"production": {"branches": ["main"], "commands": []}}},
+         "skill_keep.common_fields: production"),
+        ("an object worktree_guard", {"common_fields": {"worktree_guard": {"on": True}}}, "skill_keep.common_fields: worktree_guard")):
+    try:
+        layer({"project": "d"}, sk)
+        failures.append("wrong default, %s: nothing said" % label)
+    except SystemExit as e:
+        want("wrong default, %s" % label, str(e.code).startswith("! config/plasma.json: " + say), True)
+
+# ... said once by a sync, with nothing written for any project
+world = sandbox.mkdtemp("plasma-defaults-")
+engine, home = os.path.join(world, "plasma"), os.path.join(world, "home")
+stack = sandbox.stack_of(home)
+sandbox.copy_engine(engine)
+sandbox.seed(engine, stack=stack)
+cfg = os.path.join(stack, "config")
+for f in os.listdir(os.path.join(cfg, "projects")):
+    os.remove(os.path.join(cfg, "projects", f))
+for name in ("one", "two"):
+    os.makedirs(os.path.join(world, name))
+    with open(os.path.join(cfg, "projects", name + ".claude.json"), "w", encoding="utf-8") as fh:
+        json.dump({"project": name, "project_path": os.path.join(world, name), "env": {"A": name}}, fh)
+with open(os.path.join(cfg, "plasma.json"), encoding="utf-8") as fh:
+    doc = json.load(fh)
+doc["integrations"] = {}
+sandbox.git(engine, "init", "-q")
+sandbox.git(engine, "add", "-A")
+sandbox.git(engine, "commit", "-q", "-m", "sandbox")
+
+
+def sync(table):
+    with open(os.path.join(cfg, "plasma.json"), "w", encoding="utf-8") as fh:
+        json.dump(dict(doc, skill_keep=dict(doc.get("skill_keep") or {}, common_fields=table)), fh)
+    return subprocess.run([sys.executable, os.path.join(engine, "bin", "plasma"), "sync", "--apply", "--all"], cwd=engine,
+                          env=sandbox.bare_env(home, world), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+
+
+written = [os.path.join(world, n, ".claude", "settings.local.json") for n in ("one", "two")]
+r = sync({"ui": "yes"})
+want("sync, wrong default: exit 1", r.returncode, 1)
+want("sync, wrong default: named once", (r.stdout + r.stderr).count("skill_keep.common_fields: ui is not a boolean"), 1)
+want("sync, wrong default: no project written", [os.path.exists(p) for p in written], [False, False])
+r = sync({"env": {"B": "from-default"}})  # the control: the same world with a good default is written
+want("sync, good default: exit 0", r.returncode, 0)
+got = []
+for p in written:
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            got.append(json.load(fh).get("env", {}).get("B"))
+want("sync, good default: it reaches both projects", got, ["from-default", "from-default"])
+sandbox.cleanup()
 
 for f in failures:
     print("FAIL:", f)

@@ -1215,11 +1215,37 @@ def case_own_shared():
           card["sets"] == ["TOYSET"] and card["origins"]["toy-a"] == ["set:TOYSET"], card)
 
 
+def case_defaults():
+    """A value a default of skill_keep.common_fields gives is what `plasma config` reads; what it writes stays a plain field of
+    the project file. Seen failing with configure.py and new.py reading the file alone: see the commit message."""
+    w = World()
+    doc = w.doc()
+    doc["skill_keep"]["common_fields"] = {"ui": True, "servers": ["toy-echo"], "skills_keep": [], "frozen": False}
+    write_json(os.path.join(w.stack, "config", "plasma.json"), doc)
+    before = w.proj("bare")
+    code, out, err = w.plasma_cmd(["config", "bare", "--on", "option:ui", "--apply"])
+    check("defaults: an option a default turns on is already on", code == 0 and "already on" in out and w.proj("bare") == before,
+          (code, out, err))
+    code, out, err = w.plasma_cmd(["config", "bare", "--off", "option:ui", "--apply"])
+    check("defaults: and off writes a plain false", code == 0 and w.proj("bare") == dict(before, ui=False), (code, out, err, w.proj("bare")))
+    code, out, err = w.plasma_cmd(["config", "bare", "--off", "server:toy-echo", "--apply"])
+    check("defaults: a server of a default goes off as an own list", code == 0 and w.proj("bare").get("servers") == [],
+          (code, out, err, w.proj("bare")))
+    check("defaults: a default list trims a project that has none", w.kept("bare") == ["toy-common"], w.kept("bare"))
+    code, out, err = w.plasma_cmd(["config", "bare", "--on", "skill:toy-a", "--apply"])
+    check("defaults: a skill goes on top of the default list", code == 0 and w.proj("bare").get("skills_keep") == ["toy-a"],
+          (code, out, err, w.proj("bare")))
+    doc["skill_keep"]["common_fields"] = {"frozen": True}
+    write_json(os.path.join(w.stack, "config", "plasma.json"), doc)
+    code, out, err = w.plasma_cmd(["new", "@x", "--apply"], cwd=w.pp("bare"))
+    check("defaults: plasma new @NAME sees a default frozen", code == 2 and "frozen" in out + err, (code, out, err))
+
+
 def main():
     w = World()
     for fn in (case_a, case_c, case_j, case_r):
         attempt(fn, w)
-    for fn in (case_differing, case_b, case_f, case_g, case_own, case_own_on, case_own_named, case_own_shared, case_i, case_gone, case_k, case_l, case_m, case_o, case_p, case_q, case_s, case_t, case_u):
+    for fn in (case_differing, case_b, case_f, case_g, case_own, case_own_on, case_own_named, case_own_shared, case_i, case_gone, case_k, case_l, case_m, case_o, case_p, case_q, case_s, case_t, case_u, case_defaults):
         attempt(fn)
     sandbox.cleanup()
     if failures:
