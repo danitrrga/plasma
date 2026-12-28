@@ -1423,15 +1423,20 @@ def pr_guard_row(only=None, projects=None, plugins_root=None, gh=None, eng=None)
     projects = lib.projects() if projects is None else projects
     plugins_root = plugins_root or os.path.join(lib.MACHINE, "plugins")
     eng = eng or guard.Engine()
-    dead = []
+    dead, answers = [], {}
 
-    def ask(method, path, body=None):
-        try:
-            return (gh or guard.gh_api)(method, path, body)
-        except guard.GhError as e:
-            if e.status in (0, 401):  # no gh, no login or no network: nothing GitHub says about a repository
-                dead.append(str(e))
-            raise
+    def ask(method, path, body=None):  # the row only reads: each question to GitHub is asked once in it, its error too
+        if (method, path) not in answers:
+            try:
+                answers[method, path] = (gh or guard.gh_api)(method, path, body), None
+            except guard.GhError as e:
+                if e.status in (0, 401):  # no gh, no login or no network: nothing GitHub says about a repository
+                    dead.append(str(e))
+                answers[method, path] = None, e
+        got, error = answers[method, path]
+        if error:
+            raise error
+        return copy.deepcopy(got)
 
     try:
         found = guard.find(projects, plugins_root, ask, only)
