@@ -2324,7 +2324,7 @@ def cmd_session_start(a):
         skipped = []
         profs = lib.projects(skipped)  # a project nobody can read: this session may be its project
         notes += ["! config/projects/%s unreadable (%s) -- left out of every sync" % s for s in skipped]
-        name = lib.resolve_project(session)
+        name = lib.resolve_project(session, profs)
         if name and not profs[name].get("frozen"):
             fd, log = tempfile.mkstemp(prefix="plasma-writes-")
             os.close(fd)
