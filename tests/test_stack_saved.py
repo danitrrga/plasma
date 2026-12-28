@@ -431,6 +431,19 @@ check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
 del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
 
+# F8: the time limit holds with a grandchild that keeps the pipes. The child waits on its own child far longer than the limit, and
+# the check is that the call did not wait for it: the grandchild never gets to write its file.
+done = os.path.join(TOY, "grandchild-done")
+grand = "import time; time.sleep(20); open(%r, 'w').close()" % done
+stacksave.TIMEOUT, limit = 3, stacksave.TIMEOUT
+try:
+    stacksave._run([sys.executable, "-c", "import subprocess, sys; subprocess.run([sys.executable, '-c', %r])" % grand], TOY)
+    said = "returned"
+except stacksave.Unsaved:
+    said = "unsaved"
+stacksave.TIMEOUT = limit
+check("F8: the whole group ends at the limit", (said, os.path.exists(done)), ("unsaved", False))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

@@ -40,9 +40,17 @@ def saves(a):
 
 
 def _run(args, cwd, data=b"", **env):
+    """`args` run to its end in a group of its own: at the time limit, or a Ctrl+C, all it started ends with it, so no grandchild
+    (git's https helper, a credential helper) keeps the pipes open and the wait with them."""
+    env = lib.git_env(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GH_PROMPT_DISABLED="1", **env)
     try:
-        return subprocess.run(args, cwd=cwd, input=data, capture_output=True, timeout=TIMEOUT,
-                              env=lib.git_env(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GH_PROMPT_DISABLED="1", **env))
+        with sysutil.spawn_group(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as p:
+            try:
+                out, err = p.communicate(data, TIMEOUT)
+            except BaseException:
+                sysutil.kill_group(p)
+                raise
+        return subprocess.CompletedProcess(args, p.returncode, out, err)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Unsaved("%s: %s" % (os.path.basename(args[0]), e))
 
