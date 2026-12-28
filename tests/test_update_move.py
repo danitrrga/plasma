@@ -51,6 +51,7 @@ Red of the group `real`:
   before                          FAIL good version: the tool's pin = '1.0.0', want '2.0.0'
   the lock for names of tools too FAIL good version: the tool's pin = '1.0.0', want '2.0.0'
   the check in the old program    FAIL broken version: exit code = 0, want 1
+  no waiting time for a release   FAIL good version: the tools' pins, the young one held = ['2.0.0', '2.0.0'], want ['2.0.0', '1.0.0']
 """
 import concurrent.futures
 import contextlib
