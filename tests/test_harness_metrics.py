@@ -6,20 +6,26 @@
 2. The instruction rows of harness-baseline.mjs over toy projects, by what a session loads (docs/harness-facts.md,
    "What drops AGENTS.md").
 
+Seen failing with an AGENTS.md above the temp folder, before it was looked for there: "no instruction file: warns = False, want
+True".
+
 Seen failing on the script before its repair: "AGENTS.md alone: instruction rows = {'AGENTS.md (imported by CLAUDE.md)': 0,
 'CLAUDE.md (user)': 55}" and "AGENTS.md alone: warns of missing instructions = True, want False"."""
+import atexit
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import sandbox  # noqa: E402
 
 METRICS = os.path.join(sandbox.PLASMA, "scripts", "metrics")
 CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md", os.path.join(".claude", "CLAUDE.md"))
+INSTRUCTION_FILES = CLAUDE_FILES + ("AGENTS.md",)
 failures = []
 
 
@@ -147,14 +153,25 @@ def no_instructions(tmp):
     want("no instruction file: warns", "warning:" in err, True)
 
 
-def claude_above(d):
-    """The first Claude file above `d`, or None: one there is on every toy project's path."""
+def above(d, names):
+    """The first file of `names` above `d`, or None: one there is on every toy project's path."""
     while os.path.dirname(d) != d:
         d = os.path.dirname(d)
-        for name in CLAUDE_FILES:
-            if os.path.exists(os.path.join(d, name)):
+        for name in names:
+            if os.path.isfile(os.path.join(d, name)):
                 return os.path.join(d, name)
     return None
+
+
+def bare_root(tmp):
+    """Where the projects with no Claude file are built. Windows' temp folder lies inside the user's own, whose
+    .claude/CLAUDE.md is no home file to a toy HOME: with an instruction file above `tmp` they go under the public folder."""
+    public = os.environ.get("PUBLIC")
+    if sys.platform != "win32" or not public or not above(tmp, INSTRUCTION_FILES):
+        return tmp
+    d = os.path.realpath(tempfile.mkdtemp(prefix="harness-metrics-test-", dir=public))
+    atexit.register(sandbox.rmtree, d)
+    return d
 
 
 def main():
@@ -164,16 +181,20 @@ def main():
     suite_cases(tmp)
     claude_imports_agents(tmp)
     dot_claude(tmp)
-    above = claude_above(tmp)
-    if not above:
-        agents_only(tmp)
-        no_instructions(tmp)
+    bare = bare_root(tmp)
+    left_out = []
+    for case, names in ((agents_only, CLAUDE_FILES), (no_instructions, INSTRUCTION_FILES)):
+        found = above(bare, names)
+        if found:
+            left_out.append("%s: %s is above the temp folder" % (case.__name__, found))
+        else:
+            case(bare)
     for msg in failures:
         print("FAIL", msg)
     print("%d failure(s)" % len(failures))
     sandbox.cleanup(failures)
-    if above and not failures:
-        sandbox.not_run("the projects with no Claude file: %s is above the temp folder" % above)
+    if left_out and not failures:
+        sandbox.not_run("; ".join(left_out))
     sys.exit(1 if failures else 0)
 
 
