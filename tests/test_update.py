@@ -222,8 +222,8 @@ def iso(t):
 
 def pypi_at(version, *uploads):
     """PyPI's answer with each file of `uploads` ((filename, when it was uploaded))."""
-    return json.dumps({"info": {"version": version}, "urls": [{"filename": f, "packagetype": "bdist_wheel", "upload_time_iso_8601": iso(t)}
-                                                              for f, t in uploads]}).encode()
+    return json.dumps({"info": {"version": version}, "urls": [{"filename": f, "packagetype": "bdist_wheel" if f.endswith(".whl") else "sdist",
+                                                               "upload_time_iso_8601": iso(t)} for f, t in uploads]}).encode()
 
 
 def pypi(version, *files):
@@ -936,11 +936,15 @@ def age_cases(tmp):
         code, out, _ = w.run("toolchain")
         want("%r: plasma toolchain names it" % (bad,), (code, "minimum_release_age_days" in out), (1, True))
 
-    # pip: by the upload time of the newest of the wheels that fit, so a file added later waits too
+    # pip: by the upload time of the newest of the wheels that fit, so a file added later waits too, and its row does not call that
+    # day the release's. Seen failing: "a library a wheel added today: (exit, row) = (0, 'pip:PyYAML skipped, held at 6.0.0: 6.0.1 was
+    # released <today>, may come <tomorrow>'), want (0, '... a file of 6.0.1 was uploaded <today>, may come <tomorrow>')"
     wheel, other = "PyYAML-6.0.1-py3-none-any.whl", "PyYAML-6.0.1-py2.py3-none-any.whl"
     held = "pip:PyYAML skipped, held at 6.0.0: " + came % ("6.0.1", today, tomorrow)
+    added = "pip:PyYAML skipped, held at 6.0.0: a file of 6.0.1 was uploaded %s, may come %s" % (today, tomorrow)
     for label, days, uploads, row in (("uploaded today", None, [(wheel, now)], held),
-                                      ("a wheel added today", None, [(wheel, now - ago(days=30)), (other, now)], held),
+                                      ("a wheel added today", None, [(wheel, now - ago(days=30)), (other, now)], added),
+                                      ("its first wheel added today", None, [("PyYAML-6.0.1.tar.gz", now - ago(days=30)), (wheel, now)], added),
                                       ("uploaded a month ago", None, [(wheel, now - ago(days=30))], "pip:PyYAML 6.0.0 -> 6.0.1 latest"),
                                       ("uploaded today, 0", 0, [(wheel, now)], "pip:PyYAML 6.0.0 -> 6.0.1 latest")):
         w = World(tmp, "pipage")
