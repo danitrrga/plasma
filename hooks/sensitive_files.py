@@ -30,7 +30,7 @@ NAMES = re.compile("|".join((
     r"/([^/]*credentials|client_secret[^/]*|secrets?|[^/]*keypair|oauth_creds)\.(json|ya?ml|toml)$", r"/service[-_]account[^/]*\.json$", r"/secrets\.enc$",
     r"/(\.secrets|\.dev-credentials[^/]*|[^/]*credentials[^/]*\.local|[._]netrc|\.pgpass|\.pypirc|\.git-credentials|\.vault-token)$", r"/(\.mcp|mcp_config)\.json$", r"/\.claude\.json[^/]*$", r"/\.codex/config\.toml[^/]*$",
     # the stores of installed programs
-    r"/\.(aws|ssh|config/gh)$", r"/\.aws/(credentials|config)$", r"/\.kube/config$", r"/\.docker/config\.json$", r"/(gh|github cli)/hosts\.yml$", r"/gcloud/(credentials\.db|legacy_credentials/.*)$",
+    r"^" + re.escape(HOME) + r"/(\.(aws|ssh|kube|docker|supabase|vercel|mcp-auth|config/(gh|gcloud))|appdata/roaming/(gcloud|com\.vercel\.cli|github cli))$", r"/\.aws/(credentials|config)$", r"/\.kube/config$", r"/\.docker/config\.json$", r"/(gh|github cli)/hosts\.yml$", r"/gcloud/(credentials\.db|legacy_credentials/.*)$",
     r"/(\.codex|\.config|\.local|appdata(?!/local/temp/)|application support)/(.*/)?(auth|tokens?|[^/]*-token)\.json$", r"/codex-accounts/.*/auth\.json$", r"/\.(vercel/auth\.json|supabase/access-token)$", r"/\.mcp-auth/",
     r"^" + re.escape(HOME) + r"/\.npmrc$", r"/\.orca/(bot-tool-credentials|google|linear-tokens)(/|$)", r"\.sealed$",
     # browser profiles
@@ -42,19 +42,21 @@ NAMES = re.compile("|".join((
 READERS = set("cat bat head tail less more grep egrep fgrep rg ag sed awk gawk sort uniq cut base64 base32 xxd od hexdump strings nl tac rev paste diff cmp comm join "
               "fold fmt column tr jq yq findstr sqlite3 get-content gc type select-string sls import-csv import-clixml".split())
 PATTERN_FIRST = set("grep egrep fgrep rg ag sed awk gawk jq yq tr findstr select-string sls".split())  # the first word is a pattern, not a file
-VALUES = {"sed": "l", "awk": "Fv", "gawk": "Fv", "git": "SGL"}  # the short options whose next word is a value; every other program's: ABCmgtd
+VALUES = {"sed": "l", "awk": "Fv", "gawk": "Fv", "git": "SG"}  # the short options whose next word is a value; a search's: ABCmgtd
+LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-not|max-count|(after-|before-)?context)$")
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! {".split())
 PRINTS = set("echo printf write-output write-host".split())
-PASS_ON = READERS | SHELLS | PRINTS | set("tee xargs while read done foreach-object % where-object ? select-object out-string out-host format-list format-table".split())  # a pipe into any other program shows nothing by itself
+# A pipe into one of these shows nothing.
+SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
 SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
 TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mcp get)\b")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
-COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n\"]*\w'\w[^\n\"]*$", re.M)  # one with an apostrophe, which would open a quote
+COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n\"]*'[^\n\"]*[^\n\"'\s][ \t]*$", re.M)  # one with an apostrophe, which would open a quote
 
 
 def full(word, cwd):
@@ -76,7 +78,7 @@ def sensitive(word, cwd, most=False):
     found = list(itertools.islice(glob.iglob(path), 200)) if re.search(r"[*?\[]", path) else []
     found = [x for x in found if not OPEN.search(x.replace("\\", "/"))]
     hits = sum(map(named, found or [path]))
-    return hits * 2 > len(found) if most and found else hits > 0
+    return hits * 2 > len(found) if most and found and not named(os.path.dirname(path)) else hits > 0
 
 
 def opened(code, cwd):
@@ -84,9 +86,10 @@ def opened(code, cwd):
 
 
 def globbed(pattern):
-    """Whether a search's file pattern (`.env`, `**/*.env`, `.env*`) is made for sensitive files."""
-    last = pattern.rsplit("/", 1)[-1]
-    return not pattern.startswith("!") and any(named("/" + last.replace("*", x)) for x in ("", "x", ".x"))
+    """Whether a search's file pattern (`.env`, `**/*.env`, `.env*`, `*.{pem,key}`) is made for sensitive files."""
+    m = re.match(r"(.*)\{([^{}]*)\}(.*)$", pattern)
+    each = [m.group(1) + x + m.group(3) for x in m.group(2).split(",")] if m else [pattern]
+    return not pattern.startswith("!") and any(named("/" + p.replace("**/", "").replace("*", x)) for p in each for x in ("", "x", ".x"))
 
 
 def program(word):
@@ -116,11 +119,11 @@ def shown(cmd, cwd, windows=False, depth=0):
     hits = []
     if windows:
         hits.append("::Read" in cmd and opened(cmd, cwd))
-        cmd = cmd.replace("\\", "/")
+        cmd = re.sub(r"\\(?!\")", "/", cmd)
 
     def body(m):  # a heredoc is text, or the code of the interpreter it goes to
         head = re.split(r"[\n;|&]", cmd[max(0, m.start() - 2000):m.start()])[-1].split()
-        verb = next((program(w) for w in head if "=" not in w and w not in WRAPPERS), "")
+        verb = next((program(w) for w in head if program(w) in SHELLS or INTERPRETER.match(program(w))), "")
         if INTERPRETER.match(verb):
             hits.append(opened(m.group(4), cwd))
         elif verb in SHELLS and depth < 3:
@@ -139,10 +142,10 @@ def shown(cmd, cwd, windows=False, depth=0):
     text = re.sub(r"'[^'\n]*'|\$\(([^()]*)\)" + ("" if windows else r"|(?<!\\)`([^`\n]*)`"), taken, text)
     for words, into in stages(text):
         hit = stage(words, cwd, values, windows, depth)
-        if hit != SWITCH and into and into not in PASS_ON and not INTERPRETER.match(into):
+        if hit != SWITCH and into in SILENT:
             hit = None
         within = [shown(inner[int(n)], cwd, windows, depth + 1) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
-        if not hit and (SWITCH in within or words[0].lower() in PRINTS or re.match(r"__\d+__$", words[0])):
+        if not hit and (SWITCH in within or words[0].lower() in PRINTS or re.match(r"__\d+__$|\$", words[0])):
             hit = next(filter(None, within), None)
         if hit:
             return hit
@@ -161,15 +164,17 @@ def stage(words, cwd, values, windows, depth):
         return sensitive(word, cwd, most)
 
     words = words[:next((i for i, w in enumerate(words) if i and w.startswith("#")), None)]  # a comment
-    if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (program(words[0]) in {"plasma"} | WRAPPERS or INTERPRETER.match(program(words[0]))):
+    m = re.match(r"\$[\w:]+(=?)(.*)$", words[0], re.S)
+    if m and (m.group(1) or words[1:2] == ["="]):  # PowerShell's `$x = ...`
+        words = [m.group(2)] * bool(m.group(2)) + words[1 if m.group(1) else 2:]
+    first = program(next((w for w in words if not re.match(r"\w+=", w)), ""))
+    if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (first in {"plasma"} | WRAPPERS or INTERPRETER.match(first)):
         return SWITCH
-    if words[0][:1] == "$" and words[1:2] == ["="]:  # PowerShell's `$x = ...`
-        words = words[2:]
     reads = [words[i + 1] for i, w in enumerate(words[:-1]) if w == "<"]
     if any(w in (">", ">>") and words[i - 1] != "2" and bad(words[i + 1]) for i, w in enumerate(words[:-1])):
         return None  # it goes into such a file, not to the agent
     words = [w for i, w in enumerate(words) if not (w and set(w) <= set("<>")) and not (i and words[i - 1] and set(words[i - 1]) <= set("<>"))]
-    if words[:1] == ["for"] and "in" in words:
+    if words[:1] == ["for"] and words[2:3] == ["in"] and words[1].isidentifier():
         values[words[1]] = words[3:]
         return None
     wrapped = bool(words) and words[0].lower() in WRAPPERS
@@ -178,8 +183,9 @@ def stage(words, cwd, values, windows, depth):
         if m:
             values[m.group(1)] = [m.group(2)]
         words = words[1:]
-    if wrapped and words and program(words[0]) not in READERS:  # `sudo -u NAME cat FILE`
-        words = words[next((i for i, w in enumerate(words) if program(w) in READERS), 0):]
+    if wrapped:  # `sudo -u NAME cat FILE`
+        known = READERS | SHELLS | {"git", "find", "gh", "claude"}
+        words = words[next((i for i, w in enumerate(words) if program(w) in known or INTERPRETER.match(program(w))), 0):]
     verb = program(words[0]) if words else ""
     args = words[1:]
     line = " ".join([verb] + args)
@@ -203,22 +209,31 @@ def stage(words, cwd, values, windows, depth):
         if sub == "grep":
             verb = sub
         else:
-            args = [a.split(":", 1)[1] if ":" in a and not re.match(r"[a-zA-Z]:[/\\]", a) else a for a in args]
+            args = [a.rsplit(":", 1)[1] if ":" in a and not re.match(r"[a-zA-Z]:[/\\]", a) else a for a in args]
     elif verb == "find":
-        return line if re.search(r" -exec(dir)? (%s) " % "|".join(sorted(READERS)), line) and any(bad(a) for a in args) else None
+        return line if re.search(r" -exec(dir)? (%s) " % "|".join(sorted(READERS)), line) and any(bad(a) or globbed(a) for a in args) else None
     elif verb not in READERS:
         return None
     search = "grep" in verb or verb == "rg"
-    if search and any(re.match(r"-[a-zA-Z]*[clqL][a-zA-Z]*$|--(count|quiet|files)", a) for a in args):
+    if search and any(re.match(r"-[a-zA-Z]*[clq%s][a-zA-Z]*$|--(count|quiet|files)" % ("" if verb == "rg" else "L"), a) for a in args):
         return None  # it counts or names, and shows no line
     if verb == "sed" and any(re.match(r"-[nErs]*i|--in-place", a) for a in args):
         return None  # it changes the file
     files, pattern, words = [], verb not in PATTERN_FIRST, iter(args)
     for a in words:
-        if verb in PATTERN_FIRST and re.match(r"(-[a-zA-Z]*[ef]|--regexp|(?i:-pattern))$", a):
+        m = re.match(r"(-g|--i?glob|--include)=?(.*)$", a) if search else None
+        if m:
+            value = m.group(2) or next(words, "")
+            if globbed(value):
+                return value
+        elif re.match(r"(?i)-(literal)?path$", a):
+            files.append(next(words, ""))
+        elif verb in PATTERN_FIRST and re.match(r"(-[a-zA-Z]*[ef]|--regexp|(?i:-pattern))$", a):
             pattern = next(words, "") is not None
+        elif verb in PATTERN_FIRST and re.match(r"-e.|--(regexp|expression|file)=", a):
+            pattern = True
         elif a.startswith("-"):
-            if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a):
+            if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a):
                 next(words, None)
         elif pattern:
             files.append(a)
@@ -235,7 +250,7 @@ def judge(call):
         if tool == "run_command":
             return shown(str(given.get("CommandLine") or ""), given.get("Cwd") or cwd, os.name == "nt")
         words = lambda key: [p for k, v in given.items() if re.search(key, k, re.I) for p in (v if isinstance(v, list) else [v]) if isinstance(p, str) and p]
-        if re.search(r"write|edit|replace|create", tool or ""):
+        if re.search(r"write|edit|replace|create|list|find", tool or ""):
             return None
         return next((p for p in words(r"(path|file|directory|uri)s?$") if sensitive(p, cwd)), None) or next(filter(globbed, words("^includes$")), None)
     tool, given = call.get("tool_name"), call.get("tool_input") or {}

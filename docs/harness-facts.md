@@ -1,8 +1,8 @@
 # Harness facts on Windows
 
 What Claude Code and agy (Antigravity's CLI) were seen to do on native Windows 11, that plasma's rendering, guard and doctor rely
-on. Each fact was measured with a control that had to come out the other way; a fact without one says so. Codex has not been probed
-yet: its rows are unit-tested against its documented formats until a live run is made.
+on. Each fact was measured with a control that had to come out the other way; a fact without one says so. Of Codex only
+its `PreToolUse` hook was seen live; its other rows are unit-tested against its documented formats.
 
 Versions: Windows 11 Pro 10.0.26300, Developer Mode off (`os.symlink` fails with WinError 1314); Claude Code 2.1.335; agy 1.5.23;
 Git for Windows 2.56.1; Python 3.12.10 (python.org). A fact may change with a newer harness: re-run its probe before relying on it
@@ -173,7 +173,7 @@ parent session, so apex reads agy's variable first (apex's `state.py`, SESSION_V
 - Whether `~/.claude/CLAUDE.md` drops AGENTS.md the way a project or ancestor file does.
 - Claude Code's AGENTS.md size behaviour; `MAX_PATH` and `core.longpaths`.
 - agy and real symbolic links (with Developer Mode on).
-- Codex on Windows: hooks, MCP, AGENTS.md, `.rules` deny rules.
+- Codex on Windows: its other hook events, MCP, AGENTS.md, `.rules` deny rules.
 
 ## Antigravity CLI (`agy`)
 
@@ -221,7 +221,7 @@ parent session, so apex reads agy's variable first (apex's `state.py`, SESSION_V
 
 ---
 
-## Codex CLI (`codex`) — Documented & Source-Verified (Live Execution UNPROVEN)
+## Codex CLI (`codex`) — Documented & Source-Verified (Live: the `PreToolUse` hook alone)
 
 ### Execution policy rules (`.codex/rules/*.rules`)
 - **Locations:** `~/.codex/rules/*.rules` (user) and `<repo>/.codex/rules/*.rules` (trusted project only).

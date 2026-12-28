@@ -1219,7 +1219,6 @@ def secrets_until():
 def cmd_secrets(a):
     try:
         if a.state == "off":
-            os.makedirs(os.path.dirname(SECRETS_OFF), exist_ok=True)
             lib.write_json(SECRETS_OFF, {"until": "stay" if a.stay else int(time.time()) + 3600})
         elif a.state == "on" and os.path.exists(SECRETS_OFF):
             lib.unlink(SECRETS_OFF)

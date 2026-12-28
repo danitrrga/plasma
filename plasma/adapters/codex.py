@@ -1,6 +1,6 @@
 """Codex, an optional harness (integrations.codex). With `codex_harness` true it is configured like Claude Code (its hook rows in
 ~/.codex/hooks.json, each project's MCP servers merged into .codex/config.toml, and secret-read deny rules in
-.codex/rules/plasma.rules); false, plasma writes none of those and takes out what it wrote.
+.codex/rules/plasma.rules); false, plasma writes of those only the hook for sensitive files and takes out the rest of what it wrote.
 Each project's skills reach it as links in .agents/skills either way. Off (integrations.codex), all of it goes, the links once agy,
 which reads them too, is off as well."""
 import json

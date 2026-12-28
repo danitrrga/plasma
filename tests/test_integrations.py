@@ -254,7 +254,7 @@ check("codex off: the writer says NOT RUN, NOT ARMED and writes no file",
       isinstance(line, str) and "NOT RUN, NOT ARMED" in line and "codex" in line and not os.path.exists(h.CODEX_HOOKS),
       "line %r, hooks.json exists %s" % (line, os.path.exists(h.CODEX_HOOKS)))
 
-# 7b. Codex gets no hooks from plasma. With codex on the writer writes no row, takes out only the entries
+# 7b. Codex gets the hook for sensitive files alone. With codex on the writer takes out only the entries
 # whose command is exactly one plasma wrote (a user_hooks row that lists codex among its agents included),
 # leaves every other entry, event and key as it was, and writes the hook for sensitive files alone. Red before
 # (the writer mirrored the shared rows into the file): "codex on, no file: the writer writes none: line

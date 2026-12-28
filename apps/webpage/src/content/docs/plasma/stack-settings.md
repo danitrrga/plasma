@@ -88,7 +88,7 @@ Edits to this file take effect immediately without a sync. A mistake in this fil
 
 In a new file: `false`.
 
-When `true` alongside `integrations.codex: true`, also writes Plasma's hooks, per-project servers, and secret-read rules for Codex (`plasma init` sets this to `true` when it detects Codex). Setting `false` removes only those Plasma-managed files while keeping skill links.
+When `true` alongside `integrations.codex: true`, also writes Plasma's hooks, per-project servers, and secret-read rules for Codex (`plasma init` sets this to `true` when it detects Codex). Setting `false` removes only those, and keeps the skill links and the hook for sensitive files.
 
 ## `projects_dir`
 

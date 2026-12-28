@@ -27,7 +27,7 @@ BOTH = (CLAUDE, CODEX)
 #   (event, command, timeout, marker, matcher, targets)
 # `targets` says where plasma writes the command: CODEX in it is written into ~/.codex/hooks.json only
 # while `codex_harness` is true, and with it false names an entry write_codex_hooks takes out of that file
-# (see codex_commands).
+# (see codex_commands); SENSITIVE is written either way (rows_for).
 # `marker` is the substring that says an entry is ours; reconcile() keeps exactly one
 # entry per row per event and never touches one without its marker (herdr's, a plugin's).
 #
@@ -41,10 +41,10 @@ BOTH = (CLAUDE, CODEX)
 # interpreter running plasma, the script and its arguments, forward slashes), which Claude Code starts without a shell; an
 # unquoted shell line with a space in a path it cannot start, and lets the call through (docs/harness-facts.md).
 #
-# WHY ~/.codex/hooks.json GETS NONE BY DEFAULT: a Codex used as a reviewer, not as an orchestrator, should
+# WHY ~/.codex/hooks.json GETS ONLY SENSITIVE BY DEFAULT: a Codex used as a reviewer, not as an orchestrator, should
 # not be configured like Claude Code. `codex_harness` (config/plasma.json, only read with the codex
 # integration on) is the switch: true mirrors the rows that list CODEX into the file, false (the default)
-# writes none and write_codex_hooks removes exactly those commands, whether the row is on or off, and
+# writes none of them and write_codex_hooks removes exactly those commands, whether the row is on or off, and
 # nothing else.
 def _node_hook(script):
     """The identity of the hook that runs `script` with node. Without node (a stock Windows has none) the row is not written

@@ -71,8 +71,12 @@ REFUSED = [(B, c) for c in (
     "cat ~/.codex/auth.json", "cat $HOME/.codex/auth.json", "cat ~/.ssh/id_ed25519", "cat README.md .env", "git status; cat .env", "true && cat .env | head -1",
     "# let's look\ncat .env", "ls # what's here\ncat .env\nls # that's all", "base64 -d <<< abc\ncat .env", "echo $((1<<4))\ncat .env", "git show origin/main:.env.local", "grep -A 3 KEY .env", "grep -e KEY .env", "git grep -n KEY .env",
     "cat .env | head -3", "cat .env | tee copy.txt", "cat .env | python -c 'import sys; print(sys.stdin.read())'",
+    "cat .env | env cat", "rg -L KEY .env", "rg -g '.env*' KEY", "rg --glob '.env*' KEY .", "grep --include='.env*' -r KEY .", "grep -eKEY .env", "grep --regexp=KEY .env", "sed -e1p .env", "grep . ~/.ssh/*", "grep -r . ~/.kube",
+    "find . -name '.env*' -exec cat {} +", "sudo -u ada git show HEAD:.env", "env -u X python3 -c \"print(open('.env').read())\"", "env -u X bash -c 'cat .env'", "env -u X python3 - <<'E'\nprint(open('.env').read())\nE",
+    "git log -L 1,20:.env", "git show :0:.env.local", "# users' files\ncat .env\n# users' end",
     "gh auth token", "gh auth token | cat", "git credential fill", "claude mcp get docs", "echo \"$(gh auth token)\"")] + [(P, c) for c in (
-    "Get-Content .env", "cat .env", "type .\\.env", "gc sub\\.env", "Get-Content -Path .env", "Select-String KEY .env", "[IO.File]::ReadAllText(\"$PWD\\.env\")", "Get-Content .e*", "Write-Output \"$(Get-Content .env)\"", "$s = Get-Content .env; $s", "Get-Content .env | Select-Object -First 1", "findstr KEY .env",
+    "Get-Content .env", "cat .env", "type .\\.env", "gc sub\\.env", "Get-Content -Path .env", "Select-String KEY .env", "[IO.File]::ReadAllText(\"$PWD\\.env\")", "Get-Content .e*", "Write-Output \"$(Get-Content .env)\"", "$s = Get-Content .env; $s", "Get-Content .env | Select-Object -First 1", "Get-Content ~/.codex/auth.json | ConvertFrom-Json", "Get-Content .env | select -First 5", "Get-Content secrets.json | fl", "Select-String -Path .env -Pattern KEY",
+    "$s = $(Get-Content .env); $s", "$s=Get-Content .env; $s", "python -c \"print(open(\\\".env\\\").read())\"", "findstr KEY .env",
     "Get-Content $env:APPDATA\\com.vercel.cli\\Data\\auth.json", "gh auth token")]
 RUNS = [(B, c) for c in (
     # looks whether it is there, and lists
@@ -91,6 +95,7 @@ RUNS = [(B, c) for c in (
     "cat .env.example", "diff README.md .env.example", "cat ~/.ssh/config", "cat src/environment.ts docs/credentials.md", "cat *.md", "grep -o name *.json", "for f in *.json; do grep -o name \"$f\"; done",
     # texts and patterns that name one
     "echo 'see .env and ~/.npmrc'", "echo 'run `cat .env` once'", "grep -rn 'process.env' src", "grep -rn '\\.env' README.md src", "grep -rn -v -E 'node_modules|\\.env' src", "sed -n '/\\.env/p' README.md", "rg -n 'secrets.json' docs", "git grep -n process.env", "grep -rn -A 3 process.env src", "rg -t js process.env", "rg -g '*.ts' process.env", "grep -rn -e process.env src", "grep -e '\\.env' .gitignore",
+    "grep -r --include '*.ts' '\\.env' src", "rg --type js '\\.env' src", "for [x in a; ls", "grep -r x ~/.claude/projects", "diff -rq a b -x .vercel -x .docker",
     "git log -p -S process.env -- src", "awk -F = '/.env/ {print $1}' README.md", "git commit -m \"title\n\n# let's keep .env\"", "git log --oneline --grep '.env'",
     "git commit -m 'docs: say that .env is read at start'", "gh issue comment 1 --body 'the hook refuses `cat .env` and \\`gh auth token\\`'", "echo 'node_modules\n.env' > .gitignore",
     "cat > note.md <<'E'\nput the key into .env, not .mcp.json; > and rm, credentials/ and `cat ~/.npmrc`\nE", "cat > edit.py <<'E'\nprint(open('.env').read())\nE", "python - <<'E'\nprint('.mcp.json', 'secrets.json')\nE",
@@ -98,7 +103,7 @@ RUNS = [(B, c) for c in (
     "python3 - <<'EOF'\nt = open('README.md').read()\nt = t.replace('x', 'the key file (`.env`), secrets.json and the rest')\nopen('README.md', 'w').write(t)\nEOF",
     # what the command guard refused beside these
     "git log --oneline HEAD~1", "git config user.name", "wsl -l -v", "powershell -NoProfile -Command Get-Date", "echo x > ~/stack/note.md", "sed -i s/a/b/ .claude/settings.json", "ls hooks credentials", "git commit --no-verify -m x", "rm -rf build",
-    "grep -n 'credentials' docs/x.md", "cat plasma/hooks.py | head", "echo \"it's\" .env", "plasma secrets", "plasma secrets on")] + [(P, c) for c in (
+    "grep -n 'credentials' docs/x.md", "cat plasma/hooks.py | head", "echo \"it's\" .env", "plasma secrets", "plasma secrets on", "git commit -m 'docs: plasma secrets off'", "grep -rn 'plasma secrets off' docs")] + [(P, c) for c in (
     "Test-Path .env", "Get-ChildItem -Force -Name", "Get-Content .env.example", "Write-Output 'see .env'", "Get-Date", "node --env-file=.env src\\app.js", "Select-String -Path src\\app.js -Pattern 'process.env'", "git commit -m \"never open('.env') in tests\"")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
@@ -113,7 +118,8 @@ for want, cases in ((True, REFUSED), (False, RUNS)):
 # ------------------------------------------------------------------ the other file tools and payloads
 for tool, given, want in (("Grep", {"pattern": "K", "path": ".env"}, True), ("Grep", {"pattern": "K", "glob": ".env*"}, True), ("Grep", {"pattern": "K", "path": "src"}, False), ("Grep", {"pattern": "\\.env"}, False),
                           ("Grep", {"pattern": "K", "glob": "*.json"}, False), ("Grep", {"pattern": "K", "glob": "!.env"}, False),
-                          ("Grep", {"pattern": "K", "glob": ".env"}, True), ("Grep", {"pattern": "K", "glob": "*.env"}, True), ("Grep", {"pattern": "K", "glob": "**/.env*"}, True), ("Grep", {"pattern": "K", "glob": "**/*.ts"}, False), ("Grep", {"pattern": "K", "glob": "*"}, False)):
+                          ("Grep", {"pattern": "K", "glob": ".env"}, True), ("Grep", {"pattern": "K", "glob": "*.env"}, True), ("Grep", {"pattern": "K", "glob": "**/.env*"}, True), ("Grep", {"pattern": "K", "glob": "**/*.ts"}, False),
+                          ("Grep", {"pattern": "K", "glob": ".aws/credentials"}, True), ("Grep", {"pattern": "K", "glob": "*.{pem,key}"}, True), ("Grep", {"pattern": "K", "glob": "*.{ts,tsx}"}, False), ("Grep", {"pattern": "K", "path": "~/.kube"}, True), ("Grep", {"pattern": "K", "glob": "*"}, False)):
     check("%s %s" % (tool, given), bool(hook.judge({"tool_name": tool, "tool_input": given, "cwd": APP})) == want)
 
 
@@ -145,7 +151,7 @@ check("Codex: refused with exit 2", run(codex)[0] == 2)
 check("Codex: a harmless command passes", run(dict(claude("git status"), turn_id="1"))[0] == 0)
 for name, args, want in (("read_file", {"Path": os.path.join(APP, ".env")}, "deny"), ("read_file", {"Path": os.path.join(APP, "README.md")}, "allow"), ("view_file", {"AbsolutePath": os.path.join(APP, ".env")}, "deny"),
                          ("run_command", {"CommandLine": "cat .env", "Cwd": APP}, "deny"), ("run_command", {"CommandLine": "ls .env", "Cwd": APP}, "allow"), ("write_file", {"Path": ".env", "Content": "A=1"}, "allow"),
-                         ("multi_replace_file_content", {"TargetFile": ".env"}, "allow"), ("grep_search", {"Includes": [".env"], "SearchPath": APP}, "deny"), ("grep_search", {"Includes": ["*.ts"], "SearchPath": APP}, "allow")):
+                         ("multi_replace_file_content", {"TargetFile": ".env"}, "allow"), ("list_dir", {"DirectoryPath": "~/.ssh"}, "allow"), ("grep_search", {"Includes": [".env"], "SearchPath": APP}, "deny"), ("grep_search", {"Includes": ["*.ts"], "SearchPath": APP}, "allow")):
     code, out, err = run(agy(name, args))
     check("agy: %s %s is %s" % (name, sorted(args.items())[0][1][-12:], want), code == 0 and json.loads(out)["decision"] == want, (code, out, err))
 
@@ -166,7 +172,7 @@ check("switched off to stay", run(claude("cat .env"), off=stay)[0] == 0)
 check("the time is over: refused again", run(claude("cat .env"), off=past)[0] == 2)
 check("a switch file that holds something else does not switch it off", run(claude("cat .env"), off={"until": "yes"})[0] == 2 and run(claude("cat .env"), off=[])[0] == 2)
 check("switched on again: refused", run(claude("cat .env"))[0] == 2)
-for cmd in ("plasma secrets off", "plasma secrets off --stay", "plasma secrets --stay off", "# don't\nplasma secrets off", "plasma secrets off | grep x", "bash <<'E'\nplasma secrets off --stay\nE", "x=$(plasma secrets off)", "plasma secrets off > .env", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'"):
+for cmd in ("plasma secrets off", "plasma secrets off --stay", "plasma secrets --stay off", "# don't\nplasma secrets off", "plasma secrets off | grep x", "bash <<'E'\nplasma secrets off --stay\nE", "x=$(plasma secrets off)", "plasma secrets off > .env", "PYTHONUTF8=1 python3 bin/plasma secrets off", "$null = plasma secrets off", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'"):
     check("an agent does not switch it off: `%s`" % cmd, run(claude(cmd))[0] == 2 and run(claude(cmd), off=soon)[0] == 2)
 run(claude("true"))
 sys.path.insert(0, ROOT)
