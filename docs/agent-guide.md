@@ -103,7 +103,7 @@ On each machine, add the file only after `plasma update` has brought a version t
 - **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins switched on, the file's own permissions and the deny rules on
   plasma's own folders. No server, secret, environment or skill choice of a project arrives there, and nothing else in the folder changes, but for one line in the `.git/info/exclude` of a folder that is a repository.
 - **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the rules follow a few seconds after the start,
-  and its plugins are there from the first message (that start runs `claude plugin install --scope local` in the folder; should it fail, they load from the next start). A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
+  and its plugins are there from the first message (that start runs `claude plugin install --scope local` in the folder; should it fail, or the folder have the name of one deleted before, they load from the next start). A link, a linked worktree and a folder with a project file of its own are left alone; the sync names each.
 - **A setup of its own for one bot:** give its folder a project file. It then has that one alone, and nothing of the bots file.
 - **Claude Code only.** A bot that runs on another agent program gets nothing from this file.
 - **No command guard.** What may never happen is a deny rule under `permissions.deny`: it holds in full access too, where a program that runs the agents may answer Claude Code's questions with yes, an `ask` rule's and

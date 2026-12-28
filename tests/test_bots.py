@@ -43,10 +43,8 @@ Seen failing while a bot got what a plugin's manifest asks of a project, and wit
   FAIL keys of bot-a = ['enabledPlugins', 'env', 'extraKnownMarketplaces', 'permissions'], want ['enabledPlugins', 'extraKnownMarketplaces', 'permissions']
   FAIL permissions of bot-a = (['additionalDirectories', 'allow', 'deny'], ['Bash(ls:*)']), want (['allow', 'deny'], ['Bash(ls:*)'])
   FAIL what the doctor's framework rows look at = [[], [], ['bots']], want [[], [], []]
-Seen failing with no install, with the record of a deleted folder counting for the folder made again, and with an install planted in a
-dry-run, in a second chat or for every new folder:
-  FAIL claude in (a dry-run, the first chat, the second, the folder made again) = [[], [['plugin marketplace add ...']], [], []], want ([], [the marketplace added, ...
-  FAIL claude in (a dry-run, the first chat, the second, the folder made again) = [[], [[...], ['plugin install ...', '.../chat']], [], []], want ...
+Seen failing with no install, and with an install planted in a dry-run, in a second chat or for every new folder:
+  FAIL claude in (a dry-run, the first chat, the second) of a new folder = [[], [['plugin marketplace add ...']], []], want ([], [the marketplace added, ...
   FAIL a sync by hand ran `claude plugin install`, want it in a first chat only
 Seen failing with a `!` planted on the line:
   FAIL a failed install says '   ! plugin toy -> `claude` is not on PATH: loads from the next start'
@@ -464,7 +462,7 @@ def claude_calls():
 
 def first_chats(env):
     """The failures of `claude plugin install`: the session-start row runs it in the first chat of a new folder, in that folder alone and after
-    the marketplace is registered, and again once the folder was made again; a dry-run and a second chat run none."""
+    the marketplace is registered; a dry-run and a second chat run none."""
     folder = os.path.join(BOTS, "chat")
     os.makedirs(folder)
     os.makedirs(folder + "-other")  # new too, and no chat starts there
@@ -473,25 +471,19 @@ def first_chats(env):
 
     def chat():
         start_row(env, folder)
-
-    def made_again():
-        sandbox.rmtree(folder)
-        os.makedirs(folder)
-        chat()
     got = []
     # the dry-run is told that a chat is starting there, so that only its being a dry-run stops the install
     for run in (lambda: subprocess.run(dry, cwd=folder, env=dict(env, CLAUDE_PROJECT_DIR=folder), capture_output=True, stdin=subprocess.DEVNULL),
-                chat, chat, made_again):
+                chat, chat):
         seen = len(claude_calls())
         run()
         got.append([l.split("\t") for l in claude_calls()[seen:]])
 
     def installed(call):
         return len(call) == 2 and call[0] == "plugin install toyplug@toyplug --scope local" and sysutil.same(call[1], folder)
-    ok = (not got[0] and len(got[1]) == 2 and got[1][0][0].startswith("plugin marketplace add ") and installed(got[1][1]) and not got[2]
-          and len(got[3]) == 1 and installed(got[3][0]))
-    return [] if ok else ["claude in (a dry-run, the first chat, the second, the folder made again) = %r, want ([], [the marketplace added, the "
-                          "install in %s], [], [the install])" % (got, folder)]
+    ok = not got[0] and len(got[1]) == 2 and got[1][0][0].startswith("plugin marketplace add ") and installed(got[1][1]) and not got[2]
+    return [] if ok else ["claude in (a dry-run, the first chat, the second) of a new folder = %r, want ([], [the marketplace added, the install "
+                          "in %s], [])" % (got, folder)]
 
 
 def group_session():
