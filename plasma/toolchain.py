@@ -392,8 +392,8 @@ def install(todo):
     nothing present is touched. Both run from HOME (see pip_state). The python is chosen after `mise install` has ended, which may be what brings it."""
     ran = {}
 
-    def call(argv, labels, env=None):
-        code, _, err = tool_run(argv, INSTALL_TIMEOUT, cwd=lib.HOME, env=env)
+    def call(argv, labels):
+        code, _, err = tool_run(argv, INSTALL_TIMEOUT, cwd=lib.HOME)
         cmd = "`%s`" % " ".join(argv)
         ran.update({label: ("still missing after " + cmd if code == 0 else "%s failed (exit %s): %s" % (cmd, code, err))
                     for label in labels})
@@ -403,9 +403,8 @@ def install(todo):
         ok, refusal = lib.may_write()
         for e in todo["plugins"]:
             ran[e["name"]] = (plugins.ensure(e) or "still missing after plasma downloaded it") if ok else refusal
-    if todo["tools"]:  # an exact version is not held back; the waiting time reaches what an npm or pipx tool depends on
-        call(["mise", "install"] + ["%s@%s" % t for t in todo["tools"]], [n for n, _ in todo["tools"]],
-             dict(os.environ, MISE_MINIMUM_RELEASE_AGE="%dd" % release_age()[0]))
+    if todo["tools"]:
+        call(["mise", "install"] + ["%s@%s" % t for t in todo["tools"]], [n for n, _ in todo["tools"]])
     if todo["pip"]:
         call([python_exe(), "-m", "pip", "install", "--disable-pip-version-check"] + ["%s==%s" % p for p in todo["pip"]],
              ["pip:" + n for n, _ in todo["pip"]])

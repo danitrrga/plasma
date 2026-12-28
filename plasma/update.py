@@ -168,8 +168,8 @@ def older(a, b):
 
 def iso_time(text):
     """An ISO 8601 time as an aware datetime, UTC when it names no zone; None when it is none."""
-    try:  # before 3.11 fromisoformat reads neither `Z` nor a fraction of one digit
-        t = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", text).replace("Z", "+00:00"))
+    try:
+        t = datetime.datetime.fromisoformat(text)
     except (TypeError, ValueError):
         return None
     return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
@@ -180,16 +180,16 @@ def too_young(released, days, now):
     return bool(days and released and now - released < datetime.timedelta(days=days))
 
 
-def waiting(latest, released, days):
-    """The words of a row for a version that is too young: its release day and the day it may come, in UTC."""
+def waiting(latest, released, days, said="%s was released"):
+    """The words of a row for a version that is too young: its release day (or what else `said` names) and the day it may come, in UTC."""
     if not released:
         return "%s is younger than %d day(s), and its release day is not known" % (short(latest), days)
     released = released.astimezone(datetime.timezone.utc)
-    return "%s was released %s, may come %s" % (short(latest), released.date(), (released + datetime.timedelta(days=days)).date())
+    return "%s %s, may come %s" % (said % short(latest), released.date(), (released + datetime.timedelta(days=days)).date())
 
 
-def held(label, section, entry, latest, released, days):
-    return Row(label, section, entry, "skip", note="held at %s: %s" % (short(entry["version"]), waiting(latest, released, days)))
+def held(label, section, entry, latest, released, days, said="%s was released"):
+    return Row(label, section, entry, "skip", note="held at %s: %s" % (short(entry["version"]), waiting(latest, released, days, said)))
 
 
 def ask_mise(args, age):
@@ -292,6 +292,7 @@ def resolve_pip(e, target, days, now):
         release_req = doc["info"].get("requires_python")
         wheels = [(f["filename"], f.get("requires_python") or release_req, f.get("upload_time_iso_8601"))
                   for f in doc.get("urls", []) if f.get("packagetype") == "bdist_wheel" and not f.get("yanked")]
+        uploads = [f.get("upload_time_iso_8601") for f in doc.get("urls", [])]  # every file: the first one is the release's day
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
         return Row(label, "pip", e, "error", note="PyPI answered no release for %s (%s: %s)" % (e["name"], type(ex).__name__, ex))
     if not valid_version(latest):
@@ -310,7 +311,8 @@ def resolve_pip(e, target, days, now):
     # the newest of them: PyPI takes a new file for an old release, and that file is as young as a new release
     released = max(filter(None, (iso_time(uploaded) for _, uploaded in fit)), default=None)
     if too_young(released, days, now):
-        return held(label, "pip", e, latest, released, days)
+        added = min(filter(None, map(iso_time, uploads))).date() < released.date()
+        return held(label, "pip", e, latest, released, days, "a file of %s was uploaded" if added else "%s was released")
     return Row(label, "pip", e, "update", latest)
 
 

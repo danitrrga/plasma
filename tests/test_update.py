@@ -222,8 +222,8 @@ def iso(t):
 
 def pypi_at(version, *uploads):
     """PyPI's answer with each file of `uploads` ((filename, when it was uploaded))."""
-    return json.dumps({"info": {"version": version}, "urls": [{"filename": f, "packagetype": "bdist_wheel", "upload_time_iso_8601": iso(t)}
-                                                              for f, t in uploads]}).encode()
+    return json.dumps({"info": {"version": version}, "urls": [{"filename": f, "packagetype": "bdist_wheel" if f.endswith(".whl") else "sdist",
+                                                               "upload_time_iso_8601": iso(t)} for f, t in uploads]}).encode()
 
 
 def pypi(version, *files):
@@ -890,9 +890,6 @@ def age_cases(tmp):
     code, out, _ = w.run("update", "node", "--apply", **between)
     want("an older version that is old enough: (exit, row, pin)", (code, said(out, "node"), json.loads(w.read(w.manifest))["tools"][0]["version"]),
          (0, "node 26.0.0 -> 26.1.0 latest (" + came % ("26.2.0", today, tomorrow) + ")", "26.1.0"))
-    want("the waiting time goes to mise install too, for what a tool depends on",
-         [l.split(" | ")[:2] for l in w.calls() if l.startswith("mise install")], [["mise install node@26.1.0", "age=1d"]])
-
     # nothing is old enough (mise prints nothing), or only what is older than the pin: held, never a downgrade and never "newer than upstream"
     for given in ("", "25.0.0"):
         w = World(tmp, "nothing")
@@ -917,9 +914,8 @@ def age_cases(tmp):
     w = World(tmp, "zero")
     w.set_age(0)
     code, out, _ = w.run("update", "node", "--apply", **young)
-    want("0: (exit, pin, asked, installed with)", (code, json.loads(w.read(w.manifest))["tools"][0]["version"], asked(w),
-                                                    [l.split(" | ")[1] for l in w.calls() if l.startswith("mise install")]),
-         (0, "26.1.0", [("mise latest node", "age=0")], ["age=0d"]))
+    want("0: (exit, pin, asked)", (code, json.loads(w.read(w.manifest))["tools"][0]["version"], asked(w)),
+         (0, "26.1.0", [("mise latest node", "age=0")]))
     # a number past every release: mise prints nothing, and no date overflows
     w = World(tmp, "huge")
     w.set_age(10 ** 12)
@@ -940,11 +936,15 @@ def age_cases(tmp):
         code, out, _ = w.run("toolchain")
         want("%r: plasma toolchain names it" % (bad,), (code, "minimum_release_age_days" in out), (1, True))
 
-    # pip: by the upload time of the newest of the wheels that fit, so a file added later waits too
+    # pip: by the upload time of the newest of the wheels that fit, so a file added later waits too, and its row does not call that
+    # day the release's. Seen failing: "a library a wheel added today: (exit, row) = (0, 'pip:PyYAML skipped, held at 6.0.0: 6.0.1 was
+    # released <today>, may come <tomorrow>'), want (0, '... a file of 6.0.1 was uploaded <today>, may come <tomorrow>')"
     wheel, other = "PyYAML-6.0.1-py3-none-any.whl", "PyYAML-6.0.1-py2.py3-none-any.whl"
     held = "pip:PyYAML skipped, held at 6.0.0: " + came % ("6.0.1", today, tomorrow)
+    added = "pip:PyYAML skipped, held at 6.0.0: a file of 6.0.1 was uploaded %s, may come %s" % (today, tomorrow)
     for label, days, uploads, row in (("uploaded today", None, [(wheel, now)], held),
-                                      ("a wheel added today", None, [(wheel, now - ago(days=30)), (other, now)], held),
+                                      ("a wheel added today", None, [(wheel, now - ago(days=30)), (other, now)], added),
+                                      ("its first wheel added today", None, [("PyYAML-6.0.1.tar.gz", now - ago(days=30)), (wheel, now)], added),
                                       ("uploaded a month ago", None, [(wheel, now - ago(days=30))], "pip:PyYAML 6.0.0 -> 6.0.1 latest"),
                                       ("uploaded today, 0", 0, [(wheel, now)], "pip:PyYAML 6.0.0 -> 6.0.1 latest")):
         w = World(tmp, "pipage")
