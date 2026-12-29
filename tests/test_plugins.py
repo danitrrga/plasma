@@ -1144,6 +1144,21 @@ try:
     projects_of()
     run_cli("plugin", "remove", "pinned5")
 
+    # A toolchain.json that cannot be read (a merge conflict in the stack): remove and the move of a pin refuse with `plugin add`'s words and
+    # change nothing. Red on the base: "FAIL plugin remove while toolchain.json cannot be read: ... -- (0, 'removed plugin pinned6\n', False)"
+    # and "FAIL plugin update while ...: refused, the link stays -- (0, 'plugin pinned6: linked to ... (plasma plugin add --edit), left alone\n'".
+    run_cli("plugin", "add", "owner/pinned6@" + old)
+    link7 = os.path.join(lib.MACHINE, "plugins", "pinned6")
+    good = open(toolchain.MANIFEST, encoding="utf-8").read()
+    write(toolchain.MANIFEST, "<<<<<<< ours\n" + good)
+    for argv in (("plugin", "update", "pinned6", "--apply"), ("plugin", "remove", "pinned6")):
+        code, out = run_cli(*argv)
+        check("plugin %s while toolchain.json cannot be read: refused saying so, the link stays" % argv[1],
+              code == 1 and "toolchain.json cannot be read (" in out and os.path.islink(link7), (code, out, os.path.lexists(link7)))
+    check("toolchain.json is as it was", lib.read_text(toolchain.MANIFEST) == "<<<<<<< ours\n" + good, lib.read_text(toolchain.MANIFEST))
+    write(toolchain.MANIFEST, good)
+    run_cli("plugin", "remove", "pinned6")
+
     # Smart App Control: a program it blocks (WinError 4551) is named as such, with what it means for plasma.
     # Seen failing before: "FAIL a program Smart App Control blocks is named so" (the line was 'OSError: blocked').
     import subprocess as _sp  # noqa: E402

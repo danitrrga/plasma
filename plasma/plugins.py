@@ -933,6 +933,17 @@ def pins():
     return {e["plugin"]: e for e in (doc.get("tools") if isinstance(doc, dict) else None) or [] if isinstance(e, dict) and isinstance(e.get("plugin"), str)}
 
 
+def _manifest():
+    """config/toolchain.json as a dict ({} when it is not there), or None, with the `!` line printed, when it cannot be read: pins() would
+    answer {} then, and a command that writes would go on as if there were no pin."""
+    from plasma import toolchain
+    doc, e = lib.json_or_error(toolchain.MANIFEST)
+    if e is not None and not isinstance(e, FileNotFoundError):
+        print("! %s cannot be read (%s)" % (lib.short(toolchain.MANIFEST), e))
+        return None
+    return doc if isinstance(doc, dict) else {}
+
+
 def _run(argv, timeout, env=None):
     """(exit code, stdout, last two lines of stderr) of argv; a command that cannot run is (None, "", why)."""
     exe = sysutil.which(argv[0])  # a .cmd or a .bat is found only this way on Windows
@@ -1452,6 +1463,8 @@ def move_pin(name, apply, sha=None):
     an install that fails puts the old pin back, so nothing is half moved. A pin that is already the newest is still installed and linked (`ensure`): one that
     came with the stack, or an update that went back, leaves the link on an older install. What is the person's own is left alone."""
     from plasma import toolchain
+    if _manifest() is None:
+        return 1
     old, sha, why = newest(name, sha)
     if old is None:
         print("plugin %s: %s, left alone" % (name, why))
@@ -1532,11 +1545,8 @@ def _add(a):
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             print("! plasma plugin add: could not read the newest commit of %s/%s (%s): say it with %s/%s@<commit>" % (owner, repo, err or "no answer", owner, repo))
             return 1
-    from plasma import toolchain
-    doc, e = lib.json_or_error(toolchain.MANIFEST)
-    doc = doc if isinstance(doc, dict) else {}
-    if e is not None and not isinstance(e, FileNotFoundError):
-        print("! %s cannot be read (%s)" % (lib.short(toolchain.MANIFEST), e))
+    doc = _manifest()
+    if doc is None:
         return 1
     entry = pin_entry(name, "%s/%s" % (owner, repo), sha, var)
     earlier = [t for t in doc.get("tools", []) if t.get("name") == entry["name"]]
@@ -1584,6 +1594,9 @@ def _names():
 
 
 def _remove(name):
+    doc = _manifest()
+    if doc is None:
+        return 1
     if name not in _names():
         print("! plasma plugin remove %s: no plugin of that name (%s)" % (name, "there are: " + ", ".join(_names()) if _names() else "there is none"))
         return 1
@@ -1602,7 +1615,6 @@ def _remove(name):
         lib.unlink(link)  # the link only: what it pointed at stays
     if entry:
         from plasma import toolchain
-        doc = lib.read_json(toolchain.MANIFEST)
         doc["tools"] = [t for t in doc["tools"] if t.get("name") != entry["name"]]
         why = _write_pins(doc)
         if why:
