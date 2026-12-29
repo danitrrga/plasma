@@ -53,6 +53,10 @@ store.jks vault.kdbx credentials.json google_credentials.json client_secret_1.js
 READABLE = """.env.example .env.sample .env.test.example .env.template clients.example.env example.env .npmrc ca.crt id_ed25519.pub tokens.json auth.json locales/en/auth.json src/cookies.ts src/cookies/index.ts src/network/cookies.ts k8s/service-account.yaml
 src/environment.ts src/env.ts src/keyboard.key.ts docs/credentials.md docs/secrets.md src/secrets.py package.json tsconfig.json shop.claude.json node_modules/x/test/server.key config/app.toml .claude/settings.json
 ~/.ssh/config ~/.ssh/known_hosts ~/.ssh/id_ed25519.pub ~/.codex/hooks.json ~/.claude/settings.json ~/stack/config/plasma.json ~/.config/gh/config.yml""".split()
+# The homes Orca builds for Codex, apart from the file name: written together they read as a person's home to `plasma lint`.
+ORCA_HOMES = ("~/orca-data/codex-accounts/a1/home", "~/orca-data/codex-runtime-home/home")
+CLOSED += [home + "/config.toml" for home in ORCA_HOMES] + [ORCA_HOMES[0] + "/config.toml.bak"]
+READABLE += [ORCA_HOMES[1] + "/hooks.json", ORCA_HOMES[1] + "-of-mine/config.toml"]
 for want, names in ((True, CLOSED), (False, READABLE)):
     for name in names:
         got = hook.judge({"tool_name": "Read", "tool_input": {"file_path": name}, "cwd": APP})

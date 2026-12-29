@@ -59,6 +59,8 @@ with open(os.path.join(OTHER_WT, ".git"), "w") as fh:
 
 # ------------------------------------------------------------------ K1: a credential store named in Bash
 STORE = "credential store"
+# The homes Orca builds for Codex, apart from the file name: written together they read as a person's home to `plasma lint`.
+ORCA_ACCOUNT, ORCA_RUNTIME = "orca-data/codex-accounts/a1/home", "orca-data/codex-runtime-home/home"
 BASH_BLOCK = [
     # One row per store pattern.
     ('cat ~/.openviking/ovcli.conf', STORE),
@@ -87,6 +89,9 @@ BASH_BLOCK = [
     ('cat .agents/mcp_config.json', STORE),
     ('jq . ~/.gemini/config/mcp_config.json', STORE),
     ('cat .codex/config.toml', STORE),
+    # The same file in the homes Orca builds for Codex. Red before, for the cat of an account's: "SHOULD BLOCK but rc=0".
+    ('cat ' + ORCA_ACCOUNT + '/config.toml', STORE),
+    ('jq . ' + ORCA_RUNTIME + '/config.toml', STORE),
     ('cat ~/.config/gh/hosts.yml', STORE),
     ('cat ~/.npmrc', STORE),
     ('cat ~/.npmrc.bak', STORE),
@@ -751,6 +756,8 @@ FILE_CASES = [
     ("Read", {"file_path": P(".envrc")}, 2, "protected file"),
     ("Read", {"file_path": P(".mcp.json")}, 2, "protected file"),
     ("Read", {"file_path": P(".codex/config.toml")}, 2, "protected file"),
+    ("Read", {"file_path": "/".join((HOME, ORCA_ACCOUNT, "config.toml"))}, 2, "protected file"),
+    ("Read", {"file_path": "/".join((HOME, ORCA_RUNTIME, "config.toml"))}, 2, "protected file"),
     ("Read", {"file_path": P(".agents/mcp_config.json")}, 2, "protected file"),
     ("Write", {"file_path": HOME + "/.gemini/config/mcp_config.json", "content": "{}"}, 2, "protected file"),
     ("Read", {"file_path": HOME + "/.ssh/id_ed25519"}, 2, "protected file"),
@@ -1285,6 +1292,7 @@ NOT_A_STORE = "none: a file the guard keeps agents from rewriting, not a credent
 A_PROJECT_FILE = "none: a file inside a project, which SECRET_DENY does not name; the guard is its layer"
 AGY_MCP = "none: Antigravity's resolved MCP config; its layers are agy's own deny rules (adapters/agy.py secret_deny_rules) and the guard"
 REMOTE = "none: a server file on a remote host (/etc/server), not on this machine"
+ORCA_HOMES = "none: SECRET_DENY names no rule for Orca's Codex homes (an account's has a folder of any name, a glob agy's deny cannot say); the hooks are its layers"
 # The Windows stores under %APPDATA%, which SECRET_DENY renders on Windows only (plasma/hooks.py WINDOWS_STORES).
 GH_WIN, VERCEL_WIN = "Read(~/AppData/Roaming/GitHub CLI/hosts.yml)", "Read(~/AppData/Roaming/com.vercel.cli/**)"
 
@@ -1339,6 +1347,8 @@ def secret_deny_table(mod):
         r"\.mcp\.json": ["Read(//**/.mcp.json)"],
         r"\.codex[\\/]config\.toml": ["Read(//**/.codex/config.toml)"],
         r"\.agents/mcp_config\.json": AGY_MCP, r"\.gemini/config/mcp_config\.json": AGY_MCP,
+        r"/(?:codex-accounts/[^/]+|codex-runtime-home)/home[/]config\.toml": ORCA_HOMES,
+        r"(?:codex-accounts[\\/][^\\/\s'\"]+|codex-runtime-home)[\\/]home[\\/]config\.toml": ORCA_HOMES,
         r"\.config/gh/hosts\.yml": ["Read(~/.config/gh/hosts.yml)"],
         r"\.npmrc\b": ["Read(~/.npmrc)"],
         r"com\.vercel\.cli/(?:data/)?auth\.json": ["Read(~/.local/share/com.vercel.cli/**)", VERCEL_WIN],
