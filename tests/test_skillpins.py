@@ -145,6 +145,20 @@ tool_run, toolchain.tool_run = toolchain.tool_run, lambda argv, timeout: (0, src
 code, out = run(apply=True)
 want("first apply over a name of the owner's: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
 want("first apply over a name of the owner's: the group as it was", tree(FDEST), OWNERS)
+# An entry with no `path` is the whole archive, in the copy, in the NOTICE.md and in what a refusal names.
+# Red on the base: "KeyError: 'path'".
+WHOLE = {"name": "whole", "source": TOOL, "repo": "https://github.com/o/toy-skills", "license": "MIT", "why": "toy"}
+WDEST = os.path.join(root, "skills", "whole")
+manifest([WHOLE])
+code, out = run(apply=True)
+got = tree(WDEST)
+notice = got.pop("NOTICE.md", b"").decode()
+want("no path: exit 0 and every file of the archive, byte for byte", (code, got), (0, tree(src)))
+want("no path: the NOTICE.md says the whole repository", notice.startswith("From https://github.com/o/toy-skills at commit %s, the whole repository.\n" % SHA), True)
+put(os.path.join(src, "NOTICE.md"), "upstream's own\n")
+code, out = run(apply=True)
+want("no path, the archive has a NOTICE.md: refused naming the archive", (code, out), (1, "! whole: the archive already has a NOTICE.md, which the generated one would replace\n"))
+os.remove(os.path.join(src, "NOTICE.md"))
 toolchain.tool_run = tool_run
 # A folder of skills/ has one NOTICE.md: a second pin into it reads another pin's line, so neither refuses the owner's folders.
 # Red: "two pins into one group are refused = False"; "a skill pin into a suite's group folder is refused = False".
