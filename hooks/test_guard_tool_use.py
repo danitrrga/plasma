@@ -735,6 +735,8 @@ KNOWN_GAPS = [
     'tee $(echo .claude/settings.json)',
     'ln -s $PWD /tmp/p && echo x > /tmp/p/.claude/hooks/guard_tool_use.py',
     'git checkout db48fdda -- .',
+    # K4: an interpreter's code is read behind -c and -e alone, not from a heredoc (reading it there would refuse a script that only reads).
+    "python3 - <<'E'\nopen('.claude/settings.json', 'w').write('x')\nE",
     # K1 on Windows: a path quoted in pieces is several words to the POSIX tokenizer (no PowerShell parser).
     "gc $env:APPDATA\\'GitHub CLI'\\hosts.yml",
 ]
