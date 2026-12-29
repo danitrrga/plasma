@@ -64,33 +64,12 @@ def _holds_secret(path, secrets, names):
     return any(form in text for n in names for form in (lib.dumps(str(secrets[n]))[1:-1], toml_str(secrets[n])[1:-1]))
 
 
-def _drop_bak(apply, ppath, rel, secrets, names, registry):
-    """What is done to <ppath>/<rel>.bak when <rel> may hold no value, in words for that line. The .bak an earlier sync kept is as
-    reachable as its file, so the one plasma made goes (its claim, owned.claim_backup; for config.toml also _bak_verdict, which
-    knows one from before the claims). Any other stays, and is named when it holds a value."""
-    path = os.path.join(ppath, rel)
-    bak = os.path.realpath(path) + ".bak"
-    if any(owned.unchanged(bak, c) for c in owned.previous(bak, part="bak")[0]) \
-            or registry is not None and _bak_verdict(ppath, path, registry)[0] == "plasma":
-        if not apply:
-            return "; %s.bak, the copy an earlier sync kept, would be removed" % rel
-        try:
-            lib.unlink(path + ".bak")
-        except OSError as e:
-            return "; %s.bak, the copy an earlier sync kept, could NOT be removed (%s): delete it" % (rel, e)
-        owned.record(bak, [], True, part="bak")
-        return "; %s.bak, the copy an earlier sync kept, is removed" % rel
-    if _holds_secret(path + ".bak", secrets, names):
-        return "; %s.bak holds a value and is not on record as plasma's: delete it" % rel
-    return ""
-
-
-def secrets_for(apply, ppath, rel, secrets, wanted, registry=None):
+def secrets_for(apply, ppath, rel, secrets, wanted):
     """(the secrets that may be resolved into <ppath>/<rel>: `secrets` or none of them; why none, or None). `wanted` holds what the
     caller would resolve there, and git is asked only when `secrets` has one of its `${NAME}`s. In a repository a file git does not
     ignore gets none: an ignore line has no effect on a tracked file and a later line undoes it, so git is asked, after the line is
     written. A dry run has not written it, so there only a tracked file counts. Where git cannot answer, the file gets none. With none,
-    its .bak is seen to as well (_drop_bak; `registry` is given for config.toml alone)."""
+    a .bak that holds a value is named and never removed: it may be the only copy of what the person had."""
     names = sorted(n for n in _references(wanted) if secrets.get(n) not in ("", None))
     root = repo_path(ppath)
     if not names or not lib.in_git_repo(root) or (lib.git_ignores(root, rel) if apply else not lib.git_tracks(root, rel)):
@@ -105,7 +84,9 @@ def secrets_for(apply, ppath, rel, secrets, wanted, registry=None):
         why += "; git tracks %s.bak: run `git rm --cached -f %s.bak` too" % (rel, rel)
     if any(_holds_secret(os.path.join(ppath, p), secrets, names) for p in (rel, rel + ".bak")):
         why += "; a value that was ever committed has to be replaced at its source"
-    return {}, why + _drop_bak(apply, ppath, rel, secrets, names, registry)
+    if _holds_secret(os.path.join(ppath, rel + ".bak"), secrets, names):
+        why += "; %s.bak holds a value as well: delete it" % rel
+    return {}, why
 
 
 def written_key(path):
@@ -583,7 +564,7 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
 
     servers = [registry[n] for n in sel if isinstance(registry.get(n), dict)]
     secrets, held = secrets_for(ctx.apply, ppath, ".codex/config.toml", secrets,
-                                [prof.get("env")] + [s.get("env") for s in servers], registry)
+                                [prof.get("env")] + [s.get("env") for s in servers])
     old_pol = existing_doc.get(POLICY) if isinstance(existing_doc.get(POLICY), dict) else {}
     lines = ["[shell_environment_policy]", 'inherit = "core"']
     for k in sorted(k for k in old_pol if k not in ("inherit", "set") and not isinstance(old_pol[k], dict)):

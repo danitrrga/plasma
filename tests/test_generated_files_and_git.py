@@ -22,6 +22,9 @@ and, for a .bak git tracks, before the command named it, 6 of 152:
   the command takes both out of git -- still tracked ['.claude/settings.local.json.bak'] (and config.toml.bak)
   only the .bak tracked: both commands -- commands ['git check-ignore -v .claude/settings.local.json'] (and config.toml)
   only the .bak holds the value: the line says to replace it -- the line says nothing of it
+and, for a .bak the sync removed on the word of its claim, 8 of 156:
+  a .bak of an earlier sync: named and still there -- there False, '.bak, the copy an earlier sync kept, is removed'
+  a .bak without a value: there byte for byte -- it holds None
 """
 import contextlib
 import io
@@ -255,7 +258,13 @@ else:
     unarmed.append("a project folder that is a link to a subfolder of a repository")
 
 # 7. A .bak an earlier sync left (its second write keeps the first content, values included) is as reachable as its file once git
-# does not ignore them: the one plasma made goes, and a tracked one is named in the command, which takes both out of git.
+# does not ignore them. It may be the only copy of what the person had, so it is never removed: one that holds a value is named,
+# and a tracked one is named in the command, which takes both out of git.
+def named(out, rel):
+    """Whether a line says that the .bak of `rel` holds a value."""
+    return any("%s.bak holds a value as well: delete it" % rel in l for l in said(out, rel))
+
+
 def resync(proj, cfg):
     """A second sync over a changed project, so that each writer that keeps a .bak makes it."""
     run(cfg)
@@ -278,8 +287,9 @@ check("a .bak of an earlier sync, dry run: kept", all(VALUE in (text_of(proj, b)
 code, out = run(cfg)
 table("a .bak of an earlier sync", proj, out, code, FILES)
 for rel in (CLAUDE, CODEX):
-    check("a .bak of an earlier sync, %s: gone" % rel, text_of(proj, rel + ".bak") is None,
-          "there, value in it %s" % (VALUE in (text_of(proj, rel + ".bak") or "")))
+    check("a .bak of an earlier sync, %s: named and still there" % rel,
+          VALUE in (text_of(proj, rel + ".bak") or "") and named(out, rel),
+          "there %s, lines %r" % (text_of(proj, rel + ".bak") is not None, said(out, rel)))
     for command in commands(out, rel):
         subprocess.run(command.split(), cwd=proj, capture_output=True)
     tracked = git(proj, "ls-files", "--", rel, rel + ".bak").split()
@@ -302,9 +312,32 @@ with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n")
     fh.write(lets)
 code, out = run(cfg)
 for rel in (CLAUDE, CODEX):
-    check("a .bak of an earlier sync, let back in, %s: gone" % rel, text_of(proj, rel + ".bak") is None, "there")
+    check("a .bak of an earlier sync, let back in, %s: named and still there" % rel,
+          VALUE in (text_of(proj, rel + ".bak") or "") and named(out, rel),
+          "there %s, lines %r" % (text_of(proj, rel + ".bak") is not None, said(out, rel)))
 
-# A .bak plasma did not make stays, and the line names it when it holds the value.
+# A file older than plasma: its .bak is the person's own first version and holds no value. It stays byte for byte, unnamed.
+proj, cfg = project("bak-older")
+OLDER = {CLAUDE: b'{"permissions": {"allow": ["Bash(own)"]}}\n', CODEX: b'model = "own"\n'}
+for rel, data in OLDER.items():
+    os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
+    with open(os.path.join(proj, rel), "wb") as fh:
+        fh.write(data)
+run(cfg)
+with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n") as fh:
+    fh.write(lets)
+code, out = run(cfg)
+for rel, data in OLDER.items():
+    bak = os.path.join(proj, rel + ".bak")
+    got = None
+    if os.path.exists(bak):
+        with open(bak, "rb") as fh:
+            got = fh.read()
+    check("a .bak without a value, %s: there byte for byte" % rel, got == data, "it holds %r" % got)
+    check("a .bak without a value, %s: no line names it" % rel, rel + ".bak" not in out.replace("\\", "/"),
+          "lines %r" % said(out, rel))
+
+# A .bak plasma did not make is named the same way.
 proj, cfg = project("bak-own")
 run(cfg)
 for rel in (CLAUDE, AGY):
