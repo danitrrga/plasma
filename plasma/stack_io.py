@@ -312,7 +312,7 @@ def cmd_import(a):
         root, source, commit, tmp = resolve(a.source)
         files, defs = gather(root, groups, servers)
         # both before anything is copied or written: a refusal leaves the stack as it was
-        reg_doc, registry = read_stack(REGISTRY, "servers")
+        reg_doc, registry = read_stack(REGISTRY, "servers") if servers else (None, None)
         doc, imports = read_stack(IMPORTS, "imports")
         entry = imports.get(source) or {}
         again = [g for g in groups if g in (entry.get("groups") or {})] + [s for s in servers if s in (entry.get("servers") or {})]

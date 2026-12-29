@@ -438,6 +438,14 @@ def broken_stack_world():
             code, out = "traceback", repr(e)
         check("%s: refused, exit 1, naming the file" % label, code == 1 and name in out and "nothing imported" in out, (code, out))
         check("%s: every file of the stack keeps its bytes" % label, digest(stack, "") == before, digest(stack, ""))
+    # An import of groups alone does not touch the registry, so a broken one does not stop it. Red on 320cad42: "FAIL a group alone is
+    # imported beside a broken registry -- (1, '! plasma import: ...mcp-registry.json unreadable (...) -- nothing imported')".
+    stack = fresh_stack("plasma-broken-groups")
+    broken = '{"servers": {"mine": {"command": "x"}},}\n'
+    put(stack, "config/mcp-registry.json", broken)
+    code, out = plasma("import", src, "--group", "web", "--apply")
+    check("a group alone is imported beside a broken registry", code == 0 and read(stack, "skills/web/search/SKILL.md") == "search v1\n"
+          and read(stack, "config/mcp-registry.json") == broken, (code, out))
 
 
 def no_literal_world():
