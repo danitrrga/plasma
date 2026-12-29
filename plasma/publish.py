@@ -380,9 +380,11 @@ def source_message(path):
             data = f.read()
     except OSError as e:
         raise CheckError("cannot read the message file: %s" % e)
-    # git strips the comment lines; keep their line numbers.
-    lines = [b"" if l.startswith(b"#") else l for l in data.split(b"\n")]
-    return [("", "(message)", ("bytes", b"\n".join(lines)))], 0
+    # Of a message an editor opened git strips the comment lines; of any other they stay in the commit, and git says which with GIT_EDITOR=:
+    # in the hook. A blanked line keeps the line numbers.
+    if os.environ.get("GIT_EDITOR") != ":":
+        data = b"\n".join(b"" if l.startswith(b"#") else l for l in data.split(b"\n"))
+    return [("", "(message)", ("bytes", data))], 0
 
 
 def source_issue(path):
