@@ -106,7 +106,7 @@ def world(top, adapter_text, edit=None):
     sandbox.git(engine, "init", "-q")
     sandbox.git(engine, "add", "-A")
     sandbox.git(engine, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "world")
-    return engine, sandbox.bare_env(home, tmp), paths
+    return engine, sandbox.bare_env(home, tmp, sandbox.stub_codex(os.path.join(tmp, "stub-bin"))), paths
 
 
 def plasma(engine, env, *args):
