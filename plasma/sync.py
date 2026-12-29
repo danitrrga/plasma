@@ -301,8 +301,8 @@ def _run(argv, rule, world):
             print("   %s: not on this machine -- nothing written\n" % prof["project_path"])
             continue
         sel, left = mcp.runnable(sel, registry)
-        for s, why in left:
-            print("   server %s left out here: %s" % (s, why))
+        for s, why in left:  # an entry that is no object is a fault of the registry, not of this machine: a '!' line, exit 1
+            print("   %sserver %s left out here: %s" % ("" if isinstance(registry[s], dict) else "! ", s, why))
         # A store that failed to load is no store without the secret: nothing is dropped on it, and the adapters fail closed as before.
         unarmed = []
         if mcp.secrets_loaded():
