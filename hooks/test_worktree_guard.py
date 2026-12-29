@@ -1154,7 +1154,8 @@ def _mutants():
         # E7, probed on every system: each expansion of a project value, and the refusal of one that cannot be expanded.
         ("project_path `<ROOT>` is not expanded", '    if p == "<ROOT>" or p.startswith(("<ROOT>/", "<ROOT>\\\\")):', "    if False:", [
             ("allow", "Write", {"file_path": J(WT, "apps", "x.ts"), "content": "x"}, WT, None, None, ("--project", "rootproj"))], True),
-        ("project_path `~` is not expanded", "        q = tilde(p)\n        if q == p:\n            return p", "        return p", [
+        ("project_path `~` is not expanded",
+         '        q = tilde(p) if p == "~" or p.startswith(("~/", "~\\\\")) else p\n        if q == p:\n            return p', "        return p", [
             ("allow", "Write", {"file_path": J(WT, "apps", "x.ts"), "content": "x"}, WT, None, HOME_BASE, ("--project", "homeproj"))], True),
         ("an unexpandable project_path is read as absolute", '    if not isinstance(pp, str) or not os.path.isabs(pp):', '    if not isinstance(pp, str):', [
             ("block", "Write", {"file_path": J(MAIN, "apps", "x.ts"), "content": "x"}, WT, "no absolute project_path", None, ("--project", "rootx"))], True),
