@@ -13,9 +13,10 @@ heat colours). Where this page and the code differ, the code is right. What the 
 - **Plasma** is the product, **Apex** its workflow (D74). Plasma is the power; Apex is the rules that hold it (D78).
 - Plasma's mark is a ribbon of light in fine dust that turns and never ends. Apex's mark is two walls of light whose ends go to
   dust, the left one an exact mirror of the right (D72, D77). The name stands beside the mark in Geist.
-- The two logos are final: no variants and no redrawing for small sizes. The masters are SVG (D76), in phase 06 under
-  `board/logo/`, not published. The published copies are the small logo, the icons and the share picture in
-  `apps/webpage/public/`, and Apex's in the `apex/` folder beside them in its repository.
+- The two logos are final: no variants and no redrawing for small sizes. The masters are SVG (D76):
+  [`plasma.svg`](../milestones/v2/phases/06-identity/board/logo/plasma.svg) and
+  [`apex.svg`](../milestones/v2/phases/06-identity/board/logo/apex.svg). The copies the site uses are the small logo, the icons
+  and the share picture in `apps/webpage/public/`, and Apex's in the `apex/` folder beside them in its repository.
 
 ## Look
 Shared by both, except the colours, which are Plasma's.
