@@ -755,9 +755,11 @@ def cmd_run(a):
 
 def load_results(out):
     res = []
-    for root, _, files in os.walk(out):
-        if "result.json" in files:
-            res.append(read_json(os.path.join(root, "result.json")))
+    for root, dirs, files in os.walk(out):
+        if len(os.path.relpath(root, out).split(os.sep)) == 3:   # <task>/<arm>/<trial>: what is deeper, a session wrote
+            dirs.clear()
+            if "result.json" in files:
+                res.append(read_json(os.path.join(root, "result.json")))
     return res
 
 

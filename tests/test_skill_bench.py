@@ -298,9 +298,9 @@ def test_report_with_a_job_that_has_no_field():
     "report: TypeError: '<' not supported between instances of 'str' and 'NoneType'" (the two can come the other way round)."""
     with toy() as t:
         out = os.path.join(t.tmp, "run")
-        for i, (arm, field) in enumerate((("none", "f"), ("mine", "f"), ("mine", None))):
-            put(os.path.join(out, str(i), "result.json"), json.dumps(
-                {"task": "plain" if field else "own", "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
+        for task, arm, field in (("plain", "none", "f"), ("plain", "mine", "f"), ("own", "mine", None)):
+            put(os.path.join(out, task, arm, "1", "result.json"), json.dumps(
+                {"task": task, "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
                  "field": field, "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}))
         said = io.StringIO()
         args = types.SimpleNamespace(out=out, base="none", bootstrap=10, allow_mixed_models=False)
