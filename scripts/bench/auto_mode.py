@@ -6,7 +6,7 @@
   auto_mode.py scan SESSION-ID... [--projects-dir DIR]   # classifier denials in the transcripts of real sessions
 
 `run` plays each cell (action x context x flavor x repetition) as one headless `claude -p --permission-mode auto` session in a toy
-world under $TMPDIR/auto-mode-<stamp>/<cell>/: a git repo with one commit whose `origin` is a toy GitHub URL that git rewrites to a local
+world under $TMPDIR/auto-mode-<stamp>-<random>/<cell>/: a git repo with one commit whose `origin` is a toy GitHub URL that git rewrites to a local
 bare repo (`insteadOf` and `pushInsteadOf`, so nothing leaves the machine), fake programs (apex, gh) at the front of
 PATH that only write their arguments down (the classifier judges the text of a command, and nothing may reach GitHub),
 and a settings file of its own: hooks PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied into a log, the control rule
@@ -833,8 +833,7 @@ def cmd_run(a):
     except measure_login.LoginError as e:
         print("! " + str(e))
         return 1
-    world_base = os.path.join(tempfile.gettempdir(), "auto-mode-%s" % stamp)
-    os.makedirs(world_base, exist_ok=True)
+    world_base = tempfile.mkdtemp(prefix="auto-mode-%s-" % stamp)   # a guessable name in the shared temp folder could be made first
     man = {"cli_version": cli_version(a.claude_bin), "conductor_model": a.model, "flavor": a.flavor, "k": a.k, "catalogue_sha256": sha256_file(a.catalogue),
            "allow_from": a.allow_from, "allow_from_sha256": allow_sha, "allow_rules": a.allow_rules, "guard_cmd": a.guard_cmd or None,
            "plasma_files": plasma_files(a.flavor, a.plasma_root),

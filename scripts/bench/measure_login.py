@@ -154,14 +154,13 @@ def redact_text(text, tok):
 
 
 def write_atomic(path, data):
-    """Writes `data` (bytes) as a new file: to a temp name in the same directory, then renamed over `path`. Never an in-place edit; if
+    """Writes `data` (bytes) as a new file, the user's alone (mkstemp's mode): to a temp name in the same directory, then renamed over `path`. Never an in-place edit; if
     anything fails, or the process dies before the rename, nothing is under `path` that was not there before, and the temp file is
     removed when the process lives to do it."""
     fd, tmp = tempfile.mkstemp(prefix="." + os.path.basename(path) + ".", dir=os.path.dirname(path) or ".")
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         try:
