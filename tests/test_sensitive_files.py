@@ -244,6 +244,11 @@ RUNS += [(B, c) for c in (
 REFUSED += [(B, c) for c in (
     "find . ! \\( -name dist \\) \\( -name .env -o -name x \\) -exec cat {} +", "find . ! \\( -name dist \\) -name .env -exec cat {} +",
     "find . -name .env \\( -name dist \\) -exec cat {} +", "find . \\( -name .env \\) -prune -exec cat {} +")]
+# The session token is a login too, and a profile may stand before the key. Negative control, the hook that named the secret key only:
+# "FAIL Bash `aws configure get aws_session_token` is refused None".
+REFUSED += [(B, "aws configure get " + c) for c in (
+    "aws_session_token", "default.aws_secret_access_key", "profile.dev.aws_session_token", "--profile dev aws_secret_access_key")]
+RUNS += [(B, "aws configure get --profile dev region"), (B, "aws configure get default.region")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
