@@ -314,14 +314,23 @@ def test_report_with_a_job_that_has_no_field():
 
 
 def test_failed_setup_is_run_again():
-    """A project task whose setup failed never ran its agent, so a second run of the same --out does it again. Red before the
-    change: "a failed setup counts as done = True, want False"."""
+    """A project task whose tree or setup failed never ran its agent: it keeps that reason, and a second run of the same --out
+    does it again. Red before the change: "setup: it counts as done = True, want False", "no tree: it counts as done = True,
+    want False" and "no tree: its reason = 'runner error: FileNotFoundError: ..."."""
+    def setup(task_dir, repo):   # as materialize: the tree is there when a setup command fails
+        put(os.path.join(repo, "a.txt"), "a\n")
+        return "setup failed (npm ci): no network"
+
+    cases = (("setup", setup, "setup failed (npm ci): no network"),
+             ("no tree", lambda task_dir, repo: "bench is not inside a git repository", "bench is not inside a git repository"))
     with toy() as t:
-        args = types.SimpleNamespace(out=os.path.join(t.tmp, "run"), bench=t.bench, login_env={})
-        with patched(skill_bench, "materialize", lambda task_dir, repo: "setup failed (npm ci): no network"):
-            res = skill_bench.do_job(("own", "none", [], 1), args)
-        want("the job is invalid", res["invalid"], True)
-        want("a failed setup counts as done", skill_bench.finished(os.path.join(args.out, "own", "none", "1", "result.json")), False)
+        for label, materialize, reason in cases:
+            args = types.SimpleNamespace(out=os.path.join(t.tmp, label), bench=t.bench, login_env={})
+            with patched(skill_bench, "materialize", materialize):
+                res = skill_bench.do_job(("own", "none", [], 1), args)
+            want("%s: the job is invalid" % label, res["invalid"], True)
+            want("%s: its reason" % label, res["invalid_reason"], reason)
+            want("%s: it counts as done" % label, skill_bench.finished(os.path.join(args.out, "own", "none", "1", "result.json")), False)
 
 
 def main():
