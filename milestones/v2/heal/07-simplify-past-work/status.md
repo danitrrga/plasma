@@ -4,14 +4,16 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `14`: pull request 626, critical, in its closing review.
-2. `19-hooks-read-the-shell`: pull request 625 at f216d267, critical. A last short round starts when the first reviewer of 626 is done; then a fresh reviewer reads it and the record is posted.
+1. `14`: pull request 626, critical, in the second round of its closing review.
+2. `18-core-says-it-once`: being built.
 3. `23-benches-keep-their-sandbox`: pull request 627 at b1924d8c, built. Next: `apex wave close`.
-4. Then `18` and `21` (one after the other, they share a file), `22`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
+4. A gap without open runs, in which the engine and Apex are installed.
+5. Then the parts `21`, `22`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `19-hooks-read-the-shell`: pull request 625, merged as a3c891e7. The two hooks stop less ordinary work and read more of the everyday shell; the command guard loads 54 modules in place of 78.
 - `17-accents-and-line-ends`: pull request 623, merged as 006309f8. A project in a folder with an accent in its name syncs on Windows, and one added line changes one line of a file. Seen beside it and still to do: `plasma lint --all` skips a tracked file whose name Windows cannot open, without saying so (with `22`).
 - `13-update-waits-for-new-releases`: pull request 617, merged as 061d3f51. An update takes a version only when it has been out for the days the owner sets, one by default.
 - `20-adapters-say-it-once`: pull request 624, merged as d56fe0b9. The three adapter files are about 130 lines shorter.

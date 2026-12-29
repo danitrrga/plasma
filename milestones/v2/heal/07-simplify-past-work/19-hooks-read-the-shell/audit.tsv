@@ -1,0 +1,8 @@
+date	kind	sha	detail	rc
+2026-12-29T02:32:22Z	evidence	bb35c85c52fa981899afaa8325b9177653f18fc3	{"sha": "bb35c85c52fa981899afaa8325b9177653f18fc3", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52433161185", "rc": 0}], "rc": 0}	0
+2026-12-29T03:10:02Z	evidence	bc64c7cdbaba778586dd98a5df78919d6c976ff2	{"sha": "bc64c7cdbaba778586dd98a5df78919d6c976ff2", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52437995335", "rc": 0}], "rc": 0}	0
+2026-12-29T03:38:31Z	evidence	18d122c8fb9411a5e2efae54527d9aff7bcfe9d2	{"sha": "18d122c8fb9411a5e2efae54527d9aff7bcfe9d2", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52441684344", "rc": 0}], "rc": 0}	0
+2026-12-29T03:54:02Z	evidence	cb90c49caec01bcac9136fb2ad838fde3e86b2de	{"sha": "cb90c49caec01bcac9136fb2ad838fde3e86b2de", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52443753759", "rc": 0}], "rc": 0}	0
+2026-12-29T04:13:49Z	evidence	f216d267aba7b36b83a5e9e449e623a672e7e15d	{"sha": "f216d267aba7b36b83a5e9e449e623a672e7e15d", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52446273463", "rc": 0}], "rc": 0}	0
+2026-12-29T04:41:36Z	evidence	dc6d98a6e74f7396c4380e1e4861b2b5be443441	{"sha": "dc6d98a6e74f7396c4380e1e4861b2b5be443441", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52449876806", "rc": 0}], "rc": 0}	0
+2026-12-29T04:52:31Z	evidence	818366448e8e1cc2d97c772c6b9c6a49e99d1214	{"sha": "818366448e8e1cc2d97c772c6b9c6a49e99d1214", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52451329523", "rc": 0}], "rc": 0}	0

@@ -1,10 +1,26 @@
 ---
 {
-  "size": {"tag": "small", "parts": 1, "agents": 1},
+  "size": {
+    "tag": "small",
+    "parts": 1,
+    "agents": 1
+  },
   "criteria": [
-    {"id": "C1", "text": "A key that is no longer declared leaves the file, and one changed by hand stays", "measure": "a toy home: declare model and env X, sync, remove both, sync; then the same with a value changed by hand. On the base both keys stay in the first case"},
-    {"id": "C2", "text": "A typing mistake deletes nothing", "measure": "user_settings as a list, and env as a list: the file keeps its bytes, the claims stay, one ! line"},
-    {"id": "C3", "text": "Nobody else notices, and a project file with a wrong shape is one line", "measure": "cmp of the dry-run of plasma sync --all; the one line that names a script less is quoted"}
+    {
+      "id": "C1",
+      "text": "A key that is no longer declared leaves the file, and one changed by hand stays",
+      "measure": "a toy home: declare model and env X, sync, remove both, sync; then the same with a value changed by hand. On the base both keys stay in the first case"
+    },
+    {
+      "id": "C2",
+      "text": "A typing mistake deletes nothing",
+      "measure": "user_settings as a list, and env as a list: the file keeps its bytes, the claims stay, one ! line"
+    },
+    {
+      "id": "C3",
+      "text": "Nobody else notices, and a project file with a wrong shape is one line",
+      "measure": "cmp of the dry-run of plasma sync --all; the one line that names a script less is quoted"
+    }
   ],
   "tasks": [
     {
@@ -12,18 +28,40 @@
       "part": 1,
       "type": "bug",
       "wave": 1,
-      "files": ["plasma/hooks.py", "plasma/uninstall.py", "plasma/lib.py", "plasma/adapters/agy.py", "tests/test_lib.py", "tests/test_secret_deny.py", "tests/test_adapter_agy.py", "tests/test_owned_user_settings.py", "tests/test_hook_identity.py", "tests/test_adapter_claude.py"],
+      "files": [
+        "plasma/hooks.py",
+        "plasma/uninstall.py",
+        "plasma/lib.py",
+        "plasma/adapters/agy.py",
+        "tests/test_lib.py",
+        "tests/test_secret_deny.py",
+        "tests/test_adapter_agy.py",
+        "tests/test_owned_user_settings.py",
+        "tests/test_hook_identity.py",
+        "tests/test_adapter_claude.py",
+        "hooks/sensitive_files.py",
+        "tests/test_sensitive_files.py"
+      ],
       "depends_on": [],
       "tests": [
-        {"run": "python3 tests/test_owned_user_settings.py", "measures": "which keys of a toy ~/.claude/settings.json go when they are no longer declared", "red": "on the base: model and env X are still there after they were removed from user_settings"}
+        {
+          "run": "python3 tests/test_owned_user_settings.py",
+          "measures": "which keys of a toy ~/.claude/settings.json go when they are no longer declared",
+          "red": "on the base: model and env X are still there after they were removed from user_settings"
+        }
       ],
       "size": "normal",
       "ui": false,
-      "tags": ["area:hooks"]
+      "tags": [
+        "area:hooks"
+      ]
     }
   ],
   "not_built": [
-    {"what": "taking out the old spellings of rows (_PRE_P, _RETIRED_ROWS)", "why": "it needs to be known that every computer has synced since: the owner's question"}
+    {
+      "what": "taking out the old spellings of rows (_PRE_P, _RETIRED_ROWS)",
+      "why": "it needs to be known that every computer has synced since: the owner's question"
+    }
   ],
   "later": [],
   "security_review": true
@@ -43,6 +81,7 @@ One commit for each line, the first with its test before it.
 5. A project file whose `hooks` hold something else than lists of groups, or whose `permissions` hold something else than lists of strings, is refused by `lib.project_error` with the name of the field. Today it passes, and the sync ends in a traceback or reads a rule letter by letter. Seen by calling the function with `{"hooks": {"PreToolUse": "x"}}` and `{"permissions": {"allow": "Bash(ls)"}}`.
 6. `_secret_deny_soft` drops only the paths that have no rule form: root, stack and machine go one by one through `sysutil.rule_path`, so a `)` in the path of the stack no longer takes the rules of the two others along, and the "!" line names only what is left out.
 7. In `plasma/adapters/agy.py` the unused import in `uninstall` and the wrapper `secret_deny_gaps` go; its tests read `_deny_plan`.
+8. code-PS1, one line in `hooks/sensitive_files.py` with one row refused and one that runs. What it is stands in `heal07/leftovers-shell-readers.md` of the machine's temporary folder. This part starts after pull request 625 is merged.
 
 ## Size
-Seven small commits.
+Eight small commits.
