@@ -3,7 +3,7 @@
   "size": {"tag": "small", "parts": 1, "agents": 1},
   "criteria": [
     {"id": "C1", "text": "The command guard has the rows of code-S2 and code-V1", "measure": "hooks/test_guard_tool_use.py, with the neighbours their verdicts name"},
-    {"id": "C2", "text": "The hook for sensitive files has the rows of code-2, code-5, code-6, code-S3 and code-S8", "measure": "tests/test_sensitive_files.py, with the neighbours their verdicts name"},
+    {"id": "C2", "text": "The hook for sensitive files has the rows of code-2, code-5, code-6, code-S3, code-S8 and code-V2", "measure": "tests/test_sensitive_files.py, with the neighbours their verdicts name"},
     {"id": "C3", "text": "Every row that changes was seen the other way round on the base", "measure": "the report, not the commit, quotes the exit code of each on the base and at the head"},
     {"id": "C4", "text": "The guard's start loads neither tempfile nor importlib.util when a call does not need them", "measure": "python -X importtime for a Bash call that names no path, before and after"}
   ],
@@ -45,9 +45,10 @@ The ids are those of the two private files named in `context.md`: `code-2` stand
 5. code-S3, as its verdict narrows it.
 6. code-S8. The rule K5 of the guard stays.
 7. code-S10: a row and a sentence, no code.
-8. pony-2: what the guard imports at its start moves to where it is used, and the answer is kept for the call.
+8. code-V2.
+9. pony-2: what the guard imports at its start moves to where it is used, and the answer is kept for the call.
 
 A payload is data on the hook's stdin. No command in a row is ever run.
 
 ## Size
-Two hooks and their tables, eight small commits.
+Two hooks and their tables, nine small commits.
