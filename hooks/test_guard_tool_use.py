@@ -2170,6 +2170,15 @@ def check(case):
             return "world agy %r Cwd %s workspaces %s: wanted rc=0, got rc=%s %r %s" % (cmd, run_in, wss, rc, out[0][:80], err.strip()[16:90])
     elif kind == "home-log":
         return home_log_row()
+    elif kind == "lazy-imports":
+        # -S: no site packages, whose start-up files may load either module by themselves. shlex shows the listing lists.
+        r = subprocess.run([sys.executable, "-S", "-X", "importtime", GUARD], input=json.dumps({"tool_name": "Bash",
+                           "tool_input": {"command": "git status"}, "cwd": REPO}).encode("utf-8"), capture_output=True,
+                           env=dict(os.environ, PLASMA_GUARD_LOG_DIR=LOGS, CLAUDE_PROJECT_DIR=REPO), timeout=20)
+        loaded = {line.rsplit("|", 1)[-1].strip() for line in r.stderr.decode("utf-8", "replace").splitlines() if line.startswith("import time:")}
+        early = sorted(loaded & {"tempfile", "importlib.util"})
+        if r.returncode != 0 or "shlex" not in loaded or early:
+            return "a call that names no path: rc=%s, loads %s among %d modules" % (r.returncode, early, len(loaded))
     elif kind == "bypass-env":
         # The core has no GUARD_BYPASS off switch inside a session (the project is the switch).
         rc, _ = run_tool("Bash", {"command": "cat .env"}, {"GUARD_BYPASS": "1"})
@@ -2214,7 +2223,7 @@ def main():
              + [("config",) + c for c in CONFIG_CASES] + [("load-crash",)]
              + [("home",) + c for c in HOME_CASES + ([] if HOME2_NOT_RUN else HOME2_CASES)] + [("home-log",)]
              + [("world",) + c for c in WORLD_CASES] + [("world-agy",) + c for c in AGY_WORLD_CASES]
-             + [("log-unwritable",), ("bypass-env",), ("alert-log",)])
+             + [("log-unwritable",), ("bypass-env",), ("alert-log",), ("lazy-imports",)])
     # test_guard_mutants.py only needs to know that a weakened guard fails at least one case,
     # so it sets GUARD_TEST_FAIL_FAST and the run stops at the first failure.
     fail_fast = os.environ.get("GUARD_TEST_FAIL_FAST") == "1"
