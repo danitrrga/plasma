@@ -608,11 +608,11 @@ def plugin_cmd(a):
     return cmd(argparse.Namespace(names=[a.target], all=False, apply=a.apply, dry_run=False, check=False, md=False))
 
 
-def add_command(entry):
-    """What pins the plugin of `entry` at its repository's newest commit, and asks its running version nothing."""
+def add_command(entry, commit=""):
+    """What pins the plugin of `entry` at `commit` (its repository's newest without one), and asks its running version nothing."""
     name = "" if entry["repo"].split("/")[1].lower() == entry["plugin"] else " --name " + entry["plugin"]
     key = "" if entry["key_var"] == plugins.DEFAULT_KEY else " --key-var " + entry["key_var"]
-    return "`plasma plugin add %s%s%s`" % (entry["repo"], name, key)
+    return "`plasma plugin add %s%s%s%s`" % (entry["repo"], "@" + commit if commit else "", name, key)
 
 
 def runs_open(again=False):

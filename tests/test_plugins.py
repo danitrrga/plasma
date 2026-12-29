@@ -1218,6 +1218,46 @@ try:
     check("an update cut short during the download leaves the old pin", plugins.pins()["pinned8"]["version"] == old, plugins.pins()["pinned8"]["version"])
     run_cli("plugin", "remove", "pinned8")
 
+    # A pin link that does not lead to the pin's install is not installed though the pin is unpacked, so `toolchain --fix`, which the
+    # doctor names, links it anew. Red on the base: "FAIL toolchain: a pin whose link leads to nothing FAILs -- Result('PASS', ...)" and
+    # "FAIL toolchain --fix links anew a pin whose link leads to nothing -- ...\data\plugins\pinned9\aaaaaaa..." (the same for another commit).
+    run_cli("plugin", "add", "owner/pinned9@" + old)
+    link9, store9 = os.path.join(lib.MACHINE, "plugins", "pinned9"), os.path.join(lib.MACHINE, "data", "plugins", "pinned9")
+    write(os.path.join(store9, "b" * 40, "plasma-plugin.json"), "{}")
+    for label, commit in (("nothing", "a" * 40), ("another commit", "b" * 40)):
+        lib.replace_symlink(os.path.join(store9, commit), link9)
+        row9 = next((r for r in toolchain.check()[0] if r.name == "http:pinned9"), None)
+        check("toolchain: a pin whose link leads to %s FAILs" % label, row9 is not None and row9.level == "FAIL", row9)
+        with contextlib.redirect_stdout(io.StringIO()):
+            toolchain.cmd(argparse.Namespace(fix=True))
+        check("toolchain --fix links anew a pin whose link leads to %s" % label,
+              os.path.realpath(link9) == os.path.realpath(os.path.join(store9, old)), os.path.realpath(link9))
+    run_cli("plugin", "remove", "pinned9")
+
+    # An --edit link over a pin whose folder is gone: the row says so and names both ways out, and the command it names leaves the pin at its
+    # commit. Red on the base: "FAIL plugins row: an --edit link whose folder is gone ... -- pinned10: pinned at ddddddd of owner/toy10 but
+    # not installed: run `plasma toolchain --fix`".
+    run_cli("plugin", "add", "owner/toy10@" + old, "--name", "pinned10")
+    gone = os.path.join(TOY, "gone-clone")
+    write(os.path.join(gone, "plasma-plugin.json"), "{}")
+    run_cli("plugin", "add", "pinned10", "--edit", gone)
+    shutil.rmtree(gone)
+    real_status, plugins.archive_status = plugins.archive_status, lambda url, token: 200
+    try:
+        row = plugins_row(a={"plugins": ["pinned10"]})
+    finally:
+        plugins.archive_status = real_status
+    again = "plugin add owner/toy10@%s --name pinned10" % old
+    check("plugins row: an --edit link whose folder is gone says so, and names bringing it back or the pinned commit",
+          row.level == "FAIL" and "gone-clone" in row.detail and "is not there" in row.detail and "bring the folder back" in row.detail
+          and "`plasma %s`" % again in row.detail, row.detail)
+    projects_of()
+    code, out = run_cli(*again.split())
+    check("that command links the pin again and leaves it at its commit",
+          (code, plugins.pins()["pinned10"]["version"], os.path.basename(os.path.realpath(os.path.join(lib.MACHINE, "plugins", "pinned10")))) == (0, old, old),
+          (code, out))
+    run_cli("plugin", "remove", "pinned10")
+
     # Smart App Control: a program it blocks (WinError 4551) is named as such, with what it means for plasma.
     # Seen failing before: "FAIL a program Smart App Control blocks is named so" (the line was 'OSError: blocked').
     import subprocess as _sp  # noqa: E402

@@ -1078,15 +1078,17 @@ def _pin_link(link, name):
 def pin_installed(entry):
     """The folder the pin `entry` is installed in, or None: plasma's own (pin_dir), else the install mise made before plasma unpacked pins
     itself, when plugins/<name> still links to it at this very commit (so an upgraded machine is not told a working plugin is missing). With
-    nothing at plugins/<name> the plugin is not installed, whatever is unpacked: `ensure` links it."""
+    nothing at plugins/<name>, or a pin link there that leads nowhere or to another commit, the plugin is not installed, whatever is
+    unpacked: `ensure` links it."""
     link = folder(entry["plugin"])
     if not os.path.lexists(link):
         return None
+    pin = _pin_link(link, entry["plugin"])
+    if pin and not (os.path.basename(os.path.normpath(os.readlink(link))) == entry["version"] and os.path.isdir(link)):
+        return None
     if os.path.isdir(pin_dir(entry)):
         return pin_dir(entry)
-    if _pin_link(link, entry["plugin"]) and os.path.basename(os.path.normpath(os.readlink(link))) == entry["version"] and os.path.isdir(link):
-        return os.path.realpath(link)
-    return None
+    return os.path.realpath(link) if pin else None
 
 
 def ensure(entry):
@@ -1124,7 +1126,13 @@ def archive_status(url, token):
 
 
 def pin_problem(name, entry):
-    """Why the pinned plugin `name` has no folder now: the 404 of a private repository, or the fix for one that is only not installed."""
+    """Why the pinned plugin `name` has no folder now: an `--edit` link whose folder is gone, the 404 of a private repository, or the fix
+    for one that is only not installed."""
+    link = folder(name)
+    if os.path.islink(link) and not _pin_link(link, name) and not os.path.isdir(link):  # `toolchain --fix` leaves the person's link alone
+        from plasma import update
+        return "linked to %s (plasma plugin add --edit), which is not there: bring the folder back, or run %s" % (
+            lib.short(os.path.realpath(link)), update.add_command(entry, entry["version"]))
     status = archive_status(entry["options"]["url"].replace("{{ version }}", entry["version"]), _secret(entry["key_var"]))
     if status == 404:
         return not_found(entry)
