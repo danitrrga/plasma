@@ -129,6 +129,90 @@ def test_no_bubblewrap():
         want("--sandbox auto: exit code", rc, 2)
 
 
+def box(argv):
+    """The bubblewrap arguments of a command: what stands before `--`."""
+    return argv[:argv.index("--")] if "--" in argv else []
+
+
+def binds(argv, flag):
+    a = box(argv)
+    return [a[i + 1] for i, x in enumerate(a) if x == flag]
+
+
+def in_order(part, whole):
+    rest = iter(whole)
+    return bool(part) and all(x in rest for x in part)
+
+
+def test_grader_is_sandboxed():
+    """The oracle of a task and the checks of a project task run in the session's sandbox, without its login. Red before the
+    change: "plain: the grader starts with bwrap = False, want True", "plain: the session's sandbox, all of it = False, want
+    True", "plain: the grader has no login token or dropped key = False, want True" and the same three for `own`."""
+    both = {"claude": "/opt/claude/bin/claude", "bwrap": "/usr/bin/bwrap"}
+    with toy() as t:
+        venv = os.path.join(t.home, "venv")
+        os.environ["ANTHROPIC_API_KEY"] = "toy-key"
+        for task in ("plain", "own"):
+            with patched(sys, "prefix", venv), patched(sys, "base_prefix", t.tmp):
+                _, _, sessions, graders = bench_run(t, task, both)
+            want("%s: sessions and graders" % task, (len(sessions), len(graders)), (1, 1))
+            if len(sessions) != 1 or len(graders) != 1:
+                continue
+            session, (argv, kw) = sessions[0][0], graders[0]
+            argv = argv if isinstance(argv, list) else [argv]
+            want("%s: the grader starts with bwrap" % task, argv[0] == "bwrap", True)
+            want("%s: the session's sandbox, all of it" % task, in_order(box(session), box(argv)), True)
+            env = kw.get("env")
+            want("%s: the grader has no login token or dropped key" % task,
+                 env is not None and not {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"} & set(env), True)
+            want("%s: the grader has no terminal" % task, (kw.get("start_new_session"), kw.get("stdin")), (True, subprocess.DEVNULL))
+            ro = binds(argv, "--ro-bind-try")
+            want("%s: an interpreter under the hidden HOME is mounted back" % task, venv in ro, True)
+            want("%s: no mount holds the HOME itself" % task, t.tmp in ro, False)
+            cmd = argv[len(box(argv)) + 1:]
+            if task == "own":
+                want("own: the check's command", cmd, ["/bin/sh", "-c", "make check"])
+                continue
+            want("plain: the oracle's command", cmd[:2] + [os.path.basename(x) for x in cmd[2:4]],
+                 [sys.executable, "-I", "runner.py", "oracle.py"])
+            want("plain: the task and the runner are mounted read-only",
+                 [p in ro for p in (os.path.join(t.bench, "tasks", "plain"), os.path.dirname((cmd + ["", "", ""])[2]))], [True, True])
+        for task in ("plain", "own"):
+            _, _, sessions, graders = bench_run(t, task, both, "--sandbox", "none")
+            argv, kw = graders[0]
+            want("control, --sandbox none, %s: the grader is not wrapped, its environment not replaced" % task,
+                 (argv == "make check" if task == "own" else argv[0] == sys.executable, kw.get("env")), (True, None))
+
+
+def test_overlay_stays_in_the_tree():
+    """A link the agent leaves where the overlay is copied does not carry the hidden tests out of the work dir. Red before the
+    change: "through a directory link: new files outside = ['test_x.py'], want []" and "through a file link: the file outside =
+    'hidden\\n', want 'mine\\n'"."""
+    with toy() as t:
+        task, repo, outside = (os.path.join(t.tmp, n) for n in ("task", "repo", "outside"))
+        put(os.path.join(task, "overlay", "tests", "test_x.py"), "hidden\n")
+        put(os.path.join(task, "overlay", "conf.txt"), "hidden\n")
+        put(os.path.join(task, "overlay", "kept", "test_y.py"), "hidden\n")
+        put(os.path.join(outside, "dir", "other.py"), "mine\n")
+        put(os.path.join(outside, "conf.txt"), "mine\n")
+        put(os.path.join(repo, "real", "other.py"), "tracked\n")
+        try:
+            os.symlink(os.path.join(outside, "dir"), os.path.join(repo, "tests"))
+        except OSError as e:
+            print("NOT RUN, NOT ARMED: no symlink can be made here (%s)" % e.strerror)
+            return
+        os.symlink(os.path.join(outside, "conf.txt"), os.path.join(repo, "conf.txt"))
+        os.symlink("real", os.path.join(repo, "kept"))
+        skill_bench.run_checks({"checks": []}, repo, 1, task)
+        want("through a directory link: new files outside", sorted(set(os.listdir(os.path.join(outside, "dir"))) - {"other.py"}), [])
+        with open(os.path.join(outside, "conf.txt"), encoding="utf-8") as fh:
+            want("through a file link: the file outside", fh.read(), "mine\n")
+        want("the hidden tests are in the tree", [os.path.isfile(os.path.join(repo, p)) and not os.path.islink(os.path.join(repo, p))
+                                                  for p in ("tests/test_x.py", "conf.txt")], [True, True])
+        want("control: a link that stays in the tree is followed",
+             (os.path.islink(os.path.join(repo, "kept")), os.path.isfile(os.path.join(repo, "real", "test_y.py"))), (True, True))
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
