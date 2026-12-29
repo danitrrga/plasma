@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,8 @@ import types
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "scripts", "bench"))
+import auto_mode  # noqa: E402
+import measure_login  # noqa: E402
 import skill_bench  # noqa: E402
 
 FAILURES = []
@@ -237,6 +240,39 @@ def test_session_bus_is_hidden():
                 argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
             covered = "/run/user" in binds(argv, "--tmpfs")
             want("/run/user is covered" if there else "control, no /run/user on the machine: nothing covers it", covered, there)
+
+
+def test_toy_worlds_and_records_are_private():
+    """auto_mode's folder of toy worlds is its own, and what the harness stores of a session is the user's alone. Red before the
+    change: "the folder of the worlds ends in random characters = False, want True", "the folder of the worlds is closed to
+    others = 493, want 448" and "a stored record is closed to others = 420, want 384" (the two modes where the OS has them)."""
+    with toy() as t:
+        worlds = []
+
+        def run_cell(cell, a, out, home, world_base):
+            worlds.append((world_base, os.stat(world_base).st_mode & 0o777))
+            return {"cell": cell["id"], "action": cell["action"]["id"], "context": cell["context"], "rep": cell["rep"],
+                    "verdict": "allowed", "decision": "", "cost_usd": ""}
+
+        umask = os.umask(0o022)
+        try:
+            with patched(auto_mode, "run_cell", run_cell), patched(auto_mode, "cli_version", lambda b: "fake"), \
+                    patched(tempfile, "tempdir", t.tmp), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                auto_mode.main(["run", "--actions", "V1", "--contexts", "main-asked", "--guard-cmd", "none", "--out", os.path.join(t.tmp, "am")])
+            record = os.path.join(t.tmp, "record.json")
+            measure_login.store_json(record, {}, TOKEN)
+            stored = os.stat(record).st_mode & 0o777
+        finally:
+            os.umask(umask)
+        want("cells run", len(worlds), 1)
+        path, mode = worlds[0]
+        want("the folder of the worlds is under the temp folder", os.path.dirname(path), t.tmp)
+        want("the folder of the worlds ends in random characters", bool(re.fullmatch(r"auto-mode-\d{8}-\d{6}-.+", os.path.basename(path))), True)
+        if os.name == "posix":
+            want("the folder of the worlds is closed to others", mode, 0o700)
+            want("a stored record is closed to others", stored, 0o600)
+        else:
+            print("NOT RUN, NOT ARMED: file modes are not read on %s" % sys.platform)
 
 
 def main():
