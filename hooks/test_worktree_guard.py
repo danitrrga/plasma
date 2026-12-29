@@ -375,6 +375,8 @@ WT_BLOCK = [
     bash("echo x # note \\\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     bash("[[ $x =~ (#[0-9]) ]] && rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     bash("echo $'it\\'s'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    # In a plain subshell `EOF)` is text of the heredoc, its apostrophe with it (red before: "SHOULD BLOCK but rc=0").
+    bash("(cat > note <<EOF\nEOF)\nit's\nEOF\n)\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     # A cd ends with the subshell, substitution or nested shell it is in, counts inside it, and braces keep it.
     bash("cd %s; (cd %s && ls); rm f" % (MAIN, WT)) + ("outside this worktree",),
     bash("(cd apps && ls); rm ../f") + ("outside this worktree",),
@@ -634,6 +636,7 @@ WT_ALLOW = [
     bash("cat > note <<\\EOF\nrm %s/AGENTS.md\nEOF" % MAIN),
     bash("cat <<-EOF > note\n\trm %s/AGENTS.md\n\tEOF" % MAIN),
     bash("cat <<< 'rm %s/AGENTS.md'" % MAIN),
+    bash("(cat > note <<EOF\nEOF)\nrm %s/AGENTS.md\nEOF\n)" % MAIN),   # red before: "SHOULD ALLOW but rc=2"
     bash("echo x # it's; rm %s/AGENTS.md" % MAIN),
     bash("echo 'a # b' ${#x} $# a#b > out # > %s/f" % MAIN),
     bash("git commit -m \"$(cat <<'EOF'\nfix: x > %s/y\nEOF)\"" % MAIN),

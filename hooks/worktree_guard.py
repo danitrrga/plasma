@@ -516,7 +516,7 @@ def read_shell(text):
             for dash, word in heredocs:
                 delim = DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), word)
                 found = []
-                for paren in (False, True) if stack else (False,):   # `EOF)` closes only inside a substitution
+                for paren in (False, True) if sub else (False,):   # `EOF)` closes only inside a substitution
                     rows = ends.get((bool(dash), delim, paren), [])
                     k = bisect.bisect_left(rows, (i,))
                     found += rows[k:k + 1]
