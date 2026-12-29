@@ -491,7 +491,7 @@ def scenario_i(c):
     out = []
     args = ("@toy-b", "--model", "haiku", "--permission-mode=acceptEdits", "--dangerously-skip-permissions", "--effort", "high",
             "--add-dir", "/x", "/y", "--disallowedTools", "Bash", "Edit", "--allowed-tools=Read", "--allowedTools", "Grep", "Glob",
-            "--agent", "reviewer", "--odd=1", "the prompt")
+            "--tools", "Read", "Grep", "--restricted", "--agent", "reviewer", "--odd=1", "the prompt")
     code, so, se, log, _ = c.run([{"do": [["switch", ["@list"]], ["sleep", 60]]}, {}], args=args)
     rs = runs(log)
     if len(rs) != 2:
@@ -508,6 +508,9 @@ def scenario_i(c):
     want("i: --allowed-tools=VALUE is kept as given", "--allowed-tools=Read" in second, True)
     want("i: --allowedTools keeps all its values", second[second.index("--allowedTools"):][:3] if "--allowedTools" in second else None,
          ["--allowedTools", "Grep", "Glob"])
+    # Red on ffd37099: "i: --tools keeps all its values: None, want ['--tools', 'Read', 'Grep']" and "i: --restricted is kept: False, want True".
+    want("i: --tools keeps all its values", second[second.index("--tools"):][:3] if "--tools" in second else None, ["--tools", "Read", "Grep"])
+    want("i: --restricted is kept", "--restricted" in second, True)
     want("i: the prompt is never repeated", "the prompt" in second, False)
     want("i: the profile's flags and --resume are there", (os.path.basename(flag(second, "--settings") or ""), flag(second, "--resume") == flag(rs[0]["argv"], "--session-id")),
          ("list.json", True))

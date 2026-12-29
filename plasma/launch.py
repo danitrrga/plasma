@@ -48,11 +48,11 @@ PROFILE_FLAGS = ("--settings", "--mcp-config", "--strict-mcp-config", "--append-
 # What a relaunch repeats of the arguments the session was started with: an allowlist, not a parser of claude's command line. A prompt,
 # -p and the session flags are never repeated; every other flag is named on the launcher's line. --add-dir takes every value up to
 # the next flag, as claude's own parser does, and so do the tool lists: dropping a restriction would fail open.
-VARIADIC = ("--add-dir", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools")
+VARIADIC = ("--add-dir", "--tools", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools")
 # The user's own system-prompt flags too: a relaunch rebuilds the prompt from its flags (--system-prompt-snapshot off), so one left
 # behind would be gone from what the model is told.
 CARRY_VALUE = ("--model", "--permission-mode", "--effort", "--append-system-prompt", "--system-prompt", "--system-prompt-file") + VARIADIC
-CARRY_BOOL = ("--dangerously-skip-permissions",)
+CARRY_BOOL = ("--dangerously-skip-permissions", "--restricted")
 PRINT_FLAGS = ("-p", "--print")
 RESUME_FLAGS = ("-r", "--resume")  # the relaunch has its own --resume: the one the user gave is neither repeated nor named as dropped
 POLL = 0.25  # seconds between two looks at the switch request while claude runs
