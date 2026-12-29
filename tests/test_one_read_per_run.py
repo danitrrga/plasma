@@ -155,7 +155,9 @@ for flags in ({"all": True, "project": None}, {"all": False, "project": "first"}
     with walks as w, opens as o, contextlib.redirect_stdout(io.StringIO()) as said:
         cli.cmd_sync(argparse.Namespace(apply=False, **flags))
     check(label + " ran both steps", "== plasma: agent config ==" in said.getvalue() and "managed projects: 2" in said.getvalue(), said.getvalue())
-    check(label + " reads inside a run", 1 <= len(w) <= 2 and 1 <= len(o) <= 2, "%d walks, %d reads of the plugin's file" % (len(w), len(o)))
+    # the two steps share the command's run. Seen failing with agent_config opening a fresh one inside it: "plasma sync --all reads
+    # once -- 2 walks, 2 reads of the plugin's file", and the same for plasma sync first.
+    check(label + " reads once", len(w) == 1 and len(o) == 1, "%d walks, %d reads of the plugin's file" % (len(w), len(o)))
 
 # 5. a session start reads the projects once
 with counted(lib, "projects", lambda *a: True) as asked, patched(lib, "run", lambda args, **k: subprocess.CompletedProcess(args, 0, "", "")), \

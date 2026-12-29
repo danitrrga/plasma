@@ -148,9 +148,10 @@ _kept = None  # {key: answer} of the run in progress, None outside one
 @contextlib.contextmanager
 def one_run():
     """A run of a command that writes no skills folder and no plugin's folder: inside it `kept` reads each once. Outside one nothing is
-    kept, so a command that does write them, or a caller that reads before and after, always gets the disk."""
+    kept, so a command that does write them, or a caller that reads before and after, always gets the disk. A run inside a run is
+    part of it: the outer one already says nothing writes."""
     global _kept
-    before, _kept = _kept, {}
+    before, _kept = _kept, {} if _kept is None else _kept
     try:
         yield
     finally:
