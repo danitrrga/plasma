@@ -82,7 +82,7 @@ GROUP = re.compile(r"""((?<!\S)(?:\\?!|'!'|"!"|-not)\s+)?%s(?:(?!%s).)*?%s(\s+-p
 def full(word, cwd):
     """The word as a whole path with `/`: `~`, $HOME, $CODEX_HOME, Git Bash's `/c/` and a path from `cwd` resolved."""
     w = re.sub(r"^(~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE)(?=[/\\]|$)", lambda m: HOME, word.strip("\"'"), flags=re.I).replace("\\", "/")
-    w = re.sub(r"^(%|\$\{?(env:)?)CODEX_HOME[%}]?(?=/|$)", lambda m: (os.environ.get("CODEX_HOME") or HOME + "/.codex").replace("\\", "/"), w, flags=re.I)
+    w = re.sub(r"^(%|\$\{?(env:)?)CODEX_HOME(:?-[^}]*)?[%}]?(?=/|$)", lambda m: (os.environ.get("CODEX_HOME") or HOME + "/.codex").replace("\\", "/"), w, flags=re.I)
     w = re.sub(r"^(%|\$env:|\$\{?)(LOCAL)?APPDATA[%}]?(?=/)", lambda m: HOME + "/AppData/" + ("Local" if m.group(2) else "Roaming"), w, flags=re.I)
     w = re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:", w) if os.name == "nt" else w
     return w if re.match(r"([a-zA-Z]:)?/", w) else os.path.normpath(os.path.join(cwd, w)).replace("\\", "/")
