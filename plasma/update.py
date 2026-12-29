@@ -19,8 +19,8 @@ Plain `plasma update` (`--apply` and `--all --apply` say the same) moves everyth
 version is worse (`everything`). NAME alone, `--all` alone and `--dry-run` look, print one line per entry and write nothing. `NAME --apply` moves that
 entry, plugin (`plasma plugin update NAME` is the same) or `plasma`, the engine, and writes no setup. For entries it writes config/toolchain.json and then
 runs what makes the machine match it, stopping at the first step that fails and saying what to run from there:
-`plasma toolchain --fix`, the install of each changed pip library (--fix never upgrades one that is present),
-`plasma skills --apply` when an archive changed, `plasma lock --apply`.
+`plasma toolchain --fix`, the install of each changed pip library and of each that is older than its pin (--fix never upgrades one that is
+present; a newer one is never taken back), `plasma skills --apply` when an archive changed, `plasma lock --apply`.
 The pip libraries pin Linux wheels, so off Linux they are a SKIP. The swaps and the pin moves run on every OS.
 
 `plasma update --check [--md]` asks upstream nothing: it prints the pins of the manifest and the lock as they are, for release
@@ -397,6 +397,15 @@ def write_manifest(rows):
         if r.checksum:
             entry["options"]["checksum"] = r.checksum
     lib.write_text(toolchain.MANIFEST, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+
+
+def behind(entries):
+    """([(name, pin)], why not): the pip `entries` that are installed older than their pin, which is what an update that stopped, or a pin that
+    came with the stack, leaves: `plasma toolchain --fix` lets a library that is present be. A newer one is never taken back."""
+    if not entries or not sysutil.LINUX:
+        return [], None
+    have, why = toolchain.pip_state(toolchain.python_exe())
+    return [(e["name"], e["version"]) for e in entries if older(have.get(toolchain.pip_name(e["name"]), e["version"]), e["version"])], why
 
 
 def step_toolchain():
@@ -898,12 +907,16 @@ def toolchain_part(a, names):
         if updates and names:
             print("nothing written; pass --apply to write config/toolchain.json and install them")
         return 1 if errors else 0
-    if not updates:
-        return 1 if errors else 0
-    write_manifest(updates)
-    print("wrote config/toolchain.json (%d entr%s)" % (len(updates), "y" if len(updates) == 1 else "ies"))
+    lag, why = behind([r.entry for r in rows if r.section == "pip" and r.status != "update" and r.entry.get("track", "latest") != "frozen"])
+    if why:
+        print("! " + why)
+    if not updates and not lag:
+        return 1 if errors or why else 0
+    if updates:
+        write_manifest(updates)
+        print("wrote config/toolchain.json (%d entr%s)" % (len(updates), "y" if len(updates) == 1 else "ies"))
     steps = [("plasma toolchain --fix", step_toolchain)]
-    pips = [(r.entry["name"], r.latest) for r in updates if r.section == "pip"]
+    pips = [(r.entry["name"], r.latest) for r in updates if r.section == "pip"] + lag
     new_python = next((r.latest for r in updates if r.label == "python"), None)
     if pips:
         steps.append(("pip install " + " ".join("%s==%s" % p for p in pips), lambda: step_pips(pips, new_python)))
@@ -919,4 +932,4 @@ def toolchain_part(a, names):
             print("\nplasma update: stopped at `%s` (exit %s). config/toolchain.json already holds the new pins (restore it from its history "
                   "to go back). Fix that, then run: %s" % (name, code, "; ".join(n for n, _ in steps[i:])))
             return 1
-    return 1 if errors else 0
+    return 1 if errors or why else 0
