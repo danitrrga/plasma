@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import stat
 import sys
 
@@ -145,8 +146,39 @@ tool_run, toolchain.tool_run = toolchain.tool_run, lambda argv, timeout: (0, src
 code, out = run(apply=True)
 want("first apply over a name of the owner's: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
 want("first apply over a name of the owner's: the group as it was", tree(FDEST), OWNERS)
+# The folder line of a pin the manifest no longer lists (renamed or replaced) is a record all the same: a folder of the owner's that is not
+# on it is refused. Red when every folder the archive named was taken over: "a renamed pin's folder line: refused, naming it = (0, False)"
+# (and the owner's beta was overwritten).
+STALE = b"From x\n\nUnchanged.\nFolders of the pin old-name: alpha\n"
+put(os.path.join(FDEST, "NOTICE.md"), STALE)
+code, out = run(apply=True)
+want("a renamed pin's folder line: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
+want("a renamed pin's folder line: the group as it was", tree(FDEST), dict(OWNERS, **{"NOTICE.md": STALE}))
+# And the folders that line names are the pin's own. Red before: "a renamed pin's own folder: restored under the new name = (1, ...
+# 'skills/first already holds beta, which this pin did not put there ..." and the suite was refused for good.
+put(os.path.join(FDEST, "NOTICE.md"), STALE.replace(b"alpha", b"beta"))
+code, out = run(apply=True)
+want("a renamed pin's own folder: restored under the new name", (code, get(os.path.join(FDEST, "beta", "SKILL.md"))),
+     (0, get(os.path.join(src, "skills", "eng", "beta", "SKILL.md"))))
+shutil.rmtree(FDEST)
+for rel, data in OWNERS.items():
+    put(os.path.join(FDEST, rel), data)
+# An entry with no `path` is the whole archive, in the copy, in the NOTICE.md and in what a refusal names.
+# Red on the base: "KeyError: 'path'".
+WHOLE = {"name": "whole", "source": TOOL, "repo": "https://github.com/o/toy-skills", "license": "MIT", "why": "toy"}
+WDEST = os.path.join(root, "skills", "whole")
+manifest([WHOLE])
+code, out = run(apply=True)
+got = tree(WDEST)
+notice = got.pop("NOTICE.md", b"").decode()
+want("no path: exit 0 and every file of the archive, byte for byte", (code, got), (0, tree(src)))
+want("no path: the NOTICE.md says the whole repository", notice.startswith("From https://github.com/o/toy-skills at commit %s, the whole repository.\n" % SHA), True)
+put(os.path.join(src, "NOTICE.md"), "upstream's own\n")
+code, out = run(apply=True)
+want("no path, the archive has a NOTICE.md: refused naming the archive", (code, out), (1, "! whole: the archive already has a NOTICE.md, which the generated one would replace\n"))
+os.remove(os.path.join(src, "NOTICE.md"))
 toolchain.tool_run = tool_run
-# A folder of skills/ has one NOTICE.md: a second pin into it reads another pin's line, so neither refuses the owner's folders.
+# A folder of skills/ has one NOTICE.md: a second pin into it would read the first's line and take its folders for its own.
 # Red: "two pins into one group are refused = False"; "a skill pin into a suite's group folder is refused = False".
 manifest([FIRST, dict(FIRST, name="second-suite")])
 want("two pins into one group are refused", "skills/first" in (skillpins.entries()[1] or ""), True)
@@ -215,7 +247,6 @@ want("neither a license nor a license_file is refused", "license" in (why or "")
 manifest([ALPHA])
 
 # the source is not installed: a failure that names the fix, and nothing is written
-import shutil  # noqa: E402
 shutil.rmtree(DEST)
 manifest([ALPHA], [dict(TOOLS[0], version="deadbeef" + "0" * 32)])
 code, out = run(apply=True)
@@ -288,8 +319,8 @@ shutil.rmtree(os.path.join(src, "skills", "eng", "gamma"))
 code, out = run(apply=True)
 want("a skill upstream dropped leaves the group, the owner's own stays",
      (code, os.path.exists(os.path.join(GDEST, "gamma")), os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (0, False, True))
-# the harmless neighbours: a NOTICE.md with no folder line, or with another pin's line, claims nothing and refuses nothing
-for label, line in (("no folder line", ""), ("another pin's line", "Folders of the pin other: mine\n")):
+# the harmless neighbours: a NOTICE.md with no folder line (an earlier copy), or with the line of a pin under another name, refuses nothing
+for label, line in (("no folder line", ""), ("another pin's line", "Folders of the pin other: alpha, beta, tools\n")):
     notice = get(os.path.join(GDEST, "NOTICE.md")).decode()
     put(os.path.join(GDEST, "NOTICE.md"), notice.replace("Folders of the pin marketing-suite: alpha, beta, tools\n", line).encode())
     put(os.path.join(GDEST, "alpha", "SKILL.md"), "drifted\n")

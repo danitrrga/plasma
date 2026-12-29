@@ -998,6 +998,26 @@ def everything_moves(m, old, news):
     code, out = m.run("update", "--apply")
     want("a link on an older install: (exit code, plugin)", (code, m.heads()["plugin"]), (0, PLUGIN_NEW))
 
+    # The same, and the new version breaks the setup. The stand-in's `toolchain --fix` links nothing, so the pin step of the real one runs
+    # after it here: a pin that is not installed is installed and linked. Seen failing while going back ended with that step: "a link on an
+    # older install, a broken new version: (exit code, plugin) = (1, 'dddddddddddddddddddddddddddddddddddddddd'),
+    # want (1, 'cccccccccccccccccccccccccccccccccccccccc')".
+    m.case()
+    m.archives[PLUGIN_NEW], m.newest = dict(TOY, **{"which.txt": PLUGIN_NEW, "broken": "\n"}), PLUGIN_NEW
+    put(lib.STACK, PINS, m.pins.replace(PLUGIN_OLD, PLUGIN_NEW))
+    child = update.child
+
+    def linking(*args, **k):
+        r = child(*args, **k)
+        entry = plugins.pins()["toy"]
+        if args == ("toolchain", "--fix") and not plugins.pin_installed(entry):
+            want("a link on an older install, a broken new version: the pin step", plugins.ensure(entry), None)
+        return r
+
+    with patched(update, "child", linking):
+        code, out = m.run("update", "--apply")
+    want("a link on an older install, a broken new version: (exit code, plugin)", (code, m.heads()["plugin"]), (1, PLUGIN_OLD))
+
 
 def online_skills(m, old, news):
     """What the pins brought is saved by plasma/stacksave.py (tests/test_stack_saved.py): an edit made before the update is the

@@ -256,8 +256,7 @@ def cross(text, where):
 
 def _permission_rules(name, rel):
     """([the rules of the plugin's permissions file], None) or (None, why not). The file is read inside the plugin's folder and linted by
-    permission_errors (a rule that is too broad is refused); the roles each row names are the
-    plugin's own, so none is checked against a table of apex's."""
+    permission_errors (a rule that is too broad is refused)."""
     if rel is None:
         return [], None
     why = _script_error(name, rel)
@@ -266,12 +265,10 @@ def _permission_rules(name, rel):
     doc, err = lib.json_or_error(os.path.join(os.path.realpath(folder(name)), rel))
     if err is not None:
         return None, "the permissions file %s cannot be read (%s)" % (rel, err)
-    roles = {r for row in (doc.get("allow") or [] if isinstance(doc, dict) else []) if isinstance(row, dict)
-             for r in (row.get("roles") if isinstance(row.get("roles"), list) else [])}
-    errs = permission_errors(doc, roles, [])
+    errs = permission_errors(doc, [])
     if errs:
         return None, "the permissions file %s: %s" % (rel, "; ".join(errs))
-    return [cross(r["rule"], lambda n: lib.portable(folder(n))) for r in doc["allow"]], None
+    return [r["rule"] for r in doc["allow"]], None  # <PLUGIN:other> stays for merge, which writes it in the home form
 
 
 def production_error(name, prof):
@@ -284,9 +281,7 @@ def production_error(name, prof):
     doc, err = lib.json_or_error(os.path.join(os.path.realpath(folder(name)), spec["permissions_file"]))
     if err is not None or not isinstance(doc, dict):
         return None
-    roles = {r for row in doc.get("allow") or [] if isinstance(row, dict)
-             for r in (row.get("roles") if isinstance(row.get("roles"), list) else [])}
-    errs = [e for e in permission_errors(doc, roles, commands) if "production command" in e]
+    errs = [e for e in permission_errors(doc, commands) if "production command" in e]
     return "the permissions file %s: %s" % (spec["permissions_file"], "; ".join(errs)) if errs else None
 
 
@@ -321,7 +316,7 @@ def merge(prof, names):  # noqa: C901
         if spec["allow"] or dirs:
             perms = dict(out.get("permissions") or {})
             if spec["allow"]:
-                perms["allow"] = _union(perms.get("allow", []), [r.replace(TOKEN, p) for r in spec["allow"] for p in roots])
+                perms["allow"] = _union(perms.get("allow", []), [cross(r, lambda n: home_form(folder(n))).replace(TOKEN, p) for r in spec["allow"] for p in roots])
             if dirs:
                 perms["additionalDirectories"] = _union(perms.get("additionalDirectories", []), [d.replace(TOKEN, here) for d in dirs])
             out["permissions"] = perms
@@ -343,12 +338,16 @@ def setup_commands(name, project):
     return [c.replace("<PROJECT>", project).replace(TOKEN, lib.portable(folder(name))) for c in spec["setup"]] if spec else []
 
 
+def ref_branch(ppath, ref, prefix):
+    """The branch the symbolic ref `ref` names, `prefix` taken off its whole name; None where git cannot say. Not `--short`: git's short
+    name is longer beside another ref of that name (a local branch `origin/main`, a tag `main`)."""
+    full = lib._git_out(ppath, "symbolic-ref", ref) or ""
+    return full[len(prefix):] if full.startswith(prefix) else None
+
+
 def _default_branch(ppath):
     """origin/HEAD's branch; else the checkout's own; None where git cannot say (no repository, detached HEAD)."""
-    ref = lib._git_out(ppath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    if ref:
-        return ref.split("/", 1)[1] if "/" in ref else ref
-    return lib._git_out(ppath, "symbolic-ref", "--short", "HEAD") or None
+    return ref_branch(ppath, "refs/remotes/origin/HEAD", "refs/remotes/origin/") or ref_branch(ppath, "HEAD", "refs/heads/")
 
 
 def _table(plugin):
@@ -488,12 +487,11 @@ def _broad(rule):
     return None
 
 
-def permission_errors(doc, roles, production):
+def permission_errors(doc, production):
     """The errors of a permissions list, as text, [] when it is clean (3.6 Appendix C): `doc` is the parsed
-    file, `roles` the keys of the roles its rows name, `production` the project's `production.commands`. Shape (schema 1,
+    file, `production` the project's `production.commands`. Shape (schema 1,
     `allow` a list of rows with a `rule` string and non-empty `roles`), then per rule: too broad, overlapping an
-    `owner_only` prefix or a production command (one is a prefix of the other), a role that
-    is not in `roles`."""
+    `owner_only` prefix or a production command (one is a prefix of the other)."""
     if not isinstance(doc, dict):
         return ["the list is not a JSON object"]
     errs = []
@@ -535,10 +533,6 @@ def permission_errors(doc, roles, production):
         have = r.get("roles")
         if not (isinstance(have, list) and have and all(isinstance(x, str) for x in have)):
             errs.append("`%s` has no `roles` (a non-empty list of roles)" % rule)
-        else:
-            for role in have:
-                if role not in roles:
-                    errs.append("`%s` names the role `%s`, which is not one of the plugin's roles" % (rule, role))
     return errs
 
 # `plans` of a project: the Claude Code plugins it lists, as skills.settings_document turns each on (enabledPlugins and the marketplace
@@ -718,11 +712,11 @@ def ignore_row(only=None):
     (plasma/ignoreblock.py: the same function the sync uses, so the two agree). A FAIL names the path and the rule with file:line, and says
     when the rule is the machine's global ignore file. How many projects it looked at is in the detail; zero where such a project exists is
     a FAIL, and none at all is a SKIP, NOT RUN, NOT ARMED. A project with `framework_ignore_block: false` is switched off: not looked at,
-    and a SKIP of the same wording when no other is."""
+    and a SKIP of the same wording when no other is, as it is when every project left is frozen."""
     from plasma import ignoreblock  # here: relink_skills.py loads this module in a toy root with lib alone
     wanted = _asks("ignore", only)
     tracked = ["%s: %s is %s" % (n, lib.short(os.path.join(p["project_path"], ".claude", x + ".json")), TRACKED_FIX)
-               for n, (p, have) in wanted.items() for x in have if (load(x)[0] or {}).get("settings")
+               for n, (p, have) in wanted.items() if not p.get("frozen") for x in have if (load(x)[0] or {}).get("settings")
                and tracked_generated(p, os.path.join(p.get("project_path") or "", ".claude", x + ".json"))]
     if tracked:  # the sync leaves it as committed (#502), so the project stays dirty-free but the framework file is not the generated one
         return lib.Result("FAIL", "framework ignore", " | ".join(tracked))
@@ -758,6 +752,8 @@ def ignore_row(only=None):
     note = "; not looked at: %s" % ", ".join(skipped) if skipped else ""
     if bad:
         return lib.Result("FAIL", "framework ignore", "looked at %d project(s)%s: %s" % (len(looked), note, " | ".join(bad)))
+    if all(p.get("frozen") for p, _ in wanted.values()):
+        return lib.Result("SKIP", "framework ignore", lib.NOT_ARMED + "%s, so no project's ignore rules were looked at" % ", ".join(skipped))
     if not looked:
         return lib.Result("FAIL", "framework ignore", "looked at 0 of %d framework project(s)%s" % (len(wanted), note))
     return lib.Result("PASS", "framework ignore", "looked at %d project(s) (%s): the sample paths are as the framework needs%s"
@@ -933,6 +929,17 @@ def pins():
     return {e["plugin"]: e for e in (doc.get("tools") if isinstance(doc, dict) else None) or [] if isinstance(e, dict) and isinstance(e.get("plugin"), str)}
 
 
+def _manifest():
+    """config/toolchain.json as a dict ({} when it is not there), or None, with the `!` line printed, when it cannot be read: pins() would
+    answer {} then, and a command that writes would go on as if there were no pin."""
+    from plasma import toolchain
+    doc, e = lib.json_or_error(toolchain.MANIFEST)
+    if e is not None and not isinstance(e, FileNotFoundError):
+        print("! %s cannot be read (%s)" % (lib.short(toolchain.MANIFEST), e))
+        return None
+    return doc if isinstance(doc, dict) else {}
+
+
 def _run(argv, timeout, env=None):
     """(exit code, stdout, last two lines of stderr) of argv; a command that cannot run is (None, "", why)."""
     exe = sysutil.which(argv[0])  # a .cmd or a .bat is found only this way on Windows
@@ -1072,13 +1079,18 @@ def _pin_link(link, name):
 
 def pin_installed(entry):
     """The folder the pin `entry` is installed in, or None: plasma's own (pin_dir), else the install mise made before plasma unpacked pins
-    itself, when plugins/<name> still links to it at this very commit (so an upgraded machine is not told a working plugin is missing)."""
+    itself, when plugins/<name> still links to it at this very commit (so an upgraded machine is not told a working plugin is missing). With
+    nothing at plugins/<name>, or a pin link there that leads nowhere or to another commit, the plugin is not installed, whatever is
+    unpacked: `ensure` links it."""
+    link = folder(entry["plugin"])
+    if not os.path.lexists(link):
+        return None
+    pin = _pin_link(link, entry["plugin"])
+    if pin and not (os.path.basename(os.path.normpath(os.readlink(link))) == entry["version"] and os.path.isdir(link)):
+        return None
     if os.path.isdir(pin_dir(entry)):
         return pin_dir(entry)
-    link = folder(entry["plugin"])
-    if _pin_link(link, entry["plugin"]) and os.path.basename(os.path.normpath(os.readlink(link))) == entry["version"] and os.path.isdir(link):
-        return os.path.realpath(link)
-    return None
+    return os.path.realpath(link) if pin else None
 
 
 def ensure(entry):
@@ -1116,28 +1128,24 @@ def archive_status(url, token):
 
 
 def pin_problem(name, entry):
-    """Why the pinned plugin `name` has no folder now: the 404 of a private repository, or the fix for one that is only not installed."""
+    """Why the pinned plugin `name` has no folder now: an `--edit` link whose folder is gone, the 404 of a private repository, or the fix
+    for one that is only not installed."""
+    link = folder(name)
+    if os.path.islink(link) and not _pin_link(link, name) and not os.path.isdir(link):  # `toolchain --fix` leaves the person's link alone
+        from plasma import update
+        return "linked to %s (plasma plugin add --edit), which is not there: bring the folder back, or run %s" % (
+            lib.short(os.path.realpath(link)), update.add_command(entry, entry["version"]))
     status = archive_status(entry["options"]["url"].replace("{{ version }}", entry["version"]), _secret(entry["key_var"]))
     if status == 404:
         return not_found(entry)
-    return "pinned at %s of %s but not installed: run `plasma toolchain --fix`, then `plasma plugin add %s`" % (entry["version"][:7], entry["repo"], entry["repo"])
+    return "pinned at %s of %s but not installed: run `plasma toolchain --fix`" % (entry["version"][:7], entry["repo"])
 
 
 def _write_pins(doc):
-    """Write config/toolchain.json and mise's plasma.toml from it; the lines to print are returned, an error as its own `!` line."""
+    """Write config/toolchain.json. mise's plasma.toml holds no plugin (toolchain.mise_tools), so it is neither read nor written here."""
     from plasma import toolchain
     lib.makedirs(os.path.dirname(toolchain.MANIFEST))
     lib.write_text(toolchain.MANIFEST, lib.dumps(doc) + "\n")
-    tools = toolchain.mise_tools(doc.get("tools", []))
-    text = toolchain.render_mise(tools)
-    state = toolchain.file_state(toolchain.mise_file(), text)
-    if not tools and state in ("missing", "foreign", "unreadable"):  # nothing for mise to install: no file is needed, and a foreign one is not plasma's to judge
-        return None
-    if state in ("foreign", "unreadable"):
-        return "%s is %s: plasma left it alone" % (toolchain.mise_file(), "not plasma's" if state == "foreign" else "unreadable")
-    if state != "current":
-        toolchain.write_files([("file:mise", toolchain.mise_file(), text)])
-    return None
 
 
 def _link(name, target):
@@ -1445,10 +1453,12 @@ def newest(name, sha=None):
 
 def move_pin(name, apply, sha=None):
     """One plugin's lines of `plasma update NAME` and `plasma plugin update NAME`; the exit code. A pin moves to its repository's newest
-    commit (`newest`, which takes `sha`): the pin is written, plasma downloads it with the key as at `plugin add`, the link follows the install;
-    an install that fails puts the old pin back, so nothing is half moved. A pin that is already the newest is still installed and linked (`ensure`): one that
+    commit (`newest`, which takes `sha`): plasma downloads it with the key as at `plugin add`, then the pin is written and the link follows the install;
+    an install that fails, or is cut short, writes nothing, so nothing is half moved. A pin that is already the newest is still installed and linked (`ensure`): one that
     came with the stack, or an update that went back, leaves the link on an older install. What is the person's own is left alone."""
-    from plasma import toolchain
+    doc = _manifest()
+    if doc is None:
+        return 1
     old, sha, why = newest(name, sha)
     if old is None:
         print("plugin %s: %s, left alone" % (name, why))
@@ -1471,17 +1481,12 @@ def move_pin(name, apply, sha=None):
     if not apply:
         print(move + ", would move; pass --apply")
         return 0
-    before = lib.read_json(toolchain.MANIFEST)
-    moved = copy.deepcopy(before)
-    moved["tools"] = [dict(t, version=sha) if t.get("name") == entry["name"] else t for t in moved["tools"]]
-    why = _write_pins(moved)
-    path = None
-    if not why:
-        path, why = _install(dict(entry, version=sha))
+    path, why = _install(dict(entry, version=sha))
     if why:
-        _write_pins(before)
-        print("! plugin %s: %s (the pin is back at %s)" % (name, why, old[:7]))
+        print("! plugin %s: %s (the pin stays at %s)" % (name, why, old[:7]))
         return 1
+    doc["tools"] = [dict(t, version=sha) if t.get("name") == entry["name"] else t for t in doc["tools"]]
+    _write_pins(doc)
     why = _link(name, path)
     if why:
         print("! plugin %s: %s" % (name, why))
@@ -1529,11 +1534,8 @@ def _add(a):
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             print("! plasma plugin add: could not read the newest commit of %s/%s (%s): say it with %s/%s@<commit>" % (owner, repo, err or "no answer", owner, repo))
             return 1
-    from plasma import toolchain
-    doc, e = lib.json_or_error(toolchain.MANIFEST)
-    doc = doc if isinstance(doc, dict) else {}
-    if e is not None and not isinstance(e, FileNotFoundError):
-        print("! %s cannot be read (%s)" % (lib.short(toolchain.MANIFEST), e))
+    doc = _manifest()
+    if doc is None:
         return 1
     entry = pin_entry(name, "%s/%s" % (owner, repo), sha, var)
     earlier = [t for t in doc.get("tools", []) if t.get("name") == entry["name"]]
@@ -1541,10 +1543,7 @@ def _add(a):
     if not why:
         doc["tools"] = [t for t in doc.get("tools", []) if t.get("name") != entry["name"]] + [entry]
         doc.setdefault("pip", [])
-        why = _write_pins(doc)
-        if why:
-            print("! " + why)
-            return 1
+        _write_pins(doc)
         if earlier and earlier[0].get("track") == "frozen":
             print("plugin %s: its pin is no longer frozen, and updates move it again; it was held at %s: %s" % (
                 name, earlier[0].get("version", "")[:7], earlier[0].get("why")))
@@ -1581,6 +1580,9 @@ def _names():
 
 
 def _remove(name):
+    doc = _manifest()
+    if doc is None:
+        return 1
     if name not in _names():
         print("! plasma plugin remove %s: no plugin of that name (%s)" % (name, "there are: " + ", ".join(_names()) if _names() else "there is none"))
         return 1
@@ -1599,12 +1601,8 @@ def _remove(name):
         lib.unlink(link)  # the link only: what it pointed at stays
     if entry:
         from plasma import toolchain
-        doc = lib.read_json(toolchain.MANIFEST)
         doc["tools"] = [t for t in doc["tools"] if t.get("name") != entry["name"]]
-        why = _write_pins(doc)
-        if why:
-            print("! " + why)
-            return 1
+        _write_pins(doc)
         if not any(doc.values()):  # it pins nothing and holds no note of the person's
             lib.unlink(toolchain.MANIFEST)
     print("removed plugin %s%s" % (name, " and its pin" if entry else ""))

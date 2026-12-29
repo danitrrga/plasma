@@ -233,6 +233,14 @@ w = world(merged=0, on_default=True)
 lvl, name, detail = row(w)
 check("a clean worktree on the default branch itself is not a leftover", lvl == "PASS" and "looked at 5 worktree(s)" in detail, "%s %s" % (lvl, detail))
 
+# A local branch `origin/main` (at the root commit here) makes git's short name of origin/HEAD longer and takes the short `origin/main` for
+# itself, so the row reads both by their whole names. Red on the base: "FAIL a local branch named origin/main hides no leftover -- PASS looked
+# at 6 worktree(s) and 0 hidden row(s), none to remove".
+w = world(merged=2)
+git(w["repo"], "branch", "origin/main", ":/root")
+lvl, name, detail = row(w)
+check("a local branch named origin/main hides no leftover", lvl == "WARN" and detail.startswith("2 leftover(s)"), "%s %s" % (lvl, detail))
+
 w = world(merged=1, hidden_row=True)
 lvl, name, detail = row(w)
 check("one merged worktree and one hidden throwaway row: 2 leftovers", lvl == "WARN" and detail.startswith("2 leftover(s) plasma prune would remove"),

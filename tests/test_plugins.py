@@ -443,20 +443,38 @@ if spec:
 # Red (seen, before the fix): the setup command was `python3 <ROOT>/plugins/design/setup.py demo` and the rule `Bash(python3 <ROOT>/plugins/design/tool.py:*)`,
 # a folder of the engine checkout that no plugin lives in any more.
 design = system_doc.home_form(plugins.folder("design"))
+# A rule names the folder as the agent types it, not the one behind a link (an `--edit` plugin, a pin's unpacked folder), which lib.portable
+# follows when it lies under HOME. Red on the base: "FAIL <PLUGIN:design> in a permission rule is design's machine folder, a link or not --
+# ['Bash(rich-tool run:*)', 'Bash(python3 ~/design-real/tool.py:*)']".
+os.makedirs(os.path.join(HOME, "design-real"))
+sandbox.link_dir(os.path.join(HOME, "design-real"), plugins.folder("design"))
+spec = plugins.load("rich")[0]
 if spec:
     check("<PLUGIN:design> in a setup command is design's machine folder",
           plugins.setup_commands("rich", "demo")[1] == "python3 %s/setup.py demo" % lib.portable(plugins.folder("design")), plugins.setup_commands("rich", "demo"))
-    check("<PLUGIN:design> in a permission rule is design's machine folder",
-          "Bash(python3 %s/tool.py:*)" % lib.portable(plugins.folder("design")) in spec["allow"], spec["allow"])
+    allow = document(projects_of(p={"plugins": ["rich"]})[0]["p"]).get("permissions", {}).get("allow", [])
+    check("<PLUGIN:design> in a permission rule is design's machine folder, a link or not", "Bash(python3 %s/tool.py:*)" % design in allow, allow)
     check("<PLUGIN:design> in the instructions paragraph is design's machine folder",
           "%s/x" % design in plugins.cross(spec["instructions"], lambda n: system_doc.home_form(plugins.folder(n))), spec["instructions"])
 check("no <ROOT>/plugins path is left for another plugin", spec is not None and not any("<ROOT>/plugins/design" in x for x in spec["allow"] + spec["setup"]), spec)
+os.rmdir(plugins.folder("design")) if sys.platform == "win32" else os.unlink(plugins.folder("design"))
 for label, doc in {"an unknown key": {"harnes": []}, "a harness that is not a list": {"harness": "claude"}, "an unknown harness": {"harness": ["vim"]},
                    "a permissions file that is too broad": {"permissions_file": "broad.json"}, "a permissions file that is missing": {"permissions_file": "nope.json"},
                    "setup that is not a list": {"setup": "x"}}.items():
     write(os.path.join(lib.MACHINE, "plugins", "rich", "broad.json"), json.dumps({"schema": 1, "allow": [{"rule": "Bash(python3:*)", "roles": ["x"]}]}))
     plugin_file("rich", doc)
     check("%s refuses the file" % label, plugins.load("rich")[0] is None, plugins.load("rich"))
+# A permissions file of the wrong shape refuses that plugin by name, and lib.projects() goes on. Red on the base: "FAIL a permissions file
+# with a number for allow: refused by name, no traceback -- TypeError: 'int' object is not iterable" and "... -- TypeError: unhashable type: 'dict'".
+for label, text in (("a number for allow", {"schema": 1, "allow": 5}), ("a table for a role", {"schema": 1, "allow": [{"rule": "Bash(x run:*)", "roles": [{}]}]})):
+    write(os.path.join(lib.MACHINE, "plugins", "rich", "broad.json"), json.dumps(text))
+    plugin_file("rich", {"permissions_file": "broad.json"})
+    try:
+        projects_of(p={"plugins": ["rich"]})
+        said = plugins.load("rich")[1]
+    except TypeError as e:
+        said = "TypeError: %s" % e
+    check("a permissions file with %s: refused by name, no traceback" % label, (said or "").startswith("plugins/rich/plasma-plugin.json: the permissions file broad.json: "), said)
 plugin_file("rich", RICH)
 
 # a shared file's `plugins` switches on only installed plugins; a listed missing one is a doctor FAIL naming `plasma plugin add`
@@ -507,6 +525,19 @@ written = lib.read_json(os.path.join(TOY, "proj-rp", ".claude", "settings.local.
 check("plasma sync writes the permissions file's rule", "Bash(rich-tool run:*)" in written.get("permissions", {}).get("allow", []), written.get("permissions"))
 check("plasma sync writes the ignore block naming the settings file", ".claude/rich.json" in (lib.read_text(os.path.join(TOY, "proj-rp", ".gitignore")) or ""), buf.getvalue()[-500:])
 check("setup commands carry the project's name", plugins.setup_commands("rich", "rp")[0] == "rich-tool init rp", plugins.setup_commands("rich", "rp"))
+
+# The default branch is the ref's whole name less its prefix: git's short name is longer beside a tag of the checkout's branch, or a local
+# branch `origin/main`. Red on the base: "FAIL the checkout's own branch beside a tag of its name -- heads/trunk" and "FAIL origin/HEAD's
+# branch beside a local branch of its short name -- origin/main".
+amb = os.path.join(TOY, "ambiguous")
+os.makedirs(amb)
+for args in (("init", "-q", "-b", "trunk"), ("commit", "-q", "--allow-empty", "-m", "init"), ("tag", "trunk")):
+    sandbox.git(amb, *args)
+check("the checkout's own branch beside a tag of its name", plugins._default_branch(amb) == "trunk", plugins._default_branch(amb))
+for args in (("update-ref", "refs/remotes/origin/main", "HEAD"), ("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"),
+             ("branch", "origin/main", "refs/heads/trunk")):
+    sandbox.git(amb, *args)
+check("origin/HEAD's branch beside a local branch of its short name", plugins._default_branch(amb) == "main", plugins._default_branch(amb))
 
 # A link inside the project that leads out of it: the settings file is not written there, no ignore block is made for it, and the line says
 # where it resolves to. Seen failing when only the file itself was looked at:
@@ -1122,6 +1153,110 @@ try:
           and os.path.isdir(os.path.join(lib.MACHINE, "data", "plugins", "pinned4", old)), os.path.realpath(link4))
     lib.unlink(link4)
     run_cli("plugin", "remove", "pinned4")
+
+    # A pin that is unpacked and whose link is gone is not installed: `toolchain --fix` links it again, and the doctor names that one
+    # command, not `plugin add`, which would move the pin. Red on the base: "FAIL toolchain: a pin whose link is gone FAILs -- Result('PASS',
+    # ...)", "FAIL toolchain --fix links a pin whose link is gone -- False" and "FAIL plugins row: a missing pin names `plasma toolchain --fix`
+    # alone -- ...: run `plasma toolchain --fix`, then `plasma plugin add owner/pinned5`".
+    run_cli("plugin", "add", "owner/pinned5@" + old)
+    link6 = os.path.join(lib.MACHINE, "plugins", "pinned5")
+    lib.unlink(link6)
+    row6 = next((r for r in toolchain.check()[0] if r.name == "http:pinned5"), None)
+    check("toolchain: a pin whose link is gone FAILs", row6 is not None and row6.level == "FAIL", row6)
+    real_status, plugins.archive_status = plugins.archive_status, lambda url, token: 200
+    try:
+        row = plugins_row(a={"plugins": ["pinned5"]})
+    finally:
+        plugins.archive_status = real_status
+    check("plugins row: a missing pin names `plasma toolchain --fix` alone", row.level == "FAIL" and row.detail.endswith("run `plasma toolchain --fix`"), row.detail)
+    with contextlib.redirect_stdout(io.StringIO()):
+        toolchain.cmd(argparse.Namespace(fix=True))
+    check("toolchain --fix links a pin whose link is gone", os.path.islink(link6), os.path.lexists(link6))
+    projects_of()
+    run_cli("plugin", "remove", "pinned5")
+
+    # A toolchain.json that cannot be read (a merge conflict in the stack): remove and the move of a pin refuse with `plugin add`'s words and
+    # change nothing. Red on the base: "FAIL plugin remove while toolchain.json cannot be read: ... -- (0, 'removed plugin pinned6\n', False)"
+    # and "FAIL plugin update while ...: refused, the link stays -- (0, 'plugin pinned6: linked to ... (plasma plugin add --edit), left alone\n'".
+    run_cli("plugin", "add", "owner/pinned6@" + old)
+    link7 = os.path.join(lib.MACHINE, "plugins", "pinned6")
+    good = open(toolchain.MANIFEST, encoding="utf-8").read()
+    write(toolchain.MANIFEST, "<<<<<<< ours\n" + good)
+    for argv in (("plugin", "update", "pinned6", "--apply"), ("plugin", "remove", "pinned6")):
+        code, out = run_cli(*argv)
+        check("plugin %s while toolchain.json cannot be read: refused saying so, the link stays" % argv[1],
+              code == 1 and "toolchain.json cannot be read (" in out and os.path.islink(link7), (code, out, os.path.lexists(link7)))
+    check("toolchain.json is as it was", lib.read_text(toolchain.MANIFEST) == "<<<<<<< ours\n" + good, lib.read_text(toolchain.MANIFEST))
+    write(toolchain.MANIFEST, good)
+    run_cli("plugin", "remove", "pinned6")
+
+    # A pin is written alone: mise's file holds no plugin, so one that is not plasma's stops no plugin command. Red on the base: "FAIL a
+    # foreign plasma.toml stops no plugin command: add -- (1, '! ...plasma.toml is not plasma's: plasma left it alone\n')".
+    write(toolchain.mise_file(), "# mine\n")
+    write(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "1.0.0", "why": "toy"}], "pip": []}))
+    for argv in (("plugin", "add", "owner/pinned7@" + old), ("plugin", "update", "pinned7", "--apply"), ("plugin", "remove", "pinned7")):
+        code, out = run_cli(*argv)
+        check("a foreign plasma.toml stops no plugin command: %s" % argv[1], code == 0 and "left it alone" not in out, (code, out))
+    check("the foreign plasma.toml is as it was", lib.read_text(toolchain.mise_file()) == "# mine\n", lib.read_text(toolchain.mise_file()))
+    os.remove(toolchain.mise_file())
+    os.remove(toolchain.MANIFEST)
+    # A pin move writes the pin after the install, so one that is cut short (Ctrl+C) leaves the old pin. Red on the base: "FAIL an update cut
+    # short during the download leaves the old pin -- c0ffeec...".
+    run_cli("plugin", "add", "owner/pinned8@" + old)
+
+    def cut_short(url, token):
+        raise KeyboardInterrupt
+
+    plugins._get = cut_short
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            plugins.move_pin("pinned8", True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        plugins._get = fake_get
+    check("an update cut short during the download leaves the old pin", plugins.pins()["pinned8"]["version"] == old, plugins.pins()["pinned8"]["version"])
+    run_cli("plugin", "remove", "pinned8")
+
+    # A pin link that does not lead to the pin's install is not installed though the pin is unpacked, so `toolchain --fix`, which the
+    # doctor names, links it anew. Red on the base: "FAIL toolchain: a pin whose link leads to nothing FAILs -- Result('PASS', ...)" and
+    # "FAIL toolchain --fix links anew a pin whose link leads to nothing -- ...\data\plugins\pinned9\aaaaaaa..." (the same for another commit).
+    run_cli("plugin", "add", "owner/pinned9@" + old)
+    link9, store9 = os.path.join(lib.MACHINE, "plugins", "pinned9"), os.path.join(lib.MACHINE, "data", "plugins", "pinned9")
+    write(os.path.join(store9, "b" * 40, "plasma-plugin.json"), "{}")
+    for label, commit in (("nothing", "a" * 40), ("another commit", "b" * 40)):
+        lib.replace_symlink(os.path.join(store9, commit), link9)
+        row9 = next((r for r in toolchain.check()[0] if r.name == "http:pinned9"), None)
+        check("toolchain: a pin whose link leads to %s FAILs" % label, row9 is not None and row9.level == "FAIL", row9)
+        with contextlib.redirect_stdout(io.StringIO()):
+            toolchain.cmd(argparse.Namespace(fix=True))
+        check("toolchain --fix links anew a pin whose link leads to %s" % label,
+              os.path.realpath(link9) == os.path.realpath(os.path.join(store9, old)), os.path.realpath(link9))
+    run_cli("plugin", "remove", "pinned9")
+
+    # An --edit link over a pin whose folder is gone: the row says so and names both ways out, and the command it names leaves the pin at its
+    # commit. Red on the base: "FAIL plugins row: an --edit link whose folder is gone ... -- pinned10: pinned at ddddddd of owner/toy10 but
+    # not installed: run `plasma toolchain --fix`".
+    run_cli("plugin", "add", "owner/toy10@" + old, "--name", "pinned10")
+    gone = os.path.join(TOY, "gone-clone")
+    write(os.path.join(gone, "plasma-plugin.json"), "{}")
+    run_cli("plugin", "add", "pinned10", "--edit", gone)
+    shutil.rmtree(gone)
+    real_status, plugins.archive_status = plugins.archive_status, lambda url, token: 200
+    try:
+        row = plugins_row(a={"plugins": ["pinned10"]})
+    finally:
+        plugins.archive_status = real_status
+    again = "plugin add owner/toy10@%s --name pinned10" % old
+    check("plugins row: an --edit link whose folder is gone says so, and names bringing it back or the pinned commit",
+          row.level == "FAIL" and "gone-clone" in row.detail and "is not there" in row.detail and "bring the folder back" in row.detail
+          and "`plasma %s`" % again in row.detail, row.detail)
+    projects_of()
+    code, out = run_cli(*again.split())
+    check("that command links the pin again and leaves it at its commit",
+          (code, plugins.pins()["pinned10"]["version"], os.path.basename(os.path.realpath(os.path.join(lib.MACHINE, "plugins", "pinned10")))) == (0, old, old),
+          (code, out))
+    run_cli("plugin", "remove", "pinned10")
 
     # Smart App Control: a program it blocks (WinError 4551) is named as such, with what it means for plasma.
     # Seen failing before: "FAIL a program Smart App Control blocks is named so" (the line was 'OSError: blocked').

@@ -923,11 +923,11 @@ def plugin_cases(tmp):
     code, out, _ = w.run("update", "apex", "--apply", FAKE_LS=json.dumps({"https://github.com/o/apex.git": PIN_OLD}))
     want("pin at upstream's newest: (exit, up to date, no install)", (code, "plugin apex: up to date at %s" % PIN_OLD[:7] in out, [l for l in w.calls() if "install" in l]), (0, True, []))
 
-    # an install that fails leaves the old pin and the old link: nothing half moved
+    # an install that fails leaves the old pin and the old link: nothing was written
     w = plugin_world(tmp, "pinfail")
     before = w.read(w.manifest)
     code, out, _ = w.run("update", "apex", "--apply", FAKE_DOWNLOAD_FAIL="1")
-    want("failed install: (exit, a `!` line, the pin is back, the link is the old one)",
+    want("failed install: (exit, a `!` line, the pin is the old one, the link is the old one)",
          (code, errline(out, "plugin apex"), pin_version(w), os.path.realpath(w.link) == os.path.realpath(w.old)), (1, True, PIN_OLD, True))
     want("failed install: the key is not in what it printed", KEY in out, False)
 

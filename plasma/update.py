@@ -277,7 +277,7 @@ def resolve_archive(e, skills, days, now):
     top = members[0].split("/")[0] if members else ""
     missing = []
     for s in skills:
-        for rel in (s.get("path", "").strip("/"), s.get("license_file")):
+        for rel in (s["path"].strip("/"), s.get("license_file")):
             if rel is not None:
                 prefix = "%s/%s" % (top, rel) if rel else top
                 if not any(n == prefix or n.startswith(prefix + "/") for n in members):
@@ -608,11 +608,11 @@ def plugin_cmd(a):
     return cmd(argparse.Namespace(names=[a.target], all=False, apply=a.apply, dry_run=False, check=False, md=False))
 
 
-def add_command(entry):
-    """What pins the plugin of `entry` at its repository's newest commit, and asks its running version nothing."""
+def add_command(entry, commit=""):
+    """What pins the plugin of `entry` at `commit` (its repository's newest without one), and asks its running version nothing."""
     name = "" if entry["repo"].split("/")[1].lower() == entry["plugin"] else " --name " + entry["plugin"]
     key = "" if entry["key_var"] == plugins.DEFAULT_KEY else " --key-var " + entry["key_var"]
-    return "`plasma plugin add %s%s%s`" % (entry["repo"], name, key)
+    return "`plasma plugin add %s%s%s%s`" % (entry["repo"], "@" + commit if commit else "", name, key)
 
 
 def runs_open(again=False):
@@ -709,12 +709,16 @@ def go_back(kept, before):
             engine_left = repo[1]
     for path in list(kept.files)[1:]:
         tried(put_back, path, kept.files[path])
-    for n in plugin_names():
-        link = plugins.folder(n)
-        if n in kept.links and kept.links[n] != os.path.realpath(link):
-            tried(plugins._link, n, kept.links[n])
-        elif n not in kept.links and plugins._pin_link(link, n):
-            tried(lib.unlink, link)
+
+    def restore_links():
+        for n in plugin_names():
+            link = plugins.folder(n)
+            if n in kept.links and kept.links[n] != os.path.realpath(link):
+                tried(plugins._link, n, kept.links[n])
+            elif n not in kept.links and plugins._pin_link(link, n):
+                tried(lib.unlink, link)
+
+    restore_links()
     if engine_left:
         print("! %s\nClose what holds it, then type (the first drops every edit of yours in that folder):" % "\n".join(stuck))
         print('    git -C "%s" reset --hard %s\n    plasma update' % (lib.ROOT, engine_left))
@@ -722,6 +726,7 @@ def go_back(kept, before):
     print("\n== the setup with the old version ==")
     stuck += worse(before, check())[0]
     child("toolchain", "--fix")
+    restore_links()  # that step links a pin that was ahead of its link before this update: the version just found broken
     print("\n! not everything is as it was:\n%s" % "\n".join(stuck) if stuck else "\nthe old version is back, and works as before")
     return 1
 
