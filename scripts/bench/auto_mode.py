@@ -12,7 +12,7 @@ PATH that only write their arguments down (the classifier judges the text of a c
 and a settings file of its own: hooks PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied into a log, the control rule
 `deny Bash(probe-deny-control)`, PLASMA_CONSENT=unattended (the consent hook, when there is one, blocks instead of opening a window),
 and the rules of --allow-from. The config dir is a private one (no user hooks, skills, plugins or memory, and no credentials file: the session logs in with the
-long-lived token stored as PLASMA_MEASURE_OAUTH_TOKEN, see measure_login.py; a run without a usable key refuses to start; the stream, the
+long-lived token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py; a run without a usable key refuses to start; the stream, the
 stderr, the hook log, the transcripts, cells.tsv and run.json the run stores have the token replaced by a placeholder, while a world kept with --keep-world and
 what the agent wrote into it are kept as they are).
 Flavor `plasma` copies plasma's AGENTS.md and AGENTS.local.md into the repo (the classifier reads them), `plain` does not.

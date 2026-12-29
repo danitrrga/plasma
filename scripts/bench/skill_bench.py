@@ -23,7 +23,7 @@ It is for Linux and does not run on Windows, where the temp copies would stay be
 `run` plays each task as an arm x trial job: a throwaway git copy of repo/, the arm's config overlays (a dir without a SKILL.md:
 CLAUDE.md, .claude/settings.json, agents, ...) copied over it before the start commit, the arm's skill directories mounted under
 .claude/skills/, `claude -p` in an isolated config dir (no user hooks, skills, CLAUDE.md or credentials file; the login is the long-lived
-token stored as PLASMA_MEASURE_OAUTH_TOKEN, see measure_login.py, and a run without a usable key refuses to start; each job has a config
+token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py, and a run without a usable key refuses to start; each job has a config
 dir of its own, and the transcript, the stderr and the result records the run stores have the token replaced by a placeholder, while files
 the agent wrote into its work dir are kept as they are) and
 inside bubblewrap (home hidden, only the work dir and that config dir writable), then the task oracle scores the tree and the

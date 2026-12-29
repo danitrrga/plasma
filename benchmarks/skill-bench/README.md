@@ -89,7 +89,7 @@ the CLAUDE.md marker, the hook ran, the agent was listed, none of it in an empty
 `run.json` records an overlay's hash under `config`, so changing it under the same arm name is refused like a changed skill. The agent
 decides by itself whether to use the skill (that is what triggering is worth); `--force-skill` tells it to. Each run is an
 isolated `claude -p` (own config dir: no user hooks, skills, CLAUDE.md, MCP or credentials file; it logs in with the long-lived token of
-`claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
+`claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store (`~/.plasma/credentials/secrets.json`) and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
 a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap (your home, `/tmp` and the session
 bus folder `/run/user` are empty there, and only the work dir and the config dir can be written; the network is open). Without bubblewrap the run stops
 before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
