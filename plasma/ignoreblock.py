@@ -125,7 +125,7 @@ def _probe(cwd, plugin, env, cfg=(), docs=False):
         rel = sample % plugin if "%s" in sample else sample
         try:
             r = subprocess.run(["git", "-C", cwd] + list(cfg) + ["-c", "core.quotePath=false", "check-ignore", "-v", "--no-index", "--", rel],
-                               capture_output=True, text=True, timeout=20, env=env)
+                               capture_output=True, timeout=20, env=env, **lib.GIT_TEXT)
         except Exception:
             return None
         if r.returncode not in (0, 1):
@@ -194,7 +194,7 @@ def _global_ignore(ppath):
     ~/.config/git/ignore. Bytes None when there is no such file. Not known when git does not answer or the file cannot be read."""
     try:
         r = subprocess.run(["git", "-C", ppath, "config", "--path", "--get", "core.excludesFile"],
-                           capture_output=True, text=True, timeout=20, env=lib.git_env())
+                           capture_output=True, timeout=20, env=lib.git_env(), **lib.GIT_TEXT)
     except Exception:
         return False, None, None
     if r.returncode == 0 and r.stdout.strip():
@@ -351,7 +351,7 @@ def ensure(apply, ppath, plugin, repo_owned, owner):
     top, at = where
     prefix, tag = "", ""
     if repo_owned:
-        site = lib.exclude_site(ppath, ".apex")
+        site = lib.exclude_site(ppath, ".apex", escape=False)  # lines_for escapes the prefix, and the tag is the folder as it is
         if site is None or os.path.islink(site[0]):
             return Out(False, ["   ! framework -> the ignore block NOT written: git does not say where info/exclude is, or it is a link"])
         target, prefix = site[0], site[1][1:-len(".apex")]

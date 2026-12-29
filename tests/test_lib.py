@@ -48,7 +48,6 @@ import io
 import json
 import os
 import re
-import stat
 import subprocess
 import sys
 import time
@@ -443,8 +442,7 @@ def holds_cases(tmp):
 
 def write_cases(tmp):
     """write_text and write_json (S1 items 1 and 2): write_atomic_text verbatim, with the .bak made
-    optional and four additions -- no temp file left by any exception, fsync, mode='keep', and a
-    check() that can refuse the temp file before it is renamed into place.
+    optional and two additions -- no temp file left by any exception, and mode='keep'.
 
     Each was seen failing on a mutated copy of lib.py, and the red is quoted by its
     case. Where a case needs the old behaviour for its control, the mutation restores it."""
@@ -580,23 +578,6 @@ def write_cases(tmp):
     want("a raising write", (got[:2], body(p)), (("raised", "UnicodeEncodeError"), "old"))
     want("a raising write: temp files left", leftovers(), [])
 
-    # check(tmp) sees the temp file before the rename and refuses it by raising. Red with check
-    # ignored: "check() raising leaves the target unchanged = (None, 'new'), want (('raised',
-    # 'ValueError', 'refused'), 'old')".
-    p = os.path.join(d, "checked.txt")
-    put(p, "old")
-    seen = []
-
-    def refuse(t):
-        seen.append((body(t), mode_of(t)))
-        raise ValueError("refused")
-    got = raised(lib.write_text, p, "new", mode=0o600, check=refuse)
-    want("check() raising leaves the target unchanged", (got, body(p)), (("raised", "ValueError", "refused"), "old"))
-    want("check() saw the temp file's text and mode", seen, [("new", 0o600)])
-    want("check() raising: temp files left", leftovers(), [])
-    lib.write_text(p, "new", check=lambda t: None)
-    want("check() passing", body(p), "new")
-
     # mode='keep' is rotate_secret's rule: the target's own mode, 0600 when there is none. Red
     # with 'keep' read as None: "mode='keep' preserves 0600 = 420, want 384".
     p = os.path.join(d, "kept.txt")
@@ -609,25 +590,6 @@ def write_cases(tmp):
     lib.write_text(os.path.join(d, "kept-new.txt"), "x", mode="keep")
     want("mode='keep' on a new file", mode_of(os.path.join(d, "kept-new.txt")), 0o600)
 
-    # fsync=True syncs the file before the rename and its directory after. Red with the directory
-    # sync dropped: "fsync=True syncs = ['file'], want ['file', 'dir']".
-    synced, real_fsync = [], os.fsync
-
-    def spy(fd):
-        synced.append("dir" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
-        return real_fsync(fd)
-    os.fsync = spy
-    try:
-        lib.write_text(os.path.join(d, "synced.txt"), "x", fsync=True)
-        # Windows: the file alone. Red there before lib skipped the directory: "PermissionError: [Errno 13] Permission denied:
-        # '...\\write'" from os.open of the directory.
-        want("fsync=True syncs", synced, ["file"] if WINDOWS else ["file", "dir"])
-        del synced[:]
-        lib.write_text(os.path.join(d, "unsynced.txt"), "x")
-        want("fsync=False syncs", synced, [])
-    finally:
-        os.fsync = real_fsync
-
     # write_json's bytes are the old write_atomic's (checked once against it, as in read_cases).
     # Red with indent=3: "write_json bytes = b'{\n   \"b\": ...', want b'{\n  \"b\": ...'".
     sample = {"b": [1, {"ü": "ñ"}], "a": None, "e": {}}
@@ -636,9 +598,9 @@ def write_cases(tmp):
     lib.write_json(p, sample)
     with open(p, "rb") as f:
         want("write_json bytes", f.read(), old)
-    lib.write_json(p, sample, newline=True, ensure_ascii=True)
+    lib.write_json(p, sample, newline=True)
     with open(p, "rb") as f:
-        want("write_json newline, ensure_ascii", f.read(), old.replace(b"\xc3\xbc", b"\\u00fc").replace(b"\xc3\xb1", b"\\u00f1") + b"\n")
+        want("write_json newline", f.read(), old + b"\n")
 
     # Windows refuses a rename onto a file another process has open. A second writer reads the target before each of its own
     # writes, so a rename can find it open many times in a row, each time for a moment: here at the first 40 tries. Red with
@@ -917,10 +879,6 @@ def record_cases(tmp):
         want("write_text, the same text beside a loose .bak", logged(lib.write_text, p, "b", mode=0o600, backup=True),
              (None, ["chmod D/f.txt.bak"]))
 
-        def refuse(tmp_path):
-            raise ValueError("refused")
-        got, lines = logged(lib.write_text, p, "c", check=refuse)
-        want("write_text refused by check()", (got[:2], lines), (("raised", "ValueError"), []))
         link = os.path.join(d, "l")
         if can_link("record: symlink, replace_symlink, unlink"):
             want("symlink", logged(lib.symlink, "x", link), (None, ["link D/l"]))

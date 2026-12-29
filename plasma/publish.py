@@ -171,7 +171,7 @@ def main_checkout(root):
     env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
     try:
         r = subprocess.run(["git", "-C", root, "rev-parse", "--git-dir", "--git-common-dir"],
-                           capture_output=True, text=True, env=env)
+                           capture_output=True, env=env, **lib.GIT_TEXT)
         lines = r.stdout.split("\n") if r.returncode == 0 else []
         if len(lines) < 2 or not lines[0] or not lines[1]:
             return None
@@ -179,8 +179,8 @@ def main_checkout(root):
         if sysutil.same(gitdir, common):
             return None
         cfg = ["git", "config", "--file", os.path.join(common, "config")]
-        bare = subprocess.run(cfg + ["--bool", "--get", "core.bare"], capture_output=True, text=True, env=env).stdout.strip()
-        wt = subprocess.run(cfg + ["--get", "core.worktree"], capture_output=True, text=True, env=env).stdout.strip()
+        bare = subprocess.run(cfg + ["--bool", "--get", "core.bare"], capture_output=True, env=env, **lib.GIT_TEXT).stdout.strip()
+        wt = subprocess.run(cfg + ["--get", "core.worktree"], capture_output=True, env=env, **lib.GIT_TEXT).stdout.strip()
     except OSError:
         return None
     if bare == "true":  # --bool turns yes, on and 1 into true
@@ -268,7 +268,7 @@ def git(args, check=True, binary=False, root=None, input=None, index=False):
     env = lib.git_env() if root else dict(os.environ)
     if root and index and "GIT_INDEX_FILE" in os.environ:
         env["GIT_INDEX_FILE"] = os.environ["GIT_INDEX_FILE"]
-    r = subprocess.run(["git", "-C", root or lib.ROOT] + args, capture_output=True, text=not binary, input=input,
+    r = subprocess.run(["git", "-C", root or lib.ROOT] + args, capture_output=True, input=input, **({} if binary else lib.GIT_TEXT),
                        env=dict(env, GIT_NO_REPLACE_OBJECTS="1"))
     if check and r.returncode:
         err = r.stderr if not binary else r.stderr.decode("utf-8", "replace")
@@ -306,13 +306,17 @@ def source_staged(root=None):
 
 
 def source_all(root=None):
-    items = []
+    items, deleted = [], None
     for p in engine_files(root):
         full = os.path.join(root or lib.ROOT, p)
         if os.path.islink(full):
             items.append(("", p, ("bytes", os.readlink(full).encode())))
         elif os.path.isfile(full):
             items.append(("", p, ("file", full)))
+        elif not os.path.isdir(full):  # a folder is a submodule, which has its own lint
+            deleted = set(nul_list(git(["ls-files", "-d", "-z"], root=root))) if deleted is None else deleted
+            if p not in deleted:
+                raise CheckError("%s is tracked and not deleted, but there is no file to read (a sparse checkout), so it was not checked" % p)
     return items, 0
 
 
@@ -324,7 +328,7 @@ def remote_has(url, root=None):
     if not url:
         return []
     try:
-        r = subprocess.run(["git", "-C", root or lib.ROOT, "ls-remote", "--", url], capture_output=True, text=True, timeout=60,
+        r = subprocess.run(["git", "-C", root or lib.ROOT, "ls-remote", "--", url], capture_output=True, timeout=60, **lib.GIT_TEXT,
                            stdin=subprocess.DEVNULL, env=lib.git_env(GIT_TERMINAL_PROMPT="0"))
     except (OSError, subprocess.TimeoutExpired):
         return []
@@ -412,7 +416,7 @@ def git_hooks_row(root=None):
     except CheckError:
         top = root
     want = os.path.join(top, "githooks")
-    r = subprocess.run(["git", "-C", root, "config", "--get", "core.hooksPath"], capture_output=True, text=True, env=lib.git_env())
+    r = subprocess.run(["git", "-C", root, "config", "--get", "core.hooksPath"], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     have = r.stdout.strip()
     if not have:
         why = "core.hooksPath is not set"

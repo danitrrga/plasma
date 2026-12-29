@@ -1580,7 +1580,7 @@ def long_paths_row():
         return lib.Result("PASS", "long paths", "%s has no %d-character path limit" % (sys.platform, MAX_PATH))
     looked, near = 0, []
     for root in long_path_roots():
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, **lib.GIT_TEXT)
         files = [f for f in r.stdout.split("\0") if f] if r.returncode == 0 else []
         if not files:
             continue
@@ -2082,6 +2082,8 @@ CHECKS = [
     ("git hooks", lambda: _publish().git_hooks_row(), ""),
     # Its warning names the fix and its skip says why it did not run, so the row's fix is empty.
     ("orca leftovers", orca_leftovers_row, ""),
+    # Its warning names what saves the files, so the row's fix is empty.
+    ("stack saved", lambda: _stacksave().row(), ""),
 ]
 
 # What `plasma sync NAME` (a dry-run) prints for a file its --apply would change: one
@@ -2451,8 +2453,7 @@ def cmd_doctor(a):
             except Exception as e:  # a check that cannot run is a failure, and must not hide the rest
                 res = lib.Result("FAIL", name, "%s: %s" % (type(e).__name__, e))
             # A callable gives one result, or a list of them (one line per guarded project).
-            results += pointed(name, [r if r.level == "PASS" or not fix or r.detail.startswith(NOT_ARMED)
-                                      else r._replace(detail="%s -- %s" % (r.detail, fix))
+            results += pointed(name, [r._replace(detail="%s -- %s" % (r.detail, fix)) if fix and r.level in ("WARN", "FAIL") else r
                                       for r in (res if isinstance(res, list) else [res])])
             continue
         r = lib.run(cmd, capture=True)
@@ -2715,7 +2716,8 @@ def stack_ignore_gaps(example):
     except OSError as e:  # a dangling link or a folder named .gitignore in a cloned stack: every line is then lacking
         print("!      the stack's .gitignore cannot be read (%s) -- init does not know what it ignores" % type(e).__name__)
         have = set()
-    return [l for l in example.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have]
+    # `__pycache__/` holds no secret, and this list is what init warns about before a first push.
+    return [l for l in example.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have | {"__pycache__/"}]
 
 
 def init_write(integrations):
@@ -2774,7 +2776,7 @@ def set_hooks_path():
     # The personal-data guard of githooks/ then protects a fork of this checkout as well.
     # Absolute: git reads a relative path from the folder a hook runs in, and a linked worktree of another branch has no githooks/.
     hooks = os.path.join(lib.ROOT, "githooks").replace("\\", "/")
-    r = subprocess.run(["git", "-C", lib.ROOT, "config", "core.hooksPath", hooks], capture_output=True, text=True, env=lib.git_env())
+    r = subprocess.run(["git", "-C", lib.ROOT, "config", "core.hooksPath", hooks], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     print("set    git config core.hooksPath %s" % hooks if r.returncode == 0 else "!      git config core.hooksPath failed: %s" % r.stderr.strip())
     return r.returncode == 0
 
@@ -2785,7 +2787,7 @@ def clone_stack(repo):
     stack = lib.stack_dir()
     if os.path.isdir(stack) and os.listdir(stack):
         return "%s holds %s -- nothing written" % (stack, "another repository" if os.path.exists(os.path.join(stack, ".git")) else "files already")
-    r = subprocess.run(["git", "clone", "-q", "--", repo, stack], capture_output=True, text=True, env=lib.git_env())
+    r = subprocess.run(["git", "clone", "-q", "--", repo, stack], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     if r.returncode:
         return "git clone %s failed: %s" % (repo, r.stderr.strip() or "exit %d" % r.returncode)
     print("cloned %s into %s" % (repo, stack))
@@ -2900,6 +2902,33 @@ def _testgroup():
     return testgroup
 
 
+def _stacksave():
+    """plasma.stacksave, imported only when a command saves or for the doctor's row."""
+    from plasma import stacksave
+    return stacksave
+
+
+WRITERS = ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")  # the commands that write the stack
+
+
+def saves_stack(a):
+    """Whether this run of a command may write the stack and is the one to save it: a call that only looks is not, `sync` only as
+    `sync --apply NAME`, and no child of a command that saves (PLASMA_STACK_SAVE, set by plasma/stacksave.py)."""
+    if os.environ.get("PLASMA_STACK_SAVE"):
+        return False
+    if a.cmd == "sync":
+        return bool(a.apply and a.project)
+    if a.cmd == "config":
+        return not a.names
+    if a.cmd == "plugin":
+        return a.verb in ("add", "remove") or a.verb == "update" and a.apply
+    if a.cmd == "update":  # plain `update` moves without --apply; with a NAME or --all it only looks
+        return not (a.check or a.md or a.dry_run or (a.names or a.all) and not a.apply)
+    if a.cmd in ("skills", "lock", "import", "project"):
+        return a.apply
+    return a.cmd in WRITERS  # `new` asks in a terminal and then writes without --apply, `init` has none
+
+
 # `sync` and `uninstall` take the project as the argument NAME, as doctor and metrics do.
 PROJECT_ARGUMENT = ("sync", "uninstall")
 
@@ -2930,6 +2959,8 @@ def main(argv=None):
             a.cmd, a.cmd, "'plasma sync --all'" if a.cmd == "sync" else "'plasma uninstall --integration N' (or no argument for everything)"),
             file=sys.stderr)
         return 2
+    if saves_stack(a):  # the one place: what a command writes into the stack ends up in git
+        return _stacksave().around(a, lambda: a.fn(a))
     return a.fn(a)
 
 

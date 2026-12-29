@@ -214,7 +214,7 @@ def resolve(src):
         raise Refused("the URL carries a user, a password, a query or a fragment; imports.json would record it and the stack is pushed -- "
                       "leave it out of the URL and let a git credential helper supply it")
     tmp = tempfile.mkdtemp(prefix="plasma-import-")
-    r = subprocess.run(["git", "clone", "-q", "--depth", "1", "--", src, tmp], capture_output=True, text=True, env=lib.git_env())
+    r = subprocess.run(["git", "clone", "-q", "--depth", "1", "--", src, tmp], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     if r.returncode:
         sysutil.rmtree(tmp, ignore_errors=True)
         raise Refused("git clone %s failed: %s" % (src, r.stderr.strip() or "exit %d" % r.returncode))
@@ -230,6 +230,7 @@ def put_file(src, dst):
     lib.check_store_write(dst)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copyfile(src, dst)
+    lib.record("wrote", os.path.abspath(dst))
 
 
 def take_group(group, files, recorded, dest_root, say, apply=True):
@@ -265,6 +266,7 @@ def take_group(group, files, recorded, dest_root, say, apply=True):
             if apply:
                 lib.check_store_write(dst)
                 os.remove(dst)
+                lib.record("unlink", os.path.abspath(dst))
             say("removed: skills/%s/%s (gone upstream)" % (group, rel))
         else:
             say("kept: skills/%s/%s (edited here, gone upstream)" % (group, rel))
