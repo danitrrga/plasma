@@ -1,12 +1,15 @@
 # Status: 07-simplify-past-work
 
 ## Now
-All nine areas are reviewed and verified. One part at a time since 2026-12-29, and one heavy suite at a time.
+All nine areas are reviewed and verified. On 2026-12-29 the owner decided: the clean-up stops after the real faults, and up to two parts run at once.
 
 Next steps, in this order:
-1. `21-user-settings-go-again`: being built, from ffd37099.
-2. Then `28`, `24`, `27` and `29`, one after the other.
-3. The final report, and the end of this heal.
+1. `21-user-settings-go-again`: pull request 639 at fb6c7939, built, in its closing review.
+2. `32-servers-answer-right`: being built. It holds the faults of `27` that give a person a wrong answer.
+3. `33-plugins-answer-right`: the same for `28`; its build starts when `21` is through its review.
+4. The final report, and the end of this heal.
+
+Not built: `24`, `29`, and what only made `27` and `28` shorter. It is kept in issue 640.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
