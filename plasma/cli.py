@@ -902,19 +902,8 @@ def hook_scripts(command):
     """The files a hook command names: every word after the first that is a path (has a `/` or ends in
     a script extension, and is not an option), plus the first word when it is itself a path. The
     interpreter (`python3`, `node`) is not one. A command that does not split (an open quote) names none."""
-    # Windows: POSIX splitting reads a path's backslashes as escapes (C:\x\y.py became C:xy.py), so split as Windows quotes and
-    # take the quotes off; a path there may hold either slash.
-    posix = os.name != "nt"
-    words = lib.hook_parts(command)  # an exec form's identity (lib.hook_line)
-    if words is not None:
-        posix = True
-    else:
-        try:
-            words = shlex.split(command, posix=posix)
-        except ValueError:
-            return []
-    if not posix:
-        words = [w[1:-1] if len(w) > 1 and w[0] == w[-1] and w[0] in "\"'" else w for w in words]
+    # an exec form's identity (lib.hook_line), else the shell line's words as this system quotes them; a path there may hold either slash on Windows
+    words = lib.hook_parts(command) or skills.shell_words(command)
     is_path = lambda w: "/" in w or os.sep in w  # noqa: E731
     found = [w for w in words[1:] if not w.startswith("-") and (is_path(w) or w.endswith((".py", ".js", ".mjs", ".sh")))]
     if words and is_path(words[0]):
@@ -1939,15 +1928,6 @@ def stale_root_row():
     return lib.Result("PASS", "stale engine path", "read %d file(s), no <ROOT>/config/ or <ROOT>/skills/ reference" % len(docs))
 
 
-def prune_module():
-    """scripts/maintenance/prune_worktrees.py loaded fresh (its caches are module globals), for the `orca leftovers` row."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("prune_worktrees", os.path.join(lib.ROOT, "scripts", "maintenance", "prune_worktrees.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def offline_merge(mod):
     """mod.pr_list and mod.default_branch answering from local git alone, so the dry-run's own rules run with no `gh` call: a branch is
     merged when its HEAD is an ancestor of origin/<default> and the branch has a commit of its own (a fresh branch is not)."""
@@ -1980,7 +1960,8 @@ def orca_leftovers_row():
     name = "orca leftovers"
     if not shutil.which("orca"):
         return lib.Result("SKIP", name, NOT_ARMED + "orca is not on PATH")
-    mod = prune_module()
+    # loaded afresh: its caches are module globals
+    mod = lib.load_module("prune_worktrees", os.path.join(lib.ROOT, "scripts", "maintenance", "prune_worktrees.py"))
     offline_merge(mod)
     out = io.StringIO()
     try:
