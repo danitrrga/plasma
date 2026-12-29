@@ -268,7 +268,7 @@ def git(args, check=True, binary=False, root=None, input=None, index=False):
     env = lib.git_env() if root else dict(os.environ)
     if root and index and "GIT_INDEX_FILE" in os.environ:
         env["GIT_INDEX_FILE"] = os.environ["GIT_INDEX_FILE"]
-    r = subprocess.run(["git", "-C", root or lib.ROOT] + args, capture_output=True, text=not binary, input=input,
+    r = subprocess.run(["git", "-C", root or lib.ROOT] + args, capture_output=True, input=input, **({} if binary else lib.GIT_TEXT),
                        env=dict(env, GIT_NO_REPLACE_OBJECTS="1"))
     if check and r.returncode:
         err = r.stderr if not binary else r.stderr.decode("utf-8", "replace")
@@ -324,7 +324,7 @@ def remote_has(url, root=None):
     if not url:
         return []
     try:
-        r = subprocess.run(["git", "-C", root or lib.ROOT, "ls-remote", "--", url], capture_output=True, text=True, timeout=60,
+        r = subprocess.run(["git", "-C", root or lib.ROOT, "ls-remote", "--", url], capture_output=True, timeout=60, **lib.GIT_TEXT,
                            stdin=subprocess.DEVNULL, env=lib.git_env(GIT_TERMINAL_PROMPT="0"))
     except (OSError, subprocess.TimeoutExpired):
         return []

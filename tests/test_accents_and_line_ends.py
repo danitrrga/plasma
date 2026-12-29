@@ -173,6 +173,48 @@ def core_worktree_cases(home, tmp):
         check("%s: core.worktree names the main checkout" % name, got is not None and same(got, main), said)
 
 
+# A made-up address the public list hits, joined so this file holds none.
+HIT = ("someone" + "@" + "accents.test-host.io").encode() + b"\n"
+
+
+def engine_copy(tmp):
+    """The engine without this repository around it: its lint reads no private list of this machine."""
+    engine = os.path.join(tmp, "engine")
+    if not os.path.isdir(engine):
+        sandbox.copy_engine(engine)
+    return engine
+
+
+def lint(home, tmp, root, how):
+    """(exit code, stdout and stderr) of `plasma lint --root root how`, without PYTHONUTF8; the pipe is named UTF-8 so that what is
+    printed can be compared."""
+    e = sandbox.bare_env(home, home, PYTHONIOENCODING="utf-8")
+    del e["PYTHONUTF8"]
+    r = subprocess.run([sys.executable, os.path.join(engine_copy(tmp), "bin", "plasma"), "lint", "--root", root, how], env=e,
+                       capture_output=True, timeout=60)
+    return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+def lint_cases(home, tmp):
+    """`plasma lint` over files named with accents, and the branch names of a remote. Red before the fix, on Windows:
+      "FAIL Índice: lint --all reads the file -- 1 AttributeError: 'NoneType' object has no attribute 'split'"
+      "FAIL Índice: lint --staged reads the file -- 1 AttributeError: 'NoneType' object has no attribute 'split'"
+      "FAIL Índice: a remote's branch is read -- AttributeError: 'NoneType' object has no attribute 'splitlines'"
+      "FAIL José: lint --all reads the file -- 1 FAIL lint: 0 file(s) checked: an empty tree means a wrong root (public list)"."""
+    for name in ("Índice", "José"):
+        ppath = repo(os.path.join(tmp, "lint-" + str(len(os.listdir(tmp)))), "r")
+        put(os.path.join(ppath, name + ".md"), HIT)
+        sandbox.git(ppath, "add", name + ".md")
+        for how in ("--all", "--staged"):
+            code, out = lint(home, tmp, ppath, how)
+            check("%s: lint %s reads the file" % (name, how), code == 1 and "FAIL %s.md:1 [email]" % name in out,
+                  "%s %s" % (code, out.strip().splitlines()[-1:] and out.strip().splitlines()[-1]))
+        sandbox.git(ppath, "commit", "-q", "-m", "one")
+        sandbox.git(ppath, "branch", name)
+        got, said = ask(home, "publish.remote_has(p, p)", ppath)
+        check("%s: a remote's branch is read" % name, got == [sandbox.git(ppath, "rev-parse", "HEAD").strip()], said)
+
+
 def worker_role_cases(home, tmp):
     """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
     "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
@@ -220,6 +262,7 @@ def main():
     reader_cases(home, tmp)
     checkout_cases(home, tmp)
     core_worktree_cases(home, tmp)
+    lint_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)
