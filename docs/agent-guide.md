@@ -482,7 +482,7 @@ Fix for a missing plugin: `claude plugin marketplace add DietrichGebert/ponytail
 
 ### doctor: memory
 `scripts/sync/memory_doctor.py`: memory is the one subsystem that fails silently, so each project is checked on its own backend. One backend per project at most (`memory-backend` FAILs for two). Once one project has a memory,
-the row is a WARN naming the projects that have none; `{"known": {"NAME/memory-backend": {"why": "...", "since": "..."}}}` in `config/memory-known-empty.json` silences it for one (a name outside `known` is a FAIL). claude-mem-lite: its store directory exists and is writable, rows were written, no session is stuck `active`, the plugin is enabled and installed.
+the row is a WARN naming the projects that have none; `{"known": {"NAME/memory-backend": {"why": "...", "since": "..."}}}` in `config/memory-known-empty.json` silences it for one (a name outside `known` is a FAIL). claude-mem-lite: its store directory exists and is writable, rows were written, the plugin is enabled and installed.
 **Hindsight** (a `memory` field naming it), with the client staged at `~/.hindsight/coding-agents/dist/claude-hook.js`: `hindsight-hooks`, the two rows `claude-hook.js` (UserPromptSubmit) and `claude-stop-hook.js` (Stop) are in the
 project's `settings.local.json` by exact command (fix: `plasma sync --apply NAME`); `hindsight-node`, `node` is on PATH (the rows run it); `hindsight-server`, one `GET <url>/health` answers within five seconds (a stopped
 server is a FAIL naming the URL). The check never writes a memory. **With no client staged** the project's line is `NOT RUN, NOT ARMED: the client is not staged on this machine, so nothing was looked at -- run

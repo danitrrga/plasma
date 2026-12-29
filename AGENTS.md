@@ -125,7 +125,7 @@ yes. Filing, triaging and reviewing are not starting work.
 The tracker is this repository's GitHub issues, and apex's own repository for apex. Before a text is published, title included,
 `python3 bin/plasma lint --issue FILE` reads it (the title is the first line of FILE), and exit 2 is not a pass: the text was not
 checked. What is about one machine, a person, a credential, another project or a security weakness not fixed yet goes to the
-owner's private stack repository instead, in doubt too. An issue gets no labels and is never deleted.
+owner's private stack repository instead, in doubt too. An issue gets three labels, its kind (`bug`, `enhancement` or `documentation`), its area (`area:*`) and its weight (`sev:*`), and is never deleted.
 
 ## Committing
 
