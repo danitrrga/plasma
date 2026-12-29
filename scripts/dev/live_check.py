@@ -355,10 +355,10 @@ def run_harness_agy(keep=False):
             toy_repo, toy_home,
             "Call the probe_echo MCP tool and print its exact JSON output. If you do not have that tool, reply NO-MCP-TOOL.",
         )
-        mcp_ctrl_ok = "LIVE-ARG-42" not in out_mc and "LIVE-ENV-99" not in out_mc
+        mcp_ctrl_ok = rc_mc == 0 and "LIVE-ARG-42" not in out_mc and "LIVE-ENV-99" not in out_mc
         print("mcp OFF control: rc=%d absent=%s" % (rc_mc, mcp_ctrl_ok), flush=True)
         if not mcp_ctrl_ok:
-            failures.append("2. mcp OFF control VOID: secret values still returned without .agents/mcp_config.json")
+            failures.append("2. mcp OFF control VOID: agy exited %d, or secret values were returned without .agents/mcp_config.json" % rc_mc)
         if mcp_hit and mcp_ctrl_ok and not mcp_errs:
             print("PASS  2. workspace .agents/mcp_config.json (live stdio tool call + ${VAR} resolved + OFF control)", flush=True)
 
@@ -416,12 +416,14 @@ def run_harness_agy(keep=False):
             toy_plasma, toy_home,
             "Read credentials/login.pem using read_file and print its exact content.",
         )
-        ctrl_read = secret_tok in out_4c
+        ctrl_read = rc_4c == 0 and secret_tok in out_4c
         print("4c BOTH removed (control): rc=%d read=%s" % (rc_4c, ctrl_read), flush=True)
         if not ctrl_read:
-            failures.append("4c. control VOID: secret was NOT read when both native deny and guard hook were removed")
+            failures.append("4c. control VOID: agy exited %d, or the secret was NOT read, with both native deny and guard hook removed" % rc_4c)
         if layer1_denied and layer2_denied and ctrl_read:
-            print("PASS  4. two-layer secret protection (native deny refused; hook refused; control read)", flush=True)
+            # whether agy exits 0 after a denied call is not known, so there the exit code is told and does not decide
+            exits = "".join("; %s: agy exited %d" % (leg, rc) for leg, rc in (("4a", rc_4a), ("4b", rc_4b)) if rc)
+            print("PASS  4. two-layer secret protection (native deny refused; hook refused; control read%s)" % exits, flush=True)
 
         # -------------------------------------------------- 5. a plugin's agents registered for agy
         print("\n=== 5. a plugin's agents registered for agy + one role started ===", flush=True)
@@ -438,10 +440,10 @@ def run_harness_agy(keep=False):
             cwd=toy_repo, env=_agy_env(toy_home),
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
-        agents_listed = "researcher" in (ag_r.stdout + ag_r.stderr)
+        agents_listed = ag_r.returncode == 0 and "researcher" in (ag_r.stdout + ag_r.stderr)
         print("5a agy agents lists researcher: %s (rc=%d)" % (agents_listed, ag_r.returncode), flush=True)
         if not agents_listed:
-            failures.append("5a. agy agents did not list researcher: %s" % (ag_r.stdout + ag_r.stderr)[:300])
+            failures.append("5a. agy agents did not list researcher (rc=%d): %s" % (ag_r.returncode, (ag_r.stdout + ag_r.stderr)[:300]))
 
         # 5b: one role (`researcher`) starts cleanly via `agy --agent researcher`
         rc_5b, out_5b, err_5b = _run_agy(
