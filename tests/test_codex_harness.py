@@ -61,6 +61,7 @@ server written, none of plasma's in it)" (1 of 88 red, the three foreign .bak co
 controls: other top-level keys allowed (1 red), inherit not checked (1), a policy not required (1), only
 registry names counted (2).
 """
+import argparse
 import contextlib
 import importlib
 import io
@@ -981,7 +982,19 @@ def listed(h, status="trusted", enabled=True, source="user", rows=None):
         for r in (h.rows_for(h.CODEX) if rows is None else rows)]}]}}
 
 
-def asked(answer, path=FAKE_BIN, codex_home=None):
+def printed():
+    """The `codex hooks` result as `plasma doctor` prints it: the row as registered, with whatever doctor_rows() and cmd_doctor add."""
+    seen = []
+    rows, report = cli.CHECKS, lib.report
+    cli.CHECKS, lib.report = [r for r in ADAPTER.doctor_rows() if r[0] == "codex hooks"], lambda results: seen.extend(results) or 0
+    try:
+        cli.cmd_doctor(argparse.Namespace(project=None))
+    finally:
+        cli.CHECKS, lib.report = rows, report
+    return seen[0]
+
+
+def asked(answer, path=FAKE_BIN, codex_home=None, row=cli.codex_hooks_row):
     """(level, detail, how many processes the row started, how many it left running) with the stand-in answering `answer`."""
     seed(ANSWER, json.dumps(answer))
     env = {"PATH": path, "FAKE_CODEX_ANSWER": ANSWER, "CODEX_HOME": codex_home}
@@ -998,7 +1011,7 @@ def asked(answer, path=FAKE_BIN, codex_home=None):
     put(env)
     lib.sysutil.spawn_group = recorded
     try:
-        r = cli.codex_hooks_row()
+        r = row()
     except Exception as e:  # a crash is a red check, not a traceback
         r = lib.Result("raised", "codex hooks", "%s: %s" % (type(e).__name__, e))
     finally:
@@ -1038,6 +1051,18 @@ got = asked("hang")
 ADAPTER.ASK_TIMEOUT_S = 10
 check("a codex that does not answer: NOT RUN, and the process is ended",
       got[0] == "SKIP" and lib.NOT_ARMED in got[1] and "no answer" in got[1] and got[2:] == (1, 0), got)
+
+
+# The printed line: only a FAIL is cured by a sync, so only a FAIL names one.
+# Red on 96752fd2: "doctor prints a WARN with the approval as its only fix -- ('WARN', 'Codex does not run: PreToolUse
+# hooks/sensitive_files.py is untrusted -- approve it with /hooks in Codex -- plasma sync --apply --all brings ~/.codex/hooks.json in line
+# with codex_harness (...); a file that does not parse is Codex's own to repair', 1, 0)".
+got = asked(listed(h, "untrusted"), row=printed)
+check("doctor prints a WARN with the approval as its only fix",
+      got[0] == "WARN" and got[1].endswith("approve it with /hooks in Codex") and "plasma sync" not in got[1], got)
+reset_hooks_file()
+got = asked(listed(h), row=printed)
+check("doctor prints a FAIL with the sync that cures it, once", got[0] == "FAIL" and got[1].count("plasma sync --apply --all") == 1, got)
 
 h = world(harness=True)
 reset_hooks_file()

@@ -416,8 +416,7 @@ def leftovers_row():
 def doctor_rows():
     from plasma import cli, skills
     return [
-        ("codex hooks", cli.codex_hooks_row, "plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
-         "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair"),
+        ("codex hooks", cli.codex_hooks_row, ""),
         ("codex leftovers", leftovers_row, ""),
         ("codex trust", trust_row, ""),
         ("codex skill gaps", lambda: skills.skill_gaps_row("codex", skills.SHARED_SKILL_GAP), ""),
