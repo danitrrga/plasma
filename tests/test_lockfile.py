@@ -84,7 +84,7 @@ put(os.path.join(root, "config", "mcp-registry.json"), json.dumps({"servers": {
     "bare": {"command": "npx", "args": ["-y", "pkg-b", "mcp"]},
     "remote": {"command": "npx", "args": ["-y", "mcp-remote", "https://example.invalid/mcp"]},
     "script": {"command": "python", "args": ["x.py"]}, "url": {"url": "https://example.invalid"}}}))
-# the lock is the stack's own file and never published: every installed plugin is in it, and `lock_exclude` is gone
+# the lock is the stack's own file and never published: every installed plugin is in it
 # Red before the move: "want <stack>/config/plasma.lock.json, got <engine>/config/plasma.lock.json" (the first lock case)
 put(lib.SETTINGS, json.dumps({}))
 put(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "26.12.1", "why": "runtime"},

@@ -1,11 +1,9 @@
 """config/plasma.lock.json of the stack (~/stack): the versions plasma ships that mise does not install (.apex/durable/toolchain-design.md section 4).
 
 `plasma lock` reads what is on this machine and writes the file; `plasma update --check [--md]` prints it next to the
-pins of config/toolchain.json, for release notes. A release is a commit of both, so a newcomer gets the versions
-the maintainer runs. Three sections:
+pins of config/toolchain.json, for release notes. Three sections:
 
-  plugins  Claude Code plugins: the newest install of each (installed_plugins.json lists one per project); the
-           lock is the stack's own file, `lock_exclude` is gone
+  plugins  Claude Code plugins: the newest install of each (installed_plugins.json lists one per project)
   skills   outside skills, from each skills/<name>/NOTICE.md: a repository and a commit, or an npm package
   mcp      the package each `npx` server in config/mcp-registry.json launches, by package (a server's name can
            carry a project's), with the version as written or "floating" (resolving it needs the network, and

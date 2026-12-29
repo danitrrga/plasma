@@ -209,12 +209,6 @@ In a new file: `[]`.
 
 Project names skipped by the `instruction files` check in `plasma doctor`. Use it for a workspace folder containing other registered projects so the same finding is not reported twice.
 
-## `lock_exclude`
-
-In a new file: `[]`.
-
-Has no effect: no code reads this key, even though new files still include it. You can safely delete it.
-
 ## `doctor_extra`
 
 In a new file: `[]`.
