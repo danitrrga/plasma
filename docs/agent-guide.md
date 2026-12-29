@@ -308,6 +308,8 @@ the push is refused too: install gitleaks or `mise`. A false positive gets an `[
 `--issue FILE` reads the text of an issue before it is published: the title on the first line of FILE, then the body. Lines that start with `#` are read (they are headings there) and a
 bare date is not flagged. Exit 0 is clean, 1 a hit, and 2 a text that was not checked, never a pass: no private list (`NOT RUN, NOT ARMED`), a file that is empty or one that is not UTF-8.
 
+A drawing (`.excalidraw`) that holds a picture, or that cannot be read, counts as an image, however small. A file a person has looked at is pinned by path and sha256 in `PUBLIC_ASSETS` (`plasma/publish.py`). The pinned bytes at that path pass the image rule and the size rule, and the private list does not read their picture data; every other rule still reads them. A changed byte is refused until someone looks again.
+
 ### plasma init
 `plasma init [--yes] [--with a,b] [--without a,b] [--from REPO]` is the first run. It checks python, git, `claude`, `pnpm` and `codex`, then writes the two homes: `~/stack` (`config/plasma.json`,
 a project file for the engine's checkout, an empty registry, `config/AGENT-SYSTEM.md`, an empty `skills/`; `--from REPO` clones a repository there as the stack, refused when `~/stack` holds anything) and

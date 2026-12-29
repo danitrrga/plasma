@@ -20,6 +20,7 @@ an issue that includes no private list, and a file that is empty or not UTF-8 te
 """
 import hashlib
 import ipaddress
+import json
 import os
 import re
 import subprocess
@@ -31,9 +32,10 @@ DENY = os.path.join("config", "publish-deny.txt")
 MAX_BYTES = 1024 * 1024
 ASSET_EXT = {".woff", ".woff2", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico",
              ".bmp", ".tif", ".tiff", ".avif", ".heic", ".svg"}
-# The image files a person has looked at and found free of personal data, by repo-relative path and the
-# sha256 of the bytes looked at. Only the extension rule is waived, and only for those exact bytes at that
-# path: a changed byte fails again until someone looks again, and an SVG is still read line by line.
+# The files a person has looked at and found free of personal data, by repo-relative path and the sha256 of the bytes looked at.
+# Only for those exact bytes at that path: the image rule and the size rule are waived, and the private list does not read their
+# picture data. A changed byte fails again until someone looks again, and every other rule still reads the whole file, so an SVG
+# or a drawing with a key or a home path in its text is refused.
 PUBLIC_ASSETS = {
     "docs/assets/banner.png": "61823a789e9234f6f914ca36adfce9d46101eac6e60cf154687df614aa666baf",
     "docs/assets/fig-bench.png": "9c4dfecd2307dfd37f2bd87f08fef07368f5cc9f2c58b23ad520853d239a93e5",
@@ -53,7 +55,32 @@ PUBLIC_ASSETS = {
     # The tree in the README of Apex, drawn by `pnpm readme-tree` in its apps/webpage: a row changes each time the picture is drawn anew.
     "docs/tree-narrow.svg": "745f58a736c0e538acfd6e1b885f08603e2ad602dadbc1436c1f57cefcdfa3ec",
     "docs/tree-wide.svg": "23da8461d793c8949d2ea56e6cdfbe7b389a798dbd812ce6936c573d628b52f3",
+    # plasma's design boards, their lead references and the final logos, on the branch apex-docs (paths from its root): every picture
+    # in them was looked at. A board that is drawn on again fails here until it is looked at again.
+    "milestones/v2/phases/06-identity/board/plasma.excalidraw": "985661641b8b9f75af7b9123f943e50c98ef74bb5d71a89b6a913b960c2c7fd8",
+    "milestones/v2/phases/06-identity/board/plasma-names-and-logos.excalidraw": "982149a1b39b641d1398c59c962789cdb118a71675d13cb6c11f005905d40067",
+    "milestones/v2/phases/06-identity/board/apex-tree-moodboard.excalidraw": "e97e64ca606a363081c6a98675606005e5862cef8fe970e6fcf13d708f933e89",
+    "milestones/v2/phases/06-identity/board/old/plasma-moodboard.excalidraw": "6fbb3aad3154697a75aafd6c6dd19522bcc9014e49f283773813b701bcc9e65f",
+    "milestones/v2/phases/06-identity/board/old/plasma-and-vessel.excalidraw": "6e6411eda1ad95914729a1e8863df4095cea11dfdef566d45355810face4e785",
+    "milestones/v2/phases/06-identity/board/refs-lead/linear.png": "a5c50f137f006914b6457a57391b963a900b43a7fccafd51cd1b0d10a1e4a960",
+    "milestones/v2/phases/06-identity/board/refs-lead/primeintellect.png": "2b5b3da6a71f0ba15f014749f310bf11c1f003b08f23e1362ce02efc369e005f",
+    "milestones/v2/phases/06-identity/board/refs-lead/paradev.jpg": "78301ec6d603f92d2a61281c64c36061891420bc69c22d88570e0359f272fdfa",
+    "milestones/v2/phases/06-identity/board/refs-lead/linear-startups.jpg": "6ee297b0d4ae1f1351ff15ecc4c958ca91be3d6138ba99081ab98cbc278d0a99",
+    "milestones/v2/phases/06-identity/board/refs-lead/caveman.png": "7b71efdada6f27cdecea66c0ac913c5b005b0dc943cfbbde9ab97876e08915ce",
+    "milestones/v2/phases/06-identity/board/refs-lead/characters-blue.png": "790c34cacf78f24758f5c789be6374437c75f48f9f9e44ddd9e7089d074d0080",
+    "milestones/v2/phases/22-brand-identity/board/references.excalidraw": "15f0ac7952f8a78ec6821d45854fa366ff9c856013a9788bb288c9c0af4c85e0",
+    "milestones/v2/phases/22-brand-identity/board/owner-version-1.excalidraw": "0e597e85edb66db564a3f1225d0913acb38023468c1564503a491215ef9284a4",
+    "milestones/v2/phases/06-identity/board/logo/plasma.svg": "dda5d335400ad018ae757a48e1b8455d355013b8608babdc72f02a4dd234462f",
+    "milestones/v2/phases/06-identity/board/logo/apex.svg": "bef9badf26e333dfea2c739e84cde53d7538b5ca2bdf9c682ad792339adbfacb",
+    "milestones/v2/phases/22-brand-identity/board/design-system.excalidraw": "e3abe551aa185f6dbc8b0a7132ff6c2cd12a01229bafa549e61a3be2679e4a84",
+    "milestones/v2/phases/22-brand-identity/board/logo.excalidraw": "254a69ecd843c3e17a3557c0f8c0318c84427b7ad8517309d6ca68e5e3c29bd9",
+    "milestones/v2/phases/06-identity/board/old/plasma-logo-steps.excalidraw": "c1257bff1cbe8e90e57bfae5d339278c0124ec908917629cbaf9ef2e43582d6d",
+    "milestones/v2/phases/06-identity/board/old/plasma-names.excalidraw": "74a3c15c64d57e184e8dcfb5ad02c51a2d8c44612c6c305685a586e0ada322b5",
+    "milestones/v2/phases/06-identity/board/old/plasma-names-2.excalidraw": "7756a9e86829473044231a50cbce89f3fd06f15d06e32369efec8b9cd12fe1c6",
+    "milestones/v2/phases/06-identity/board/old/plasma-and-apex.excalidraw": "e6bfe7dac60ae5bbaad2668bd53485f12b180bfe20d039f0081cf6f96610a618",
 }
+# A picture held inside a drawing or an SVG: random letters, among which a short private word turns up by chance.
+PICTURE_DATA_RE = re.compile(r"data:image/[A-Za-z0-9+.-]+;base64,[A-Za-z0-9+/=]+")
 # Where dates are data (a skill-bench task's calendar, its leap day, the upload times of a lockfile, apex's documents, whose dates record its
 # decisions as the docs branch's mode allows): in these files a private pattern that matches a bare ISO date is not applied. Every other
 # private pattern still is. `.apex/` is for a repository that keeps them on its default branch and runs these hooks (`lint --root`): plasma's
@@ -223,6 +250,15 @@ def load_deny(root):
     return pats
 
 
+def holds_picture(data):
+    """Whether an Excalidraw drawing's bytes hold an embedded file, however it is written. One that cannot be read counts, since
+    what is in it was not checked."""
+    try:
+        return bool(json.loads(data).get("files"))
+    except (ValueError, AttributeError, RecursionError):
+        return True
+
+
 def scan(path, data, deny, docs=False):
     """[(line or 0, rule, text)] for one file's bytes and its path, which is published too: the private list and the token shapes
     read the path, as line 0; the public rules do not, since a pnpm patch name has the shape of an address. LICENSE is exempt from the private list: it
@@ -231,9 +267,11 @@ def scan(path, data, deny, docs=False):
     (Windows PowerShell 5.1 writes it with `>`), and as UTF-8 without the NULs: what is read the wrong way, as a binary file is, gives
     characters no rule matches. A hit that two readings give counts once. `data` None: `path` is a name alone, of a pushed ref."""
     out = []
-    if data is not None:
-        if os.path.splitext(path)[1].lower() in ASSET_EXT and PUBLIC_ASSETS.get(path) != hashlib.sha256(data).hexdigest():
-            out.append((0, "binary asset", os.path.splitext(path)[1].lower()))
+    ext = os.path.splitext(path)[1].lower()
+    pinned = data is not None and path in PUBLIC_ASSETS and PUBLIC_ASSETS[path] == hashlib.sha256(data).hexdigest()
+    if data is not None and not pinned:
+        if ext in ASSET_EXT or (ext == ".excalidraw" and holds_picture(data)):  # a drawing that holds a picture is one too
+            out.append((0, "binary asset", ext))
         if len(data) > MAX_BYTES:
             out.append((0, "size", "%d bytes" % len(data)))
     data = data or b""
@@ -252,6 +290,8 @@ def scan(path, data, deny, docs=False):
         for rule, text in public_hits(SITE_SAMPLE_RE.sub(" ", line) if path.startswith(SITE_DOCS) else line) if n else ():
             out.append((n, rule, text))
         checked = ALLOW_RE.sub(" ", line) if private else line
+        if pinned and n:  # line 0 is the path, which is still read; a picture file is picture data as a whole
+            checked = "" if ext in ASSET_EXT - {".svg"} else PICTURE_DATA_RE.sub(" ", checked)
         if path == SITE_DATES_PAGE:
             checked = SITE_DATE_RE.sub(" ", checked)
         if path == SITE_LOCK:
