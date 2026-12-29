@@ -216,6 +216,14 @@ def backend_cases(failures, cases):
         rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}}, raw={"_doc": "x", "bare/memory-backend": {"why": "none wanted", "since": "then"}})
         expect("a name outside `known`: a FAIL naming it and the shape", rc == 1 and has(lines, "FAIL", "known-empty", "bare/memory-backend")
                and has(lines, "FAIL", "known-empty", '{"known": {"NAME/memory-backend"'), rc, [ln for ln in lines if "known-empty" in ln] or lines)
+        # A declared entry that is no object is named with its file, like a `known` that is none. Red before: "a declared entry that
+        # is a str: exit \"AttributeError: 'str' object has no attribute 'get'\"".
+        for entry in ("on purpose", None, ["x"]):
+            rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}, "bare": {"project_path": "bare"}},
+                               known={"bare/memory-backend": entry})
+            expect("a declared entry that is a %s: a FAIL naming the file and the entry" % type(entry).__name__, rc == 1
+                   and has(lines, "FAIL", "known-empty", "known.json unreadable") and has(lines, "FAIL", "known-empty", "bare/memory-backend"),
+                   rc, [ln for ln in lines if "known" in ln])
         rc, lines = mb_run({"bare": {"project_path": "bare"}})
         expect("no project grants a backend: the row is NOT RUN, NOT ARMED", rc == 0 and has(lines, "", "memory-one-backend", "NOT RUN, NOT ARMED")
                and not has(lines, "FAIL", "memory-"), rc, lines)

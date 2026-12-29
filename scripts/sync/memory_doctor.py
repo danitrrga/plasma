@@ -461,6 +461,9 @@ def main() -> int:
         known = doc.get("known", {})
         if not isinstance(known, dict):
             raise lib.Unreadable(KNOWN, "`known` is %s, not an object" % type(known).__name__)
+        wrong = sorted(k for k, v in known.items() if not isinstance(v, dict))
+        if wrong:
+            raise lib.Unreadable(KNOWN, "`known` entr%s not an object: %s" % ("y" if len(wrong) == 1 else "ies", ", ".join(wrong)))
         known_map.update(known)
         outside = sorted(k for k in doc if "/" in k)
         if outside:
