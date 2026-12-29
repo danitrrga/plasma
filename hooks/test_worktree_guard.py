@@ -1146,7 +1146,9 @@ FRAGMENTS = ["python", "python3", "node", "perl", " ", " ", " -c ", " -e ", " -p
 # The fixed scans take 0.1 to 0.3 s on an idle core; the quadratic ones took 11 to 17 s. The limit sits between, and wide on the
 # slow side: `plasma test --jobs 4` runs this file at nice 19 beside three more CPU-bound files, and under that load a 1 s limit
 # failed one case in two (8 of 10 runs on 4 cores with six busy loops, "rc=0 after 1.02 s .. 1.47 s, wanted rc 0 under 1 s").
-WALL_LIMIT_S = 5.0
+# A shared CI runner took 5.5 to 6.3 s for the 20000 openers, which the hook reads as fast as it did before (1.3 s on an
+# idle machine, old and new alike), so the limit is 9 s: still under what the quadratic scans took.
+WALL_LIMIT_S = 9.0
 
 
 def scaling_checks():
