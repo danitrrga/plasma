@@ -1123,6 +1123,27 @@ try:
     lib.unlink(link4)
     run_cli("plugin", "remove", "pinned4")
 
+    # A pin that is unpacked and whose link is gone is not installed: `toolchain --fix` links it again, and the doctor names that one
+    # command, not `plugin add`, which would move the pin. Red on the base: "FAIL toolchain: a pin whose link is gone FAILs -- Result('PASS',
+    # ...)", "FAIL toolchain --fix links a pin whose link is gone -- False" and "FAIL plugins row: a missing pin names `plasma toolchain --fix`
+    # alone -- ...: run `plasma toolchain --fix`, then `plasma plugin add owner/pinned5`".
+    run_cli("plugin", "add", "owner/pinned5@" + old)
+    link6 = os.path.join(lib.MACHINE, "plugins", "pinned5")
+    lib.unlink(link6)
+    row6 = next((r for r in toolchain.check()[0] if r.name == "http:pinned5"), None)
+    check("toolchain: a pin whose link is gone FAILs", row6 is not None and row6.level == "FAIL", row6)
+    real_status, plugins.archive_status = plugins.archive_status, lambda url, token: 200
+    try:
+        row = plugins_row(a={"plugins": ["pinned5"]})
+    finally:
+        plugins.archive_status = real_status
+    check("plugins row: a missing pin names `plasma toolchain --fix` alone", row.level == "FAIL" and row.detail.endswith("run `plasma toolchain --fix`"), row.detail)
+    with contextlib.redirect_stdout(io.StringIO()):
+        toolchain.cmd(argparse.Namespace(fix=True))
+    check("toolchain --fix links a pin whose link is gone", os.path.islink(link6), os.path.lexists(link6))
+    projects_of()
+    run_cli("plugin", "remove", "pinned5")
+
     # Smart App Control: a program it blocks (WinError 4551) is named as such, with what it means for plasma.
     # Seen failing before: "FAIL a program Smart App Control blocks is named so" (the line was 'OSError: blocked').
     import subprocess as _sp  # noqa: E402

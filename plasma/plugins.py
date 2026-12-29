@@ -1072,10 +1072,13 @@ def _pin_link(link, name):
 
 def pin_installed(entry):
     """The folder the pin `entry` is installed in, or None: plasma's own (pin_dir), else the install mise made before plasma unpacked pins
-    itself, when plugins/<name> still links to it at this very commit (so an upgraded machine is not told a working plugin is missing)."""
+    itself, when plugins/<name> still links to it at this very commit (so an upgraded machine is not told a working plugin is missing). With
+    nothing at plugins/<name> the plugin is not installed, whatever is unpacked: `ensure` links it."""
+    link = folder(entry["plugin"])
+    if not os.path.lexists(link):
+        return None
     if os.path.isdir(pin_dir(entry)):
         return pin_dir(entry)
-    link = folder(entry["plugin"])
     if _pin_link(link, entry["plugin"]) and os.path.basename(os.path.normpath(os.readlink(link))) == entry["version"] and os.path.isdir(link):
         return os.path.realpath(link)
     return None
@@ -1120,7 +1123,7 @@ def pin_problem(name, entry):
     status = archive_status(entry["options"]["url"].replace("{{ version }}", entry["version"]), _secret(entry["key_var"]))
     if status == 404:
         return not_found(entry)
-    return "pinned at %s of %s but not installed: run `plasma toolchain --fix`, then `plasma plugin add %s`" % (entry["version"][:7], entry["repo"], entry["repo"])
+    return "pinned at %s of %s but not installed: run `plasma toolchain --fix`" % (entry["version"][:7], entry["repo"])
 
 
 def _write_pins(doc):
