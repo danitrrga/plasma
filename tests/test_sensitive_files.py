@@ -271,9 +271,16 @@ for want, cases in ((True, REFUSED), (False, RUNS)):
 
 # A path may be spelled with CODEX_HOME, which a terminal of Orca sets to a home it built; unset, it stands for ~/.codex. Negative control,
 # the hook that did not read the variable: "FAIL CODEX_HOME an Orca home: Bash `cat "$CODEX_HOME/config.toml"` is refused None"; and the
-# list that named no auth.json of the home without an account: "FAIL Read <ORCA_HOMES[1]>/auth.json is refused None".
+# list that named no auth.json of the home without an account: "FAIL Read <ORCA_HOMES[1]>/auth.json is refused None". With a default in
+# the braces, the spelling Codex's own skills use, and the hook that wanted `}` or `/` after the name:
+# "FAIL CODEX_HOME unset: Bash `cat "${CODEX_HOME:-$HOME/.codex}/auth.json"` is refused None". With a `${HOME}` inside that default, or
+# `:=` and `:?`, and the expression that ended the default at the first `}` and knew `-` alone:
+# "FAIL CODEX_HOME unset: Bash `cat "${CODEX_HOME:-${HOME}/.codex}/config.toml"` is refused None".
 NAMED = [(B, c) for c in (
-    "cat \"$CODEX_HOME/config.toml\"", "cat \"$CODEX_HOME/auth.json\"", "cat ${CODEX_HOME}/config.toml", "cd \"$CODEX_HOME\" && cat auth.json")] + [(P, c) for c in (
+    "cat \"$CODEX_HOME/config.toml\"", "cat \"$CODEX_HOME/auth.json\"", "cat ${CODEX_HOME}/config.toml", "cd \"$CODEX_HOME\" && cat auth.json",
+    "cat \"${CODEX_HOME:-$HOME/.codex}/auth.json\"", "cat \"${CODEX_HOME:-$HOME/.codex}/config.toml\"", "cat ${CODEX_HOME-~/.codex}/config.toml",
+    "D=\"${CODEX_HOME:-$HOME/.codex}\"; cat \"$D/auth.json\"", "cat \"${CODEX_HOME:-${HOME}/.codex}/config.toml\"",
+    "cat \"${CODEX_HOME:=$HOME/.codex}/config.toml\"", "cat \"${CODEX_HOME:?}/config.toml\"")] + [(P, c) for c in (
     "Get-Content $env:CODEX_HOME\\config.toml", "Get-Content \"$env:CODEX_HOME\\auth.json\"", "Get-Content ${env:CODEX_HOME}\\config.toml", "type %CODEX_HOME%\\auth.json")]
 OTHER = [(B, "cat \"$CODEX_HOME/hooks.json\""), (B, "cat \"$CODEX_HOME_OLD/config.toml\""), (B, "ls \"$CODEX_HOME\""), (B, "CODEX_HOME=src; cat $CODEX_HOME/config.toml")]
 for label, value in (("unset", None), ("an Orca home", os.path.join(HOME, "orca-data", "codex-runtime-home", "home"))):
