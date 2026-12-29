@@ -150,7 +150,18 @@ def group_files(root, group):
 def read_registry(root):
     doc = lib.read_json(os.path.join(root, "config", REGISTRY), quiet=True)
     servers = doc.get("servers") if isinstance(doc, dict) else None
-    return doc if isinstance(doc, dict) else {}, servers if isinstance(servers, dict) else {}
+    return servers if isinstance(servers, dict) else {}
+
+
+def read_stack(name, key):
+    """(the stack's config/`name`, its object under `key`), a missing file starting empty; lib.Unreadable for one that cannot be read
+    or has another shape: an import writes the file back whole, so whatever it did not read would be lost."""
+    path = lib.stack_dir("config", name)
+    doc = lib.read_owned(path)
+    table = doc.setdefault(key, {})
+    if not isinstance(table, dict):
+        raise lib.Unreadable(path, "`%s` is %s, not an object" % (key, type(table).__name__))
+    return doc, table
 
 
 def gather(root, groups, servers):
@@ -164,7 +175,7 @@ def gather(root, groups, servers):
         files[g] = group_files(root, g)
         if not files[g]:
             raise Refused("no skills/%s with files" % g)
-    _, have = read_registry(root)
+    have = read_registry(root)
     for s in servers:
         if s.startswith("_") or not isinstance(have.get(s), dict):
             raise Refused("no server %s in config/mcp-registry.json" % s)
@@ -297,8 +308,10 @@ def cmd_import(a):
     try:
         root, source, commit, tmp = resolve(a.source)
         files, defs = gather(root, groups, servers)
-        doc = lib.read_json(lib.stack_dir("config", IMPORTS), quiet=True)
-        entry = (doc.get("imports") or {}).get(source) or {}
+        # both before anything is copied or written: a refusal leaves the stack as it was
+        reg_doc, registry = read_stack(REGISTRY, "servers")
+        doc, imports = read_stack(IMPORTS, "imports")
+        entry = imports.get(source) or {}
         again = [g for g in groups if g in (entry.get("groups") or {})] + [s for s in servers if s in (entry.get("servers") or {})]
         if again and not a.update:
             raise Refused("%s already imported from %s -- run it again with --update to take upstream's changes" % (", ".join(again), source))
@@ -307,15 +320,12 @@ def cmd_import(a):
         for g in groups:
             rec_groups[g] = take_group(g, files[g], rec_groups.get(g) or {}, lib.STACK, say, a.apply)
         if servers:
-            reg_doc, registry = read_registry(lib.STACK)
-            registry = dict(registry)
             for s in servers:
                 rec_servers[s] = take_server(s, defs[s], rec_servers.get(s), registry, say)
-            reg_doc["servers"] = registry
             if a.apply:
                 lib.write_json(lib.stack_dir("config", REGISTRY), reg_doc, newline=True)
         record = {"source": source, "commit": commit, "groups": rec_groups, "servers": rec_servers}
-        doc.setdefault("imports", {})[source] = record
+        imports[source] = record
         if a.apply:
             lib.write_json(lib.stack_dir("config", IMPORTS), doc, newline=True)
         out = left_out(root)
@@ -326,6 +336,9 @@ def cmd_import(a):
         return 0
     except Refused as e:
         print("! plasma import: %s" % e)
+        return 1
+    except lib.Unreadable as e:
+        print("! plasma import: %s unreadable (%s) -- nothing imported" % (lib.short(e.path), e.reason))
         return 1
     finally:
         if tmp:
