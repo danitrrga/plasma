@@ -496,6 +496,23 @@ def test_report_reads_no_file_a_session_wrote():
         want("the results read", sorted(r["task"] for r in skill_bench.load_results(out)), ["real"])
 
 
+def test_no_task_is_a_failure():
+    """A validate or a selector that looked at no task is no pass. Red before the change: "a bench with no tasks: validate = (0,
+    False), want (1, True)" and "a selector that matches none = [], want '! no task matches'"."""
+    with toy() as t:
+        empty = os.path.join(t.tmp, "empty")
+        put(os.path.join(empty, "concepts.json"), "{}")
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            rc = skill_bench.cmd_validate(types.SimpleNamespace(bench=empty, oracle_timeout=1, min_per_concept=1))
+        want("a bench with no tasks: validate", (rc, "no task" in said.getvalue()), (1, True))
+        try:
+            got = skill_bench.select_tasks(t.bench, "field:nope")
+        except SystemExit as e:
+            got = str(e.code).split(" 'field:nope'")[0]
+        want("a selector that matches none", got, "! no task matches")
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
