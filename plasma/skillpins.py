@@ -208,7 +208,9 @@ def main(argv):
         if "group" in e:
             old = recorded(e, have.get("NOTICE.md", b""))
             known = {sysutil.canonical(t) for t in old}  # an upstream rename of case alone is still the pin's folder
-            taken = sorted(t for t in tops(want) - {"NOTICE.md"} if old and sysutil.canonical(t) not in known and os.path.lexists(os.path.join(dest, t)))
+            # no NOTICE.md: the pin has put nothing here yet. One without the folder line is an earlier copy, whose folders are its own
+            taken = sorted(t for t in tops(want) - {"NOTICE.md"} if (old or "NOTICE.md" not in have)
+                           and sysutil.canonical(t) not in known and os.path.lexists(os.path.join(dest, t)))
             if taken:
                 print("! %s: skills/%s already holds %s, which this pin did not put there and the archive now names -- nothing written; "
                       "rename yours" % (e["name"], e["group"], ", ".join(taken)))
