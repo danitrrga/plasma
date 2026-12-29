@@ -1931,6 +1931,48 @@ def remote_has_env_cases():
             os.environ["GIT_DIR"] = old
 
 
+# --- 7. names and messages that are published beside the content
+def name_cases():
+    """A tracked file's path is published too: the private list and the token shapes read it, and the hit has no line number and no token
+    value. The public rules do not read it: a pnpm patch name has the shape of an address.
+    Control: with only the content read, "a name, a private word in a file name, --all = exit = 0, want 1"."""
+    import re
+    word = j("zq", "xv-name")
+    body = "Zq7" * 14
+    root = toy("names")
+    write(root, "config/publish-deny.txt", word + "\n")
+    for label, rel, rule in (
+            ("a private word in a file name", "notes/" + word + ".md", "private list"),
+            ("a private word in a folder name", word.upper() + "/a.md", "private list"),
+            ("a token in a file name", "notes/" + j("gh", "p_", body) + ".md", "GitHub token"),
+            ("a patch named after a package and its version", j("patches/name@1", ".2.3.patch"), None),
+            ("a token prefix inside a word", j("notes/di", "sk-", "ant-", "a1B2" * 6, ".md"), None),
+            ("folders named as a home is", j("docs", HOME_DIR, "alice/a.md"), None)):
+        write(root, rel, "hello\n")
+        git_out(root, "add", rel)
+        for mode in ("--all", "--staged"):
+            code, out = plasma(root, "lint", mode)
+            want("a name, %s, %s = exit" % (label, mode), code, 1 if rule else 0)
+            if rule:
+                has("a name, %s, %s" % (label, mode), out, " [%s]" % rule, "FAIL lint: 1 hit(s) in 1 of 1 file(s)")
+                lacks("a name, %s, %s, the token's value" % (label, mode), out, body)
+        git_out(root, "rm", "-qf", "--", rel)
+    write(root, "a.txt", "clean\n")
+    commit_files(root, "one", "a.txt")
+    first = head(root)
+    write(root, word + ".md", "clean\n")
+    commit_files(root, "two", word + ".md")
+    code, out = plasma(root, "lint", "--range", first + "..HEAD")
+    want("a name, a private word in a range = exit", code, 1)
+    has("a name, a private word in a range", out, ":%s.md [private list]" % word)
+    dates = [(1, re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}"))]
+    day = j("2026-", "03-09")
+    want("a name, a date in apex's documents", plasma_publish.scan(".apex/%s-x.md" % day, b"x", dates), [])
+    want("a name, a date elsewhere", [h[:2] for h in plasma_publish.scan("docs/%s-x.md" % day, b"x", dates)], [(0, "private list")])
+    for made_up in ("(message)", "(issue)"):
+        want("a name, %s is no file and is not read" % made_up, plasma_publish.scan(made_up, b"clean", [(1, re.compile("[a-z]{5}"))]), [(1, "private list", "clean")])
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -1955,6 +1997,7 @@ def main():
     docs_secrets_cases()
     hooks_path_row_cases()
     remote_has_env_cases()
+    name_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:
