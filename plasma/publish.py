@@ -72,7 +72,7 @@ SITE_DIGESTS = {"b3da2e21fcc5bd5e29f104d1d5095d887a836a26b523617fbea3f6c09b485bc
 LOCK_DIGEST_RE = re.compile(r"integrity: (sha512-[A-Za-z0-9+/]{86}==)")
 SAMPLE_DATE = "-".join(("2000", "01", "31"))  # joined, so this line holds no date
 # The labels of published text that is no file: there is no name to read.
-NOT_FILES = ("(message)", "(issue)")
+NOT_FILES = ("(message)", "(tag)", "(issue)")
 # The one home name that is documentation, not a person.
 HOME_OK = {"user"}
 # example.com and example.org are IANA documentation names (RFC 2606); example.test sits under the .test TLD that RFC 6761 reserves
@@ -367,6 +367,12 @@ def source_range(spec, root=None):
                ["diff-tree", "-c", "-r", "--no-commit-id", "--root"])
         for _, sha, p in raw_entries(git(how + ["--raw", "-z", "--no-renames", c], root=root)):
             items.append((tag, p, ("blob", sha)))
+    # An annotated tag is published with its message, which rev-list turns into the commit it points at; a tag of a tag carries each one's.
+    tip = spec.rsplit("..", 1)[-1]
+    while git(["cat-file", "-t", tip], check=False, root=root).strip() == "tag":
+        head, _, message = git(["cat-file", "tag", tip], binary=True, root=root).partition(b"\n\n")
+        items.append((tip[:7], "(tag)", ("bytes", message)))
+        tip = head.split()[1].decode()  # `object <sha>`
     return items, len(revs)
 
 
