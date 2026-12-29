@@ -251,6 +251,22 @@ check("profile-settings: control, no rule for the rest of state/ (the lock and t
 check("lib.home_paths: a plain folder gives one path",
       getattr(lib, "home_paths", lambda p: None)(os.path.realpath(TOY)) == [os.path.realpath(TOY)], "")
 
+
+# 7. A path no rule can name (a ')' in it) costs its own rules only. Red before: "FAIL a ')' in the stack's path: the rules of the
+# checkout and the machine folder stay -- ['Read(~/.claude.json*)', ...]".
+ODD = "/srv/h)x/" + SN
+for label, args, gone, stays in (
+        ("stack", ("/srv/a/engine", [ODD], ["/srv/h/.plasma"]), [], ["//srv/a/engine/credentials/**", "//srv/h/.plasma/credentials/**"]),
+        ("checkout", ("/srv/a)b/engine", ["/srv/h/" + SN], ["/srv/h/.plasma"]), ["engine"],
+         ["//srv/h/%s/config/secrets*" % SN, "//srv/h/.plasma/credentials/**"])):
+    root, stack, machine = args
+    rules, why = hooks._secret_deny_soft(root, False, stack=stack, machine=machine)
+    odd = ODD if label == "stack" else root
+    check("a ')' in the %s's path: the rules of the other two stay" % label, all("Read(%s)" % r in rules for r in stays)
+          and not [r for r in rules if any(g in r for g in gone)], rules)
+    check("a ')' in the %s's path: the '!' line names it alone" % label, why is not None and odd in why
+          and not [p for p in [root, *stack, *machine] if p != odd and p in why], why)
+
 from plasma.adapters import agy, codex  # noqa: E402
 
 for label, windows, root, stack, machine, home in (

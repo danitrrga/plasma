@@ -384,17 +384,22 @@ WINDOWS_STORES = [
 
 
 def _secret_deny_soft(root, windows, agy=False, stack=(), machine=()):
-    """(rules, error): secret_deny(root, ...), or, for a path the rule form cannot name (a ')' in it ends a rule early), the list
-    without the rules that name paths and a one-line `!` message naming the paths and the fix. Import must never crash."""
-    try:
-        return secret_deny(root, windows, agy, stack, machine), None
-    except ValueError as e:
-        try:  # the homes may be fine when only the checkout's path is not
-            kept = secret_deny(None, windows, agy, stack, machine)
-        except ValueError:
-            kept = secret_deny(None, windows, agy)
-        return kept, ("! secret deny: a path of plasma's (%s) cannot be named in a deny rule (%s), so its credentials/ and config/secrets* "
-                      "are not denied to Read -- move it to a path without it" % (", ".join(p for p in [root] + list(stack) + list(machine) if p), e))
+    """(rules, error): secret_deny(root, ...) less the rules of each path the rule form cannot name (a ')' in it ends a rule early),
+    and a one-line `!` message naming those paths and the fix, or None. Import must never crash."""
+    left, why = [], []
+
+    def named(path):
+        try:
+            sysutil.rule_path(path, windows)
+        except ValueError as e:
+            left.append(path)
+            why.append(str(e))
+            return False
+        return True
+
+    rules = secret_deny(root if root and named(root) else None, windows, agy, [p for p in stack if named(p)], [p for p in machine if named(p)])
+    return rules, ("! secret deny: a path of plasma's (%s) cannot be named in a deny rule (%s), so its credentials/ and config/secrets* "
+                   "are not denied to Read -- move it to a path without it" % (", ".join(left), why[0])) if left else None
 
 
 _soft = _secret_deny_soft(os.path.realpath(ROOT), os.name == "nt", lib.on("agy"), lib.home_paths(lib.STACK), lib.home_paths(lib.MACHINE))
