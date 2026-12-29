@@ -1973,6 +1973,18 @@ def name_cases():
         want("a name, %s is no file and is not read" % made_up, plasma_publish.scan(made_up, b"clean", [(1, re.compile("[a-z]{5}"))]), [(1, "private list", "clean")])
 
 
+def escaped_token_cases():
+    """A token written right after a percent escape or a `\\uXXXX` one, as a redirect address and some JSON encoders write `=`.
+    Control: with no letter or digit allowed before a prefix, "a token after a percent escape = [], want ['GitHub token']"."""
+    token = j("gh", "p_", "Zq7" * 14)
+    for label, before, rules in (("a percent escape", "callback%3Faccess_token%3D", ["GitHub token"]),
+                                 ("a unicode escape", "token" + j("\\u00", "3d"), ["GitHub token"]),
+                                 ("a letter", "x", []), ("a percent sign and one hex digit", "%D", []),
+                                 ("a unicode escape short of a digit", j("\\u0", "3d"), [])):
+        want("a token after %s" % label, [r for _, r, _ in plasma_publish.scan("a.txt", (before + token).encode(), None)], rules)
+    want("a key prefix inside a word", plasma_publish.scan("a.txt", j("the%20di", "sk-", "ant-", "a1B2" * 6).encode(), None), [])
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -1998,6 +2010,7 @@ def main():
     hooks_path_row_cases()
     remote_has_env_cases()
     name_cases()
+    escaped_token_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:
