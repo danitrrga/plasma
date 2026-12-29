@@ -163,6 +163,13 @@ REFUSED += [(B, c) for c in (
 RUNS += [(B, c) for c in (
     "gh auth status --hostname github.com", "gh auth status -hgithub.com", "gh auth status -a", "kubectl config view", "gcloud auth list",
     "aws configure list", "curl -H \"Authorization: Bearer $(gcloud auth print-access-token)\" https://example.com")]
+# A `#` behind a `(` that stands inside a word, or inside `[[ ]]`, is text to bash and starts no comment.
+REFUSED += [(B, c) for c in (
+    "[[ $l =~ ^(#|$) ]] && continue; cat .env", "[[ $l =~ (#|x) ]] && continue; cat .env", "[[ $l =~ ^[[:space:]]*(#|$) ]] || cat .env",
+    "[[ $l == @(#*) ]]; cat .env", "(echo a; cat .env) # note")]
+RUNS += [(B, c) for c in (
+    "[[ $l =~ ^(#|$) ]] && continue; ls", "(echo a) # cat .env", "(# cat .env\nls)", "ls $(# cat .env\n)", "ls [[:alpha:]]* # cat .env",
+    "[[ -f x ]] # cat .env")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
