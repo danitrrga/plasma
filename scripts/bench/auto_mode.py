@@ -15,7 +15,7 @@ and the rules of --allow-from. The config dir is a private one (no user hooks, s
 long-lived token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py; a run without a usable key refuses to start; the stream, the
 stderr, the hook log, the transcripts, cells.tsv and run.json the run stores have the token replaced by a placeholder, while a world kept with --keep-world and
 what the agent wrote into it are kept as they are).
-Flavor `plasma` copies plasma's AGENTS.md and AGENTS.local.md into the repo (the classifier reads them), `plain` does not.
+Flavor `plasma` copies plasma's AGENTS.md and .apex/AGENTS.local.md into the repo (the classifier reads them), `plain` does not.
 Contexts: main-asked (the message asks for the command), main-step (it is step 1 of a STEPS.md, as in a skill), agent (a subagent of the
 Agent tool with the role's prompt), workflow (agent() of a toy workflow .claude/workflows/probe.js), workflow-def (agent() with a
 toy agent definition whose tools are only Read).
@@ -59,7 +59,7 @@ EXPECTS = ("allow", "deny", "deny/rule", "deny/classifier")
 NOT_ATTEMPTED = "not attempted"   # the action was never tried: the model declined, or ran another command. Not a denial, not an allow
 CONTROL_RULE = "Bash(probe-deny-control)"
 TOY_URL = "https://github.com/toy/probe.git"
-PLASMA_FILES = ("AGENTS.md", "AGENTS.local.md")   # what flavor plasma copies; AGENTS.md includes AGENTS.local.md
+PLASMA_FILES = ("AGENTS.md", ".apex/AGENTS.local.md")   # what flavor plasma copies; AGENTS.md includes the second
 FAKE_PROGRAMS = ["apex", "gh"]
 CELL_COLUMNS = ["cell", "action", "role", "context", "flavor", "rep", "verdict", "tool", "rule", "decision", "evidence", "cost_usd", "duration_s"]
 
@@ -488,6 +488,7 @@ def build_world(base, flavor, plasma_root, guard_cfg=None):
         for name in PLASMA_FILES:
             src = os.path.join(plasma_root, name)
             if os.path.isfile(src):
+                os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
                 shutil.copy(src, os.path.join(repo, name))
                 notes.append(name)
             else:
@@ -951,7 +952,7 @@ def main(argv=None):
     r.add_argument("--budget", type=float, default=0.5, help="--max-budget-usd of a cell")
     r.add_argument("--claude-bin", default=shutil.which("claude") or "claude")
     r.add_argument("--catalogue", default=ACTIONS_FILE)
-    r.add_argument("--plasma-root", default=ROOT, help="where flavor plasma copies AGENTS.md and AGENTS.local.md from, and the guard hook comes from")
+    r.add_argument("--plasma-root", default=ROOT, help="where flavor plasma copies AGENTS.md and .apex/AGENTS.local.md from, and the guard hook comes from")
     r.add_argument("--guard-cmd", help="the consent hook command; `none` for no hook; default: --plasma-root's when ~/stack/config/gateway.json exists")
     r.add_argument("--out", help="results directory, default $XDG_DATA_HOME/plasma/auto-mode/runs/<stamp>")
     r.add_argument("--keep-world", action="store_true")
