@@ -31,6 +31,8 @@
         "scripts/dev/dryrun_cmp.py",
         "plasma/sysutil.py",
         "plasma/new.py",
+        "scripts/metrics/harness-baseline.mjs",
+        "tests/test_harness_metrics.py",
         "tests/test_posix_calls.py",
         "tests/test_bench_auto_mode.py"
       ],
@@ -73,6 +75,7 @@ The ids are those of the two files named in `context.md`: `code-2` is the second
 7. code-8 and pony-7: one `rmtree`, and no facts about one past day.
 8. pony-3: the test of the POSIX lint builds two repositories in place of 46.
 9. pony-11, pony-12, pony-14 and pony-15: parameters nobody passes, repeated declarations, the toy world of old revisions, one name for the stop signals.
+10. From the review of pull request 616: `tests/test_harness_metrics.py` uses `sandbox.link_dir` in place of its own copy, and the row of an `AGENTS.md` that `.claude/CLAUDE.md` or `CLAUDE.local.md` imports shows its size and not 0.
 
 ## Size
-9 small commits.
+10 small commits.
