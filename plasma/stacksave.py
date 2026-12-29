@@ -1,10 +1,11 @@
 """What a plasma command writes into the stack ~/stack ends up in git, the same way for every command: main() of plasma/cli.py runs
-it through around(). Saved are the stack files the write log (lib.record) says the command and its children wrote, those an
+one that may write it through around(). Saved are the stack files the write log (lib.record) says it and its children wrote, those an
 earlier command left and could not save, and those undone while their pull request was open. A file that holds somebody's own
 work is never committed, nor one that may hold a secret: the objects written once are what is scanned and committed. A stack
 whose default branch is protected (its committed .claude/plasma-project.json says default_branch_protected) is saved by a pull
-request, built without touching the checkout, its index or its branch; refs/plasma/saved keeps the last commit pushed for it
-(for an unprotected stack, the last one that was plasma's to push)."""
+request made with gh, built without touching the checkout, its index or its branch. That pull request is settled before what is
+unsaved is read; refs/plasma/saved keeps the last commit pushed for it (for an unprotected stack, the last one that was plasma's
+to push)."""
 import contextlib
 import functools
 import json
@@ -161,8 +162,6 @@ def state():
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
     head, kept = _rev("HEAD"), _waiting() if _protected() else {}  # unprotected, REF only marks what is ours to push
     paths = sorted(set(paths) | set(kept))
-    if not paths:
-        return nested, [], {}, {}
     now = _read(head, paths, "--info-only")  # no object written: reading the state changes nothing in the repository
     held = _tree(head)
     changed = [p for p in paths if now.get(p) != held.get(p)]
@@ -252,7 +251,7 @@ def _save(a, lines, before, why):
                     settled = _settle(branch, remote)
             except TimeoutError:
                 refusal = "another plasma command is saving the stack"
-            except Unsaved as e:
+            except Exception as e:  # whatever it is, the files are remembered first
                 refusal = str(e)
             unsaved, _, now, held = state()
             left, mine, theirs = _left(now, held), [], []
@@ -318,25 +317,19 @@ def _scan(paths, say):
         size = int(header.split()[2])
         data[p], rest = rest[:size], rest[size + 1:]
     present, refused, hits = list(data), {}, {}  # hits: {path: {its .gitleaksignore entry: the rule}}
-    if REGISTRY in data:
+    for p, blob in data.items():  # the registry's servers and a project's env: a secret written out, which gitleaks may not know
+        if p != REGISTRY and not (p.startswith("config/projects/") and p.endswith(".json")):
+            continue
         try:
-            servers = json.loads(data[REGISTRY].decode("utf-8"))["servers"]
+            doc = json.loads(blob.decode("utf-8"))
+            servers = doc["servers"] if p == REGISTRY else {"": {"env": doc.get("env")}}
             found = [f for f in (stack_io.literal_secret(n, d) for n, d in servers.items() if isinstance(d, dict)) if f]
         except (ValueError, KeyError, TypeError, AttributeError):
-            refused[REGISTRY] = "cannot be read, so it was not looked at for secrets"
+            refused[p] = "cannot be read, so it was not looked at for secrets"
         else:
             if found:
-                refused[REGISTRY] = "holds a secret written out at %s; write it as ${VAR}" % found[0]
-    for p in data:
-        if p.startswith("config/projects/") and p.endswith(".json"):
-            try:
-                env = json.loads(data[p].decode("utf-8")).get("env")
-                found = stack_io.literal_secret("", {"env": env}) if isinstance(env, dict) else None
-            except (ValueError, TypeError, AttributeError):
-                refused[p] = "cannot be read, so it was not looked at for secrets"
-            else:
-                if found:
-                    refused[p] = "holds a secret written out at %s; write it as ${VAR}" % found.split(".", 2)[2]
+                at = found[0] if p == REGISTRY else found[0].split(".", 2)[2]
+                refused[p] = "holds a secret written out at %s; write it as ${VAR}" % at
     with tempfile.TemporaryDirectory(prefix="plasma-scan-", ignore_cleanup_errors=True) as room:
         files, report = os.path.join(room, "files"), os.path.join(room, "report.json")
         for p in present:
@@ -417,13 +410,10 @@ def _where():
 def _settle(branch, remote):
     """A protected stack, before what is unsaved is read: REF stays only while its pull request is open and the branch on the remote is
     where plasma left it. Returns (gh, the remote's default branch, that pull request or None)."""
-    r = _try("symbolic-ref", "-q", "refs/remotes/%s/HEAD" % remote)
-    default = os.fsdecode(r.stdout).strip().split("/", 3)[-1] if r.returncode == 0 else None
-    if not default:
-        m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
-        if not m:
-            raise Unsaved("cannot tell the default branch of %s" % remote)
-        default = m[1]
+    m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
+    if not m:
+        raise Unsaved("cannot tell the default branch of %s" % remote)
+    default = m[1]
     if branch != default:
         raise Unsaved("the stack is on %s, not on its default branch %s" % (branch, default))
     upstream = _rev("@{u}") or _rev("refs/remotes/%s/%s" % (remote, default))
