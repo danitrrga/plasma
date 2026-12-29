@@ -172,9 +172,14 @@ want("default: no plugin, no plugin_fields", (out.get("enableAllProjectMcpServer
      (True, {"A": "common", "B": "common"}, ["SessionStart"]))
 out = layer({"project": "d", "plugins": ["rev"]}, DEFAULTS)
 want("plugin_fields before common_fields", (out.get("enableAllProjectMcpServers"), out.get("env")), (False, {"A": "plugin", "B": "common"}))
+want("hooks of one event are joined, the plugin's first", (commands(out, "SessionStart"), sorted(out.get("hooks", {}))),
+     (["rev", "common"], ["SessionStart", "Stop"]))
 out.get("hooks", {}).get("Stop", []).append("changed")
 out.get("env", {})["A"] = "changed"
 want("default: the tables are not shared with a project", DEFAULTS, keep)
+out = layer({"project": "d", "plugins": ["rev", "two"], "hooks": {"SessionStart": cmd("own") + cmd("common")}}, DEFAULTS)
+want("the file's groups first, then each listed plugin's and the common ones, an equal group once",
+     [[h["command"] for h in g["hooks"]] for g in out.get("hooks", {}).get("SessionStart", [])], [["own"], ["common"], ["rev"], ["two"]])
 out = layer({"project": "d", "enableAllProjectMcpServers": True, "writes_tracked_files": True, "env": {"A": "own"}, "plugins": ["rev"]}, DEFAULTS)
 want("the file's value stands, its key of an object wins", (out.get("enableAllProjectMcpServers"), out.get("writes_tracked_files"), out.get("env")),
      (True, True, {"A": "own", "B": "common"}))

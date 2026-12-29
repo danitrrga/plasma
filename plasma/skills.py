@@ -1460,20 +1460,28 @@ def _defaults(skill_keep):
 
 
 def with_defaults(prof, skill_keep, team=None):
-    """`prof` (a project file's dict, not changed) with the defaults of `skill_keep` under it: a field the file lacks takes the default, two
-    objects are joined key by key (the file's key wins), else the file's value stands. `team` is the `plugins` of its shared file. An empty
-    event of `hooks` turns a default's off, so where there are defaults no empty one is kept. A bots file takes nothing."""
+    """`prof` (a project file's dict, not changed) with the defaults of `skill_keep` under it: a field the file lacks takes the default,
+    `env` is joined key by key (the file's key wins), the `hooks` groups of one event are joined (the file's first, then each listed
+    plugin's, then the common ones, an equal group once), else the file's value stands. `team` is the `plugins` of its shared file. An
+    event the file gives as `[]` is off, so where there are defaults no empty one is kept. A bots file takes nothing."""
     if lib.is_bots(prof):
         return prof
     common, by_plugin = _defaults(skill_keep or {})
     listed = [n for names in (prof.get("plugins"), team) if isinstance(names, list) for n in names if isinstance(n, str)]
     d = copy.deepcopy(prof)
+    hooks = prof.get("hooks")
+    off = {event for event, groups in hooks.items() if groups == []} if isinstance(hooks, dict) else set()
     for row in [by_plugin[n] for n in dict.fromkeys(listed) if n in by_plugin] + [common]:
         for field, value in copy.deepcopy(row).items():
             if field not in d:
                 d[field] = value
-            elif isinstance(d[field], dict) and isinstance(value, dict):
+            elif field == "env" and isinstance(d[field], dict):
                 d[field] = {**value, **d[field]}
+            elif field == "hooks" and isinstance(d[field], dict):
+                for event, groups in value.items():
+                    have = d[field].setdefault(event, [])
+                    if event not in off and isinstance(have, list):  # not a list: the file's mistake, left as the file has it
+                        have += [g for g in groups if g not in have]
     if (common or by_plugin) and isinstance(d.get("hooks"), dict):
         d["hooks"] = {event: groups for event, groups in d["hooks"].items() if groups != []}
         if not d["hooks"]:
