@@ -506,7 +506,7 @@ def test_deny_rules():
         git_repo(proj_case)
         os.makedirs(os.path.join(proj_case, ".CODEX", "RULES"), exist_ok=True)
         prof_case = {"project": "proj-rules-case", "project_path": proj_case, "servers": []}
-        line_case = codex.write_codex_rules(lib.Ctx(True, None, True), prof_case, [])
+        line_case = codex.write_codex_rules(lib.Ctx(True, None, True), prof_case)
         check("deny rules (SF5): uppercase .CODEX/RULES casing on Windows succeeds",
               isinstance(line_case, str) and not line_case.lstrip().startswith("!")
               and os.path.isfile(os.path.join(proj_case, ".CODEX", "RULES", "plasma.rules")),
@@ -629,11 +629,112 @@ def test_rules_header():
     ctx = lib.Ctx(True, None, True)
     seed(path, old)
     set_plasma_json(codex=True, harness=True)
-    line = codex.write_codex_rules(ctx, prof, [])
+    line = codex.write_codex_rules(ctx, prof)
     check("header: a file with the old header is written again", "(updated)" in line and read(path).startswith(codex.RULES_HEADER), line)
     seed(path, old)
     codex.drop_codex_rules(ctx, prof)
     check("header: a file with the old header is taken out", not os.path.exists(path), path)
+
+
+# ------------------------------------------------------------------------------- 7. The rendered rules and their lines
+def test_rendered_rules():
+    """The paths the rendered rules forbid and each line about the file, as they are: this passed before the adapter lost the
+    shapes no rule has."""
+    codex = adapters.get("codex")
+    home = ["~/.claude.json", "~/.claude/.credentials.json", ".mcp.json", ".codex/config.toml", "~/.npmrc", "~/.config/gh/hosts.yml",
+            "~/.git-credentials", "~/.local/share/com.vercel.cli", "~/.vercel/auth.json", "~/.supabase/access-token",
+            "~/.aws/credentials", "~/.aws/config", "~/.kube/config", "~/.docker/config.json", "~/.ssh/id_rsa", "~/.ssh/id_ed25519",
+            "~/.ssh/id_ecdsa", "~/.ssh/id_dsa"]
+    for top, windows, extra in (("/srv/toy", False, []),
+                                ("C:/src/toy", True, ["~/AppData/Roaming/GitHub CLI/hosts.yml", "~/AppData/Roaming/com.vercel.cli"])):
+        e, m, s = top + "/plasma", top + "/.plasma", top + "/stack"
+        want = [e + "/credentials", e + "/credentials/secrets.json", e + "/config/secrets.json", "credentials",
+                "credentials/secrets.json", "config/secrets.json", e + "/config/secrets", m + "/credentials", m + "/state/profile-settings",
+                s + "/config/secrets"] + home + extra + [".agents/mcp_config.json", "~/.gemini/config/mcp_config.json",
+                                                         m + "/credentials/secrets.json", s + "/config/secrets.json"]
+        if windows:
+            want = [x for p in want for x in ([p, p.replace("/", "\\")] if "/" in p else [p])]
+        root = e.replace("/", "\\") if windows else e
+        got = codex._secret_rule_paths(root=root, windows=windows, stack=[s], machine=[m])
+        check("rendered: the paths of a toy checkout (windows=%s)" % windows, got == want, got)
+        calls = [n.value for n in ast.parse(codex.render_rules(root=root, windows=windows)).body]
+        named = [kw.value.elts[1].value for c in calls for kw in c.keywords if kw.arg == "pattern"]
+        check("rendered: one rule per path (windows=%s)" % windows, named == codex._secret_rule_paths(root=root, windows=windows), named)
+
+    proj = os.path.join(TOY, "proj-lines")
+    git_repo(proj)
+    seed(os.path.join(proj, ".gitignore"), ".codex/\n")
+    path = os.path.join(proj, ".codex", "rules", "plasma.rules")
+    prof = {"project": "proj-lines", "project_path": proj, "servers": []}
+    set_plasma_json(codex=True, harness=True)
+
+    def line(apply):
+        p = adapters.base.Project(lib.Ctx(apply, None, True), "proj-lines", os.path.join(lib.PROJECTS, "proj-lines.claude.json"),
+                                  prof, [], {}, {}, [])
+        return [x for x in codex.sync_project(p) if "codex rules" in x]
+
+    def said(word):
+        return ["   codex rules -> %s (%s)" % (lib.short(path), word)]
+
+    got = [line(False), line(True), line(True)]
+    check("rendered: would create, created, already current", got == [said("would create"), said("created"), said("already current")], got)
+    seed(path, codex.RULES_HEADER)
+    got = [line(False), line(True)]
+    check("rendered: would update, updated", got == [said("would update"), said("updated")], got)
+
+    row = dict((name, fn) for name, fn, _ in codex.doctor_rows())["codex skill gaps"]
+    set_plasma_json(codex=False)
+    r = row()
+    check("rendered: codex skill gaps off",
+          (r.level, r.name, r.detail) == ("SKIP", "codex skill gaps", lib.NOT_ARMED + "codex is off in config/plasma.json"), r)
+    set_plasma_json(codex=True, skill_keep={"common_skills": ["toy-common"], "common_opt_out": {"p.claude.json": ["toy-common"]},
+                                            "common_exclude": ["q.claude.json"]})
+    r = row()
+    check("rendered: codex skill gaps names both kinds",
+          (r.level, r.detail) == ("SKIP", "%s%s -- common_opt_out: p.claude.json (toy-common); common_exclude: q.claude.json"
+                                  % (lib.NOT_ARMED, codex.CAPABILITIES["skills"])), r)
+    set_plasma_json(codex=True)
+    r = row()
+    check("rendered: codex skill gaps none",
+          (r.level, r.detail) == ("PASS", "no project uses common_opt_out (on common_skills) or common_exclude"), r)
+
+
+# ------------------------------------------------------------------------------- 8. A path no rule can name; search words
+def test_unnameable_root():
+    """A ')' ends a permission rule early, so hooks.secret_deny has no rule for such a path: the sync goes on, with a '!' line."""
+    codex = adapters.get("codex")
+    bad = os.path.join(TOY, "plasma (1)")
+    os.makedirs(bad, exist_ok=True)
+    proj = os.path.join(TOY, "proj-paren")
+    git_repo(proj)
+    p = adapters.base.Project(lib.Ctx(True, None, True), "proj-paren", os.path.join(lib.PROJECTS, "proj-paren.claude.json"),
+                              {"project": "proj-paren", "project_path": proj, "servers": []}, [], {}, {}, [])
+    path = os.path.join(proj, ".codex", "rules", "plasma.rules")
+    saved = lib.ROOT
+    try:
+        lib.ROOT = bad
+        set_plasma_json(codex=True, harness=True)
+        try:
+            lines = "\n".join(codex.sync_project(p)).splitlines()
+        except ValueError as e:
+            lines = ["raised ValueError: %s" % e]
+        check("a ')' in the root: a '!' line naming the deny rule, no traceback -- %s" % lines[-1:],
+              any(x.startswith("   ! secret deny: ") and "cannot be named in a deny rule" in x for x in lines), lines)
+        check("a ')' in the root: the rules are written, the credentials paths still forbidden",
+              os.path.isfile(path) and "credentials/secrets.json" in read(path), lines)
+    finally:
+        lib.ROOT = saved
+        set_plasma_json(codex=True, harness=True)
+
+
+def test_search_words():
+    """`grep` and `rg` take a search word where the rule has its path: a rule that matches `grep credentials` protects no file."""
+    codex = adapters.get("codex")
+    text = codex.render_rules(root="/srv/toy/plasma", windows=False)
+    cmds = {tuple(x.value for x in kw.value.elts[0].elts) if isinstance(kw.value.elts[0], ast.List) else kw.value.elts[0]
+            for n in ast.parse(text).body for kw in n.value.keywords if kw.arg == "pattern"}
+    check("search words: no rule forbids grep or rg, and cat and Get-Content stay -- %s" % cmds,
+          cmds == {("cat", "head", "tail", "less", "more", "type", "Get-Content")}, cmds)
 
 
 def main():
@@ -643,6 +744,9 @@ def main():
     test_trust_gate()
     test_gaps()
     test_rules_header()
+    test_rendered_rules()
+    test_unnameable_root()
+    test_search_words()
     sandbox.cleanup(failed=bool(failures))
 
 
