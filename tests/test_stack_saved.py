@@ -702,26 +702,6 @@ check("F3: the doctor", row()[0], "PASS")
 code, out = run({"config/b.json": "2\n"})
 check("F3: the next save works", (out.split()[0], w.shows(w.branch(), "config/b.json")), ("saved", "2\n"))
 
-# F4: a commit somebody makes while plasma saves is not undone by plasma's. Before: "F4: their commit stands: got ('', 'saved
-# config/b.json (committed and pushed)')".
-w = World()
-real_stage = stacksave._stage
-
-
-def meanwhile(entries, **env):
-    if env and not os.path.exists(os.path.join(w.stack, "config", "x.json")):
-        put(w.stack, "config/x.json", "x\n")
-        git(w.stack, "add", "config/x.json")
-        git(w.stack, "commit", "-q", "-m", "meanwhile")
-    real_stage(entries, **env)
-
-
-stacksave._stage = meanwhile
-code, out = run({"config/b.json": "2\n"})
-stacksave._stage = real_stage
-check("F4: their commit stands", (git(w.stack, "ls-tree", "--name-only", "HEAD", "config/x.json"), out),
-      ("config/x.json", "! not saved: the stack got a commit while config/b.json was being saved"))
-
 # F6: a tracked folder that became a file is saved like any other change. Before: "got ('!', ..., [' D skills/x/SKILL.md', '?? skills/x'])".
 w = World(files={"skills/x/SKILL.md": "x\n"})
 
@@ -790,6 +770,35 @@ run({"config/b.json": "2\n"})
 os.remove(os.path.join(w.stack, "skills", "s", "SKILL.md"))
 run({"config/a.json": "2\n"})
 check("S5: the deletion by hand is not committed", git(w.stack, "ls-tree", "-r", "--name-only", "HEAD", "skills"), "skills/s/SKILL.md")
+
+# S4: a commit that lands as late as the ref update is not undone, and two saves never run at once.
+w = World()
+real_try = stacksave._try
+
+
+def raced(*args, **kw):
+    if (args[0] == "commit" or args[0] == "update-ref" and "HEAD" in args) and not os.path.exists(os.path.join(w.stack, "config", "x.json")):
+        put(w.stack, "config/x.json", "x\n")
+        git(w.stack, "add", "config/x.json")
+        git(w.stack, "commit", "-q", "-m", "meanwhile", "--", "config/x.json")
+    return real_try(*args, **kw)
+
+
+stacksave._try = raced
+code, out = run({"config/b.json": "2\n"})
+stacksave._try = real_try
+check("S4: their commit stands", (git(w.stack, "ls-tree", "--name-only", "HEAD", "config/x.json"), out),
+      ("config/x.json", "! not saved: config/b.json: the stack got a commit while it was being saved"))
+
+w = World()
+stacksave.LOCK_WAIT = 1
+with sysutil.lock(os.path.join(lib.STATE, "stack-save.lock")):
+    code, out = run({"config/b.json": "2\n"}, code=3)
+stacksave.LOCK_WAIT = 60
+check("S4: another save holds the lock", (code, out, w.shows("master", "config/b.json")),
+      (3, "! not saved: config/b.json: another plasma command is saving the stack", "b\n"))
+code, out = run({"config/a.json": "2\n"})
+check("S4: and it is remembered", out, "saved  config/a.json, config/b.json (committed and pushed)")
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))

@@ -25,6 +25,7 @@ REGISTRY = "config/mcp-registry.json"
 LEFT = "stack-left.json"  # in plasma's state folder
 SHOWN = 5
 TIMEOUT = 60
+LOCK_WAIT = 60  # for another command's save to end
 GITLEAKS = "gitleaks@8.30.1"  # githooks/gitleaks.sh's
 
 
@@ -250,28 +251,36 @@ def _save(a, lines, before, why):
         if own and a.project not in lib.projects([]):
             own = None
         written = {_key(p) for what, p in lines if what in WROTE} - {None}
-        unsaved, _, now, held = state()
-        left, mine, theirs = _left(now, held), [], []
-        for path in unsaved:
-            if path.endswith("/"):
-                continue
-            wrote = os.path.normcase(path).replace("\\", "/") in written
-            # A folder that became a file, or the other way round, takes what was under the old name with it.
-            if path != own and any(b == path or b.startswith(path + "/") or path.startswith(b + "/") for b in before):
-                if wrote:
-                    theirs.append(path)
-            # The last two: what an earlier save could not do, and what was undone while its pull request was open.
-            elif wrote or path == own or left.get(path, False) == now.get(path) or now.get(path) == held.get(path):
-                mine.append(path)
-        # Remembered before it is saved, so a save that does not happen leaves it plasma's.
-        left.update((p, now.get(p)) for p in mine if now.get(p) != held.get(p))
-        _remember(left=left)
-        if theirs:
-            say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
-        if mine:
-            line = _commit(a.cmd, mine, say)
-            if line:  # None: every file was refused, each in a line of its own
-                say(line, flush=True)
+        with contextlib.ExitStack() as locked:  # one save at a time; without the lock the files are only remembered
+            busy = None
+            try:
+                locked.enter_context(sysutil.lock(os.path.join(lib.STATE, "stack-save.lock"), LOCK_WAIT))
+            except TimeoutError:
+                busy = "another plasma command is saving the stack"
+            unsaved, _, now, held = state()
+            left, mine, theirs = _left(now, held), [], []
+            for path in unsaved:
+                if path.endswith("/"):
+                    continue
+                wrote = os.path.normcase(path).replace("\\", "/") in written
+                # A folder that became a file, or the other way round, takes what was under the old name with it.
+                if path != own and any(b == path or b.startswith(path + "/") or path.startswith(b + "/") for b in before):
+                    if wrote:
+                        theirs.append(path)
+                # The last two: what an earlier save could not do, and what was undone while its pull request was open.
+                elif wrote or path == own or left.get(path, False) == now.get(path) or now.get(path) == held.get(path):
+                    mine.append(path)
+            # Remembered before it is saved, so a save that does not happen leaves it plasma's.
+            left.update((p, now.get(p)) for p in mine if now.get(p) != held.get(p))
+            _remember(left=left)
+            if theirs:
+                say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
+            if mine:
+                if busy:
+                    raise Unsaved("%s: %s" % (_names(mine), busy))
+                line = _commit(a.cmd, mine, say)
+                if line:  # None: every file was refused, each in a line of its own
+                    say(line, flush=True)
     except Unsaved as e:
         say("! not saved: %s" % e)
     except KeyboardInterrupt:  # the command had ended: its exit code stands
@@ -382,6 +391,14 @@ def _scan(paths, say):
     return frozen
 
 
+def _commit_of(parent, frozen, message):
+    """A commit of `frozen` on `parent`, made of the objects already written: no file is read, no hook runs, no index or branch moves."""
+    with _index(parent) as env:
+        _stage(frozen, **env)
+        tree = _git("write-tree", **env).strip()
+    return _git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", message).strip()
+
+
 def _commit(cmd, paths, say):
     """Saves `paths`; the line that says where."""
     r = _try("symbolic-ref", "-q", "--short", "HEAD")
@@ -400,15 +417,11 @@ def _commit(cmd, paths, say):
     message = "plasma %s: %s" % (cmd, _names(frozen))
     # Every commit the upstream lacks is plasma's: there is none, or HEAD is the one it last left in REF for this reason.
     ours = upstream and (not _git("rev-list", upstream + "..HEAD") or head == _rev(REF))
-    # `git commit` of a scratch index: the commit holds what was scanned, its hooks run, and what somebody staged stays staged.
-    with _index(head) as env:
-        _stage(frozen, **env)
-        if _rev("HEAD") != head:  # the scratch index holds the older tree: committing it would take their commit back
-            raise Unsaved("the stack got a commit while %s was being saved" % _names(frozen))
-        r = _try("commit", "-q", "-m", message, **env)
+    # The branch moves only from the commit this one is built on, so a commit made meanwhile is never taken back.
+    r = _try("update-ref", "-m", message, "HEAD", _commit_of(head, frozen, message), head or "")
     if r.returncode:
-        raise Unsaved("git commit: %s" % _said(r))
-    _stage(frozen)
+        raise Unsaved("%s: %s" % (_names(frozen), "the stack got a commit while it was being saved" if _rev("HEAD") != head else _said(r)))
+    _stage(frozen)  # the real index takes only these: what somebody staged stays staged
     if ours:
         _git("update-ref", REF, "HEAD")
     done = "saved  %s (committed" % _names(frozen)
@@ -458,9 +471,6 @@ def _pull_request(branch, remote, paths, cmd, say):
         return None
     paths = list(frozen)
     message = "plasma %s: %s" % (cmd, _names(paths))
-    with _index(parent) as env:
-        _stage(frozen, **env)
-        tree = _git("write-tree", **env).strip()
     if parent == head:
         stale, opened = opened, None  # open, but its branch is not where plasma left it: it gets nothing more
         undone = [p for p in frozen if frozen[p] == held.get(p)]  # only a path REF changes gets here as HEAD has it
@@ -471,7 +481,7 @@ def _pull_request(branch, remote, paths, cmd, say):
             _git("update-ref", "-d", REF)
             return "saved  %s (%s)" % (_names(paths), "close pull request %s, which still holds the change" % stale if stale else
                                        "its pull request was closed, so nothing is left to propose")
-    commit = _git("commit-tree", tree, "-p", parent, "-m", message).strip()
+    commit = _commit_of(parent, frozen, message)
     if parent == head:
         name = "plasma-saved/" + commit[:8]
     r = _try("push", "-q", remote, "%s:refs/heads/%s" % (commit, name))
