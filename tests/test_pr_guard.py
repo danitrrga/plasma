@@ -1425,7 +1425,7 @@ def case_policy():
     check(res.level == "PASS", "a private guarded repository needs no policy: want PASS, got %s %s" % (res.level, res.detail))
 
 
-PROVEN_PIN = "9293dfac614e6d5093e571ba346f26d8cfe46fab"  # the merge of pull request 92 in apex's own repository; its gate was run read-only on pull requests of this one
+PROVEN_PIN = "f0e581ef1564dea4726adf1a0d3d51b89fa8d3de"  # the merge of pull request 130 in apex's own repository; its gate was run read-only on pull requests of this one
 
 
 def case_own_gate():
