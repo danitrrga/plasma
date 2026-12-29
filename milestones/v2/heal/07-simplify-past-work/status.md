@@ -4,14 +4,15 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `17-accents-and-line-ends`: pull request 623 at 2a877195, critical. Its closing review is done; a fresh reviewer reads the last small round, then the record is posted.
-2. `19-hooks-read-the-shell`: pull request 625, critical, in its closing review. After it one small round for its light findings.
-3. `14`: pull request 626 at e98d6bcf, critical, built. Next: `apex wave close`.
-4. Then the parts `18`, `21`, `22`, `23`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
+1. `19-hooks-read-the-shell`: pull request 625, critical. Its closing review is done at cb90c49c; one small round for the light findings runs, then a fresh reviewer reads it and the record is posted.
+2. `23-benches-keep-their-sandbox`: being built.
+3. `14`: pull request 626 at e98d6bcf, critical, built. Next: `apex wave close`, when three seats are free.
+4. Then `18` and `21` (one after the other, they share a file), `22`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `17-accents-and-line-ends`: pull request 623, merged as 006309f8. A project in a folder with an accent in its name syncs on Windows, and one added line changes one line of a file. Seen beside it and still to do: `plasma lint --all` skips a tracked file whose name Windows cannot open, without saying so (with `22`).
 - `13-update-waits-for-new-releases`: pull request 617, merged as 061d3f51. An update takes a version only when it has been out for the days the owner sets, one by default.
 - `20-adapters-say-it-once`: pull request 624, merged as d56fe0b9. The three adapter files are about 130 lines shorter.
 - `16-one-read-per-run`: pull request 621, merged as 6f6e9a7c. A sync of one project takes 0.6 s in place of 1.9, one of all projects 2.8 in place of 7, with the same output.
