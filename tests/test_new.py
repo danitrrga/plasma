@@ -742,8 +742,8 @@ def a_names(w):
 CONTROLS = [
     ("not empty", a_not_empty, ("plasma/new.py", "        if os.listdir(target):", "        if False:")),
     ("link", a_link, ("plasma/new.py", "    if os.path.islink(target):", "    if False:")),
-    ("GIT_DIR", a_git_dir, ("plasma/new.py", "capture_output=True, text=True, env=lib.git_env())\n    except FileNotFoundError:",
-                           "capture_output=True, text=True)\n    except FileNotFoundError:")),
+    ("GIT_DIR", a_git_dir, ("plasma/new.py", "capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)\n    except FileNotFoundError:",
+                           "capture_output=True, **lib.GIT_TEXT)\n    except FileNotFoundError:")),
     ("rollback", a_rollback, ("plasma/new.py", "                    complete = rollback(undo)\n                    raise", "                    complete = True\n                    raise")),
     ("lock", a_lock, ("plasma/new.py", "            held.enter_context(sysutil.lock(path, timeout))", "            pass")),
     ("name", a_names, ("plasma/new.py", "    if not KEBAB.match(name):", "    if False:")),
