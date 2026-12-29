@@ -255,15 +255,45 @@ def test_relative_paths_reach_the_sandbox():
         want("--claude-bin: the session starts an absolute path", os.path.isabs(argv[len(box(argv)) + 1]), True)
 
 
-def hidden(argv, path):
-    """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
-    a, state = box(argv), False
+def last_mount(argv, path):
+    """(flag, source) of the sandbox's last mount that reaches `path`, (None, "") when none does."""
+    a, found = box(argv), (None, "")
     for i, x in enumerate(a):
         if x in ("--tmpfs", "--ro-bind", "--ro-bind-try", "--bind"):
             src, dst = (None, a[i + 1]) if x == "--tmpfs" else (a[i + 1], a[i + 2])
-            if path == dst or path.startswith(dst.rstrip("/") + "/"):
-                state = src in (None, "/dev/null")
-    return state
+            if path == dst or path.startswith((dst.rstrip("/") + "/", os.path.join(dst, ""))):
+                found = (x, src)
+    return found
+
+
+def hidden(argv, path):
+    """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
+    return last_mount(argv, path)[1] in (None, "/dev/null")
+
+
+def test_read_only_mounts_never_cover_the_writable_ones():
+    """What is mounted back to be read, claude's folder included, takes no write access from the work dir and never brings the
+    home back; without claude the run stops. Red before the change: "claude beside --out: the last mount of the work dir =
+    '--ro-bind-try', want '--bind'", "claude in the home: the home is hidden = False, want True" (and the same for a folder
+    that holds the home), "no claude: exit code = 0, want 2", "no claude: sessions started = 1, want 0" and "no claude: one
+    line, naming the program = (1, False), want (1, True)"."""
+    with toy() as t:
+        here = os.getcwd()
+        os.chdir(t.tmp)
+        try:
+            _, _, sessions, _ = bench_run(t, "plain", {"./claude": "./claude", "bwrap": "/usr/bin/bwrap"},
+                                          "--out", "rel", "--claude-bin", "./claude")
+        finally:
+            os.chdir(here)
+        argv, kw = sessions[0]
+        want("claude beside --out: the last mount of the work dir", last_mount(argv, kw["cwd"])[0], "--bind")
+        for label, folder in (("claude in the home", t.home), ("claude in a folder that holds the home", t.tmp)):
+            _, _, sessions, _ = bench_run(t, "plain", {"claude": os.path.join(folder, "claude"), "bwrap": "/usr/bin/bwrap"})
+            want("%s: the home is hidden" % label, hidden(sessions[0][0], os.path.join(t.home, ".ssh")), True)
+        rc, err, sessions, _ = bench_run(t, "plain", {"bwrap": "/usr/bin/bwrap"})
+        want("no claude: exit code", rc, 2)
+        want("no claude: sessions started", len(sessions), 0)
+        want("no claude: one line, naming the program", (len(err.splitlines()), "claude" in err), (1, True))
 
 
 def test_sockets_are_hidden():
