@@ -1336,53 +1336,36 @@ def _strip_opted_out(skill_keep, fn, d, key):
     edit in plasma.json rather than an edit there plus one in the project."""
     out = _opt_out(skill_keep, fn)
     cur = d.get(key)
-    if not out or not isinstance(cur, list):
-        return []
-    kept = [n for n in cur if n not in out]
-    if kept == cur:
-        return []
-    d[key] = kept
-    return ["%s -%s (COMMON_OPT_OUT)" % (key, sorted(set(cur) - set(kept)))]
+    if out and isinstance(cur, list):
+        d[key] = [n for n in cur if n not in out]
 
 
 def _apply_common_plugins(skill_keep, fn, d):
     """Union common_plugins into one project's plugins_keep. Separate from _apply_common on purpose: this layer
     ignores common_exclude."""
-    if "plugins_keep" not in d:
-        return []
-    changes = _strip_opted_out(skill_keep, fn, d, "plugins_keep")
-    want = union(d["plugins_keep"], _common_names(skill_keep, fn, "common_plugins"))
-    if want == d["plugins_keep"]:
-        return changes
-    added = sorted(set(want) - set(d["plugins_keep"]))
-    d["plugins_keep"] = want
-    return changes + ["plugins +%s" % added]
+    if "plugins_keep" in d:
+        _strip_opted_out(skill_keep, fn, d, "plugins_keep")
+        d["plugins_keep"] = union(d["plugins_keep"], _common_names(skill_keep, fn, "common_plugins"))
 
 
 def _apply_common(skill_keep, fn, d):
-    """Union common_skills / common_permissions / common_env into one project dict. Returns a list of human-readable
-    change descriptions (empty = already in sync)."""
+    """Union common_skills / common_permissions / common_env into one project dict."""
     if fn in (skill_keep.get("common_exclude") or []):
-        return []
-    changes, common = [], _common_names(skill_keep, fn, "common_skills")
+        return
+    common = _common_names(skill_keep, fn, "common_skills")
 
     # skills -- trimmed projects only. A ["*"] project already keeps every global skill, so unioning names into it adds
     # churn and no capability. A project that trims plugins but has no skills_keep would get every global skill switched
     # off (an empty allowlist is trimming on), so it gets the common skills as its list.
     if d.get("plugins_keep") and "skills_keep" not in d and common:
         d["skills_keep"] = common
-        changes.append("skills_keep = %s (plugins_keep without skills_keep)" % d["skills_keep"])
     elif "skills_keep" in d and "*" not in (d["skills_keep"] or []):
-        changes += _strip_opted_out(skill_keep, fn, d, "skills_keep")
-        want = union(d["skills_keep"], common)
-        if want != d["skills_keep"]:
-            changes.append("skills +%s" % sorted(set(want) - set(d["skills_keep"])))
-            d["skills_keep"] = want
+        _strip_opted_out(skill_keep, fn, d, "skills_keep")
+        d["skills_keep"] = union(d["skills_keep"], common)
 
     perms = d.setdefault("permissions", collections.OrderedDict())
     want = union(perms.get("allow"), (skill_keep.get("common_permissions") or {"allow": []})["allow"])
-    if want != (perms.get("allow") or []):
-        changes.append("perms +%d" % len(set(want) - set(perms.get("allow") or [])))
+    if want:
         perms["allow"] = want
     if not d["permissions"]:
         del d["permissions"]
@@ -1393,22 +1376,16 @@ def _apply_common(skill_keep, fn, d):
     # here, each machine wrote its own HOME into every project file and undid the other's.
     for k, v in (skill_keep.get("common_env") or {}).items():
         if k in opted_out:  # authoritative, as _strip_opted_out is for the lists: not added, removed
-            if k in env:
-                del env[k]
-                changes.append("env -%s (COMMON_OPT_OUT)" % k)
+            env.pop(k, None)
         elif env.get(k) != v:
-            changes.append("env %s" % k)
             env[k] = v
     if not d["env"]:
         del d["env"]
 
-    return changes
-
 
 def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
-    """(lists, notes): `prof` (a project file's dict, not changed) with the layers of `skill_keep` on it, and one
-    human-readable note for each thing a layer changed. `fn` is the project file's name (NAME.claude.json), the key of
-    the per-project rows. Pure: it reads nothing from disk and writes nothing.
+    """`prof` (a project file's dict, not changed) with the layers of `skill_keep` on it. `fn` is the project file's name
+    (NAME.claude.json), the key of the per-project rows. Pure: it reads nothing from disk and writes nothing.
       1. extras         per-project skills_keep, a full replace for the projects listed in it (`extras=False` leaves it
                         out: a profile of a project has its own skills, not the project's row)
       2. common         skills, permissions and env, union-merged into every project but common_exclude
@@ -1416,7 +1393,6 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
       (the file access of a plasma plugin a project lists is no layer of this table: lib.projects reads it from the plugin's file)"""
     skill_keep = skill_keep or {}  # config/plasma.json without the table
     d = copy.deepcopy(prof)
-    notes = []
     rows = skill_keep.get("extras") or {}
     if extras and fn in rows:
         if table is None:  # the folders are read only when a row names one
@@ -1426,15 +1402,11 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
         want = sorted(expand_extras({fn: rows[fn]}, table)[fn])
         if fn not in (skill_keep.get("common_exclude") or []):
             want = union(want, _common_names(skill_keep, fn, "common_skills"))
-        old = d.get("skills_keep", [])
-        if sorted(old) != sorted(want):
-            add = sorted(set(want) - set(old))
-            rem = sorted(set(old) - set(want))
-            notes.append("extras +%s -%s" % (add or "[]", rem or "[]"))
+        if sorted(d.get("skills_keep", [])) != sorted(want):  # the same names in the file's own order stay as they are
             d["skills_keep"] = want
-    notes += _apply_common(skill_keep, fn, d)
-    notes += _apply_common_plugins(skill_keep, fn, d)
-    return d, notes
+    _apply_common(skill_keep, fn, d)
+    _apply_common_plugins(skill_keep, fn, d)
+    return d
 
 
 # What a project has whose file does not say it: skill_keep.common_fields for every project, skill_keep.plugin_fields.PLUGIN for one that
@@ -1530,7 +1502,7 @@ def layered(prof, fn):
     shared = {k: v for k, v in shared.items() if k != "plugins"}  # the member's own plugins add to the team's (lib.with_shared)
     table = lib.settings().get("skill_keep") or {}
     written = {**with_defaults(prof, table, team), **shared}
-    d, _ = resolve_lists(written, table, fn)
+    d = resolve_lists(written, table, fn)
     own = (table.get("extras") or {}).get(fn) or written.get("skills_keep")
     if own:
         d["_skills_written"] = own

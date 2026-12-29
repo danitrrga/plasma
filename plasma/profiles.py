@@ -264,7 +264,7 @@ def resolve(project, prof, profile):
         servers.append(row["servers"][kind])
     out = {"skills_keep": _union(skills_of), "plugins_keep": _union(d["plugins"], row.get("plugins", [])),
            "permissions": json.loads(json.dumps(d["permissions"]))}
-    out, _ = skills.resolve_lists(out, sk, project + ".claude.json", extras=False)
+    out = skills.resolve_lists(out, sk, project + ".claude.json", extras=False)
     for n in out["skills_keep"]:  # after the common layer: a common skill that is not installed is no better than one of the definition
         if n != "*" and n not in installed:
             raise fail("unknown skill '%s' (no folder of that name in %s)" % (n, lib.short(SKILLS_DIR)))
