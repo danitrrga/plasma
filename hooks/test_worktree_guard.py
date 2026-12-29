@@ -256,6 +256,11 @@ def apex_cases():
                 "echo x > %s/o*/AGENTS.md", "cd %s && rm -rf * .[!.]*", "cp -r .git %s/milestones",
                 "cp -r /tmp/r/.git %s/milestones/"):
         out.append(("block", "Bash", {"command": cmd % APEX}, WT, why, None, apexed))
+    # Naming .git is not bringing one in. Red: "SHOULD ALLOW but rc=2".
+    for cmd in ("grep -rn foo --exclude-dir .git . > %s/r.md", "find . -name .git -prune -o -print > %s/r.md",
+                "rsync -a --exclude .git ./ %s/x", 'echo "leave .git" >> %s/r.md'):
+        out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
+    out.append(("block", "Bash", {"command": "cp -r .git/. %s/x" % APEX}, WT, why, None, apexed))
     for cmd in ("rm -f %s/milestones/*.tmp", "rm -rf %s/*", "D=v1; echo x > %s/milestones/$D"):
         out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
     # A worktree of another repository is another project's; one of a repository nested in the checkout is not.

@@ -25,7 +25,7 @@ Run as `python3 <plasma>/hooks/worktree_guard.py --project NAME`, the entry the 
     from a worktree of the checkout's repository or of one nested in it. Not the folder itself (removing
     or moving it takes its git file along), nothing named .git in it, and nothing a link in it, or .apex
     itself as a link, leads to. A shell word must spell where it writes there: no $, backtick or {, no
-    glob that reaches dot names or leads into a folder, and no .git named in the same command.
+    glob that reaches dot names or leads into a folder, and no copy or move of a .git.
 A project that cannot be read or has a wrong shape is a crash of this hook: refused inside a
 worktree, allowed outside.
 
@@ -105,6 +105,8 @@ the path, would refuse it). Suffix expressions (`d + '/ticket.yml'`, `homedir() 
 are excluded so they are not mistaken for literal absolute paths.
 
 Known limits:
+  * In .apex/: a folder copied there with a .git inside it brings it along (`cp -r . <main>/.apex/x`), and
+    under `shopt -s dotglob` a `*` reaches .git.
   * Not seen, so allowed: an interpreter writing a path it computes (`open(base + '/x', 'w')`,
     a variable, an argv) or a script file it runs (`python3 tool.py`, `node x.mjs`); a path
     method on an expression (`Path(a).rename('/x')`); other archivers and downloaders (7z,
@@ -463,7 +465,7 @@ def outside_reason(raw, base, wt, documents=None):
         return None
     if CFG.documents and inside(real, CFG.documents):
         return ("%s resolves to %s, outside this worktree. In the main checkout's .apex/ only a file or folder under it, spelled "
-                "out and none of git's, is written from a worktree." % (raw, real))
+                "out and none of git's, is written from a worktree, and no .git is copied or moved there." % (raw, real))
     return ("%s resolves to %s, outside this worktree (%s). An agent in a worktree writes "
             "only inside it, to /tmp scratch or to a folder the project's worktree_guard.write_roots "
             "names. If the path came from the main checkout, rebuild it from this worktree's root."
@@ -1239,6 +1241,14 @@ def interpreter_writes(cmd, cwd):
 
 # ------------------------------------------------------------------ the two rules
 
+def brings_git(piece):
+    """A copy, move or link that names a .git as something to take along (cp -r .git <documents>/x)."""
+    words = strip_prefix(split_words(piece) or [])
+    return bool(words) and prog(words[0]) in RELOCATE_COMMANDS and any(
+        before != "--exclude" and os.path.basename(os.path.normpath(word)).lower() == ".git"
+        for before, word in zip(words, words[1:]))
+
+
 def check_shell(cmd, cwd, wt):
     def visit(part, base, env):
         # Containment only inside a worktree; placement everywhere, for this repo only.
@@ -1247,8 +1257,7 @@ def check_shell(cmd, cwd, wt):
             if m:   # a command's output: where its path words point, else a name in the folder it is written from
                 paths = bytes.fromhex(m.group(1)).decode("utf-8", "surrogatepass").split("\0")
                 named = [(p or "./<output>") + t[m.end():] for p in paths]
-            # A piece that names a .git may be bringing one along (cp -r .git <documents>/x).
-            gitish = any(os.path.basename(w.rstrip("/\\")).lower() == ".git" for w in split_words(part) or [])
+            gitish = brings_git(part)
             for t2 in (expand(n, env) for n in named):
                 why = outside_reason(t2, base, wt, spelled(t2) and not gitish) if t2 is not None else None
                 if why:
