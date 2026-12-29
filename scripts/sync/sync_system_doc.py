@@ -494,4 +494,6 @@ def main(argv=None, world=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from plasma import plugins
+    with plugins.one_run():  # a session start runs this file as its own process, outside the run `plasma sync` opens
+        sys.exit(main(sys.argv[1:]))

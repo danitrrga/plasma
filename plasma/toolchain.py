@@ -16,6 +16,7 @@ Both start with HEADER; a file that exists without it is somebody's own and is n
 looked up with `mise ls --json` (installed at the pin), a pip library with the python3 mise names
 (`python_exe`). `--fix` installs only what is missing, at its pin, and never upgrades or downgrades one that is present.
 """
+import functools
 import json
 import os
 import re
@@ -231,14 +232,15 @@ def mise_state():
         return {}, "`%s` printed no JSON object of tools (%s: %s)" % (" ".join(cmd), type(e).__name__, e)
 
 
-def lost_program(install):
+def lost_program(install, which):
     """(program, its folder) of the first server of config/mcp-registry.json whose command npm put in the folder `install` and no PATH
-    folder holds, or None. Only what a server starts is looked at: a tool that is on nobody's PATH is no fault by itself."""
+    folder holds, or None. `which` is the check's shutil.which, one search per program. Only what a server starts is looked at: a tool that
+    is on nobody's PATH is no fault by itself."""
     doc = lib.read_json(os.path.join(lib.STACK, "config", "mcp-registry.json"), quiet=True)
     servers = doc.get("servers") if isinstance(doc, dict) else None
     for server in servers.values() if isinstance(servers, dict) else ():
         prog = server.get("command") if isinstance(server, dict) else None
-        if not isinstance(prog, str) or not prog or os.path.basename(prog) != prog or shutil.which(prog):
+        if not isinstance(prog, str) or not prog or os.path.basename(prog) != prog or which(prog):
             continue
         for folder in (os.path.join(install, "node_modules", ".bin"), os.path.join(install, "bin"), install):
             if any(os.path.isfile(os.path.join(folder, prog + ext)) for ext in ("", ".cmd")):
@@ -291,6 +293,7 @@ def check():
     pip_have, pip_why = pip_state(py) if py else ({}, None)
     results = []
     plasma_file_current = file_state(mise_file(), render_mise(tools)) == "current"
+    on_path = functools.lru_cache(maxsize=None)(shutil.which)
     for e in doc["tools"]:
         on, why_off = wanted(e)
         if not on:
@@ -314,7 +317,7 @@ def check():
             # Installed is not the same as used: another config (a `latest` in config.toml) can make mise
             # resolve a different version, and the pin is then not what runs.
             active = [v for v, on, _ in have[name] if on and v != pin]
-            lost = lost_program(next(p for v, _, p in have[name] if v == pin)) if name.startswith("npm:") and not active else None
+            lost = lost_program(next(p for v, _, p in have[name] if v == pin), on_path) if name.startswith("npm:") and not active else None
             results.append(lib.Result("WARN", name, "pin %s is installed, but mise resolves %s (another config requests it); left as it is"
                                       % (pin, ", ".join(active))) if active else
                            lib.Result("WARN", name, "%s is installed, but its program %s %s: npm put it in %s, so add mise's `shims` folder to PATH"

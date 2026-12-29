@@ -8,8 +8,8 @@ everything else passes. The rules, the window and the log are described where th
 consent_config() and production_error() are the one definition of a valid gateway.json and `production`:
 plasma/lib.py (`_hook_check`) and `plasma doctor` (`_consent_guard`) load this file by path for them.
 
-Moved out of guard_tool_use.py byte for byte, with a byte-for-byte copy of the guard's helpers it calls (the shell
-parsers, the prose and heredoc blanking, ROOT/PLASMA/PROJECT/HOME); neither file imports the other, and an ordinary
+Moved out of guard_tool_use.py byte for byte, with a copy of the guard's helpers it calls (the word and
+prefix parsers, the heredoc blanking, ROOT/PLASMA/PROJECT/HOME); neither file imports the other, and an ordinary
 guard call never reads this one. Its tests: test_consent_guard.py, and test_consent_mutants.py on demand.
 """
 import bisect
@@ -55,21 +55,6 @@ HOME = os.path.realpath(os.path.expanduser("~"))
 #   * ssh whose one quoted remote command is itself inert (plasma).
 SEGMENT_SPLIT = re.compile(r"&&|\|\||;|(?<![>&])&(?![>&])|\n")
 
-# Commands whose quoted argument is prose (a message, a title, a body) to be
-# written, not a nested command to execute.
-PROSE_BEARING = {
-    ("git", "commit"), ("git", "tag"), ("git", "notes"),
-    ("gh", "pr"), ("gh", "issue"), ("gh", "release"),
-}
-SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
-# A one-word message is prose too (`git commit -m .env`), but
-# only where the word is surely -m's value: a plain `git commit` with value-less flags before
-# it, and a word the shell neither expands nor ends early. `git commit -- -m .env`, `--author
-# -m .env` and `> -m .env` make .env a pathspec, and `-m .env*` a glob, so they stay checked.
-_WORD = r"[^\s'\"`$()<>*?\[\]{}\\;&|]+"
-ONE_WORD_MESSAGE = re.compile(
-    r"^(\s*git\s+commit(?:\s+(?:-[aqsv]+|--(?:amend|no-edit|all|quiet|signoff|allow-empty|verbose)))*"
-    r"\s+(?:-m|--message)\s+)(?:%s|'%s'|\"%s\")(?=\s|$)" % (_WORD, _WORD, _WORD))
 # A heredoc body is prose only when the whole line that opens it is one of three idioms,
 # with nothing else on the line: a commit or PR message through `"$(cat <<'EOF'` or
 # `-F - <<'EOF'` (in plasma also with a pathspec after the `-`), or text fed to grep or rg. What
@@ -93,7 +78,6 @@ PROSE_HEREDOC = [
     re.compile(_LEAD + _VERB + _PLAIN + r"(?:-F|--file)\s*-(?=\s|<)" + _PLAIN + _DELIM),
     re.compile(_LEAD + r"(?:grep|rg)\b" + _PLAIN + _DELIM),
 ]
-PROSE_SEP = re.compile(r"&&|\|\||[;&|\n]")
 
 # Any heredoc opener, prose idiom or not, quoted or not: `<<` (not `<<<`), an optional `-`, and the
 # delimiter word, whose quotes and backslashes bash removes.
@@ -285,55 +269,6 @@ def _blank_py_strings(body):
     return body
 
 
-def _quoted_spans(seg):
-    """(start, end) of each quoted string in seg that is not inside another one."""
-    if "'" not in seg and '"' not in seg:
-        return []
-    spans, i, n = [], 0, len(seg)
-    while i < n:
-        c = seg[i]
-        if c == "\\":
-            i += 2
-            continue
-        if c in "'\"":
-            j = i + 1
-            while j < n and seg[j] != c:
-                j += 2 if (c == '"' and seg[j] == "\\") else 1
-            spans.append((i, min(j, n - 1) + 1))
-            i = j + 1
-            continue
-        i += 1
-    return spans
-
-
-def strip_prose(cmd):
-    """Blank out what is prose, not a command: the heredoc bodies above, and the
-    multi-word quoted arguments of PROSE_BEARING commands (`-m "fix the .env loader"`),
-    so commit or PR messages mentioning `.env.local`, `--no-verify` or a hooks path are
-    not blocked as if they ran them. A substitution in a message still runs, so it is kept;
-    the text is edited in place, so redirects and operators stay exactly where they were."""
-    text = _python_prose(_prose_heredocs(cmd))
-    parts = PROSE_SEP.split(text)
-    seps = PROSE_SEP.findall(text)
-    out = []
-    for k, seg in enumerate(parts):
-        seg = ONE_WORD_MESSAGE.sub(r"\1PROSE", seg)
-        words = split_words(seg)
-        if words and tuple(strip_prefix(words)[:2]) in PROSE_BEARING:
-            for a0, b0 in reversed(_quoted_spans(seg)):
-                body = seg[a0 + 1:b0 - 1]
-                if not re.search(r"\s", body) or "`" in body:
-                    continue
-                subs = SUBSTITUTION.findall(body)
-                if body.count("$(") != len(subs):
-                    continue
-                seg = seg[:a0] + (" ".join(subs) or "PROSE") + seg[b0:]
-        out.append(seg)
-        if k < len(seps):
-            out.append(seps[k])
-    return "".join(out)
-
-
 @functools.lru_cache(maxsize=4096)
 def _split_words_cached(seg):
     try:
@@ -452,28 +387,22 @@ def git_subcommand(args):
 PIPE = re.compile(r"(?<!\|)\|(?!\|)")
 
 
-def split_unquoted_seps(text, pattern):
-    """(text cut at each match of pattern that lies outside quotes, the matches it was cut at)."""
-    spans, k, out, seps, last = _quoted_spans(text), 0, [], [], 0
-    for m in pattern.finditer(text):
-        while k < len(spans) and spans[k][1] <= m.start():
-            k += 1
-        if k < len(spans) and spans[k][0] <= m.start():
-            continue
-        out.append(text[last:m.start()])
-        seps.append(m.group(0))
-        last = m.end()
-    return out + [text[last:]], seps
-
-
-def split_unquoted(text, pattern):
-    """text cut at each match of pattern that lies outside quotes."""
-    return split_unquoted_seps(text, pattern)[0]
+def split_unquoted(text, pattern, shell=False, clean=True):
+    """(text as read_shell cleans it, cut at each match of pattern outside quotes and substitutions; the matches;
+    for each piece, the command lines of the substitutions in it)."""
+    plain, mask, found = read_shell(text, shell, clean=clean)
+    pieces, seps, bodies, last, found = [], [], [], 0, iter(found)
+    for a, b in [m.span() for m in pattern.finditer(mask)] + [(len(mask), len(mask))]:
+        pieces.append(plain[last:a])
+        seps.append(plain[a:b])
+        bodies.append([next(found) for _ in range(mask.count(SUBSTITUTED, last, a))])
+        last = b
+    return pieces, seps[:-1], bodies
 
 
 def pipeline(seg):
     """seg split at each `|` that is outside quotes and not part of `||`."""
-    return [seg] if "|" not in seg else split_unquoted(seg, PIPE)
+    return [seg] if "|" not in seg else split_unquoted(seg, PIPE)[0]
 
 
 NESTING_SHELLS = ("bash", "sh", "zsh", "dash", "eval")
@@ -486,6 +415,9 @@ def nested_bodies(words, shells=NESTING_SHELLS):
     return []
 
 
+# A redirect: the descriptor in front, the operator and the target. Matched on read_shell's mask, where a quoted target
+# has no blank. A here-string's `<<<` is matched alone: its word is no file name but text a shell may run.
+REDIRECT = re.compile(r"(?:(?<![^\s;&|()])\d+|(?<!&)&)?(?:<<<|(?:<<-?|<>|[<>]&|>>|>\||[<>])[ \t]*(?:\$\(\)|[^\s;&|<>()])*)")
 STAGE_SPLIT = re.compile(SEGMENT_SPLIT.pattern + "|" + PIPE.pattern)
 
 UNREADABLE_DIR = re.compile(r"[$`*?\[{(]")
@@ -524,15 +456,14 @@ def group_marks(seg):
         s = s[1:].lstrip()
     if s.strip() == "}":
         return "", opens, ["}"]
-    bare = s
-    for a, b in reversed(_quoted_spans(s)):
-        bare = bare[:a] + " " * (b - a) + bare[b:]
-    closes = [")"] * max(0, bare.count(")") - bare.count("("))
-    for _ in closes:
-        s = s.rstrip()
-        if s.endswith(")"):
-            s = s[:-1]
-    return s, opens, closes
+    s, bare, _ = read_shell(s, clean=True)
+    closes, depth = [], 0
+    for at, c in enumerate(bare.replace(SUBSTITUTED, "xxx")):  # what follows an unmatched one may be a pipe into another group
+        depth += 1 if c == "(" else -1 if c == ")" else 0
+        if depth < 0:
+            s, depth = s[:at] + " " + s[at + 1:], 0
+            closes.append(")")
+    return s, opens + ["("] * depth, closes  # a group opened behind a pipe is closed by a later `)`
 
 
 def ungroup(words):
@@ -787,23 +718,130 @@ def consent_bodies(words):
     return out + [b for b in nested_bodies(words) if b not in out]
 
 
-def consent_commands(text, dirs, env=None, depth=0):
+# What may run the text of a heredoc: a shell, a script's name (`p.sh`), or making a file runnable.
+SHELL_NAME = re.compile(r"(?<![\w-])(?:%s|ssh|eval|source|chmod)(?![\w-])|(?:^|[\s;&|(])\.\s" % "|".join(CONSENT_SHELLS))
+_BACKTICKS = r"|`(?:\\.|[^`\\])*`|"
+SHELL_TOKEN = re.compile(r"\\\r?\n|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'" + _BACKTICKS + r"[$<>]\(|\$\{|"
+                         + HEREDOC_OPENER.pattern + r"|[^\\'\"`$<>(){}#\s;&|]+|.", re.S)
+QUOTED_TOKEN = re.compile(r"\\\r?\n|\\." + _BACKTICKS + r"\$\(|\$\{|[^\\\"`$}]+|.", re.S)
+SUBSTITUTED = "$()"  # what read_shell leaves where a substitution stood
+
+
+# referent: substitution_spans and drop_comments of hooks/worktree_guard.py. Differs: one scan for quotes, comments and
+# substitutions, since what each character means depends on the ones open around it.
+@functools.lru_cache(maxsize=4096)
+def read_shell(text, shell=False, expanded=False, clean=False):
+    """(text without its comments and line continuations, each outermost substitution replaced by SUBSTITUTED; the same
+    with what is quoted as x's; the command lines of the substitutions a shell runs, in order). `shell`: a shell runs
+    what text prints. `expanded`: text is a heredoc body the shell expands, where a quote and a # are plain text.
+    `clean`: text is a piece of what this returned, so a # in it starts no comment."""
+    out, mask, found = [], [], []
+    # stack: (what closes it, whether a quote and a # are plain text in it, whether that closer is part of a word: bash
+    # starts no comment behind the `)` of a substitution or of `x=(...)`, whether it is a pattern group, one in [[ ]] or
+    # inside a word, where a # is text). tests: the depth of each open [[ ]].
+    heredocs, stack, sub, tests = [], [], None, []
+    i, fresh = 0, True  # fresh: a word may start here; sub: the outermost open substitution, (its depth, its start in out)
+
+    def emit(plain, masked):
+        out.append(plain)
+        mask.append(masked)
+
+    def close(start):
+        body = "".join(out[start:])
+        del out[start:], mask[start:]
+        emit(SUBSTITUTED, SUBSTITUTED)
+        found.append(body)
+
+    while i < len(text):
+        closer, literal, _, pattern = stack[-1] if stack else ("", expanded, False, False)
+        pattern = pattern or tests[-1:] == [len(stack)]
+        command = not literal and closer != "}"
+        m = (QUOTED_TOKEN if literal else SHELL_TOKEN).match(text, i)
+        t, i, starts, fresh = m.group(), m.end(), fresh, False
+        in_word = False
+        if t in ("\\\n", "\\\r\n"):
+            fresh = starts
+            continue
+        if t == "#" and starts and command and not clean and not pattern:
+            end = text.find("\n", i)
+            i = end if end >= 0 else len(text)
+            continue
+        if t[0] == "`" and len(t) > 1 and not sub:
+            emit(re.sub(r'\\([\\`$"])' if literal else r"\\([\\`$])", r"\1", t[1:-1]), "")
+            close(len(out) - 1)
+            continue
+        if t in ("$(", "<(", ">("):
+            stack.append((")", False, True, False))
+            fresh = True
+            if not sub:
+                sub = (len(stack), len(out))
+                continue
+        elif t == closer:
+            in_word = stack.pop()[2]
+            if sub and len(stack) < sub[0]:
+                close(sub[1])
+                sub = None
+                continue
+        elif t in ("${", '"') or t == "(" and command:
+            group = pattern or not starts and text[i - 2:i - 1] != "="  # bash reads comments in `x=(...)`
+            stack.append({"${": ("}", literal, True, False), '"': ('"', True, True, False),
+                          "(": (")", False, pattern or not starts, group)}[t])
+        elif t == "[[" and starts and command:
+            tests.append(len(stack))
+        elif t == "]]" and tests[-1:] == [len(stack)]:
+            tests.pop()
+        opener = command and m.lastindex  # its delimiter may hold quotes, blanks and separators: none of them cut
+        quoted = t[0] in "\\'\"$" or closer in ('"', "}")
+        emit(t, "<<" + "x" * (len(t) - 2) if opener else "x" * len(t) if quoted else t)
+        fresh = fresh or command and t in " \t\n;&|()" and not in_word
+        if opener:
+            heredocs.append(m)
+        elif command and t == "\n" and heredocs:
+            for dash, word in [h.group(1, 2) for h in heredocs]:
+                delim = _DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), word)
+                end = re.compile(r"^%s%s\r?$" % ("\t*" if dash else "", re.escape(delim)), re.M).search(text, i)
+                if not end:
+                    continue
+                body, start, i = text[i:end.start()], i, end.end()
+                if sub:  # read again with the substitution it is in
+                    emit(text[start:i], "")
+                    continue
+                # The body is read as command lines, since it may be fed to a shell; what runs in it is what the shell
+                # expands, or with a quoted delimiter nothing, unless a shell is named outside it.
+                plain, masked, runs = read_shell(body)
+                if delim == word or runs and not shell and not SHELL_NAME.search(text[:start] + text[i:]):
+                    runs = read_shell(body, expanded=True)[2] if delim == word else ()
+                    first = SUBSTITUTED * len(runs) + "\n"
+                    plain, masked = first + plain, first + masked.replace(SUBSTITUTED, "xxx")
+                emit(plain, masked)
+                found.extend(runs)
+            heredocs = []
+    if sub:
+        close(sub[1])
+    return "".join(out), "".join(mask), tuple(found)
+
+
+def consent_commands(text, dirs, env=None, depth=0, shell=False):
     """Every command `text` runs, as (its words with the prefixes stripped, the directories it may run in,
     the variables it sees); (None, dirs, env) stands for a nested body deeper than CONSENT_DEPTH. The
     directories follow `cd` as the shell does: after `cd X &&` the command is in X, and after `cd X ;` it
-    may be in X or where it was, because a cd that fails changes nothing."""
-    text = re.sub(r"\\\r?\n", " ", text)
-    items, seen = [], set()
-    blind = (SEGMENT_SPLIT.split(text), SEGMENT_SPLIT.findall(text))
-    for (segs, seps), split_pipes in ((split_unquoted_seps(text, SEGMENT_SPLIT), pipeline), (blind, PIPE.split)):
-        _consent_walk(segs, seps, split_pipes, dirs, env or {"HOME": HOME}, depth, items, seen)
+    may be in X or where it was, because a cd that fails changes nothing. `shell`: a shell runs what text prints."""
+    items, seen, env = [], set(), env or {"HOME": HOME}
+    if depth > CONSENT_DEPTH:
+        return [(None, list(dirs), dict(env))]
+    segs, seps, bodies = split_unquoted(text, SEGMENT_SPLIT, shell, clean=False)
+    plain = read_shell(text, shell, clean=False)[0]
+    shell = shell or bool(SHELL_NAME.search(plain))
+    _consent_walk(segs, seps, bodies, pipeline, dirs, env, depth, items, seen, shell)
+    segs = SEGMENT_SPLIT.split(plain)
+    _consent_walk(segs, SEGMENT_SPLIT.findall(plain), [()] * len(segs), PIPE.split, dirs, env, depth, items, seen, shell)
     return items
 
 
-def _consent_walk(segs, seps, split_pipes, dirs, env, depth, items, seen):
+def _consent_walk(segs, seps, bodies, split_pipes, dirs, env, depth, items, seen, shell):
     dirs, env, groups = list(dirs), dict(env), []
     for i, seg in enumerate(segs):
-        seg, opens, closes = group_marks(seg)
+        seg, opens, closes = group_marks(" ".join(split_unquoted(seg, REDIRECT)[0]))
         groups += [(kind, list(dirs), dict(env)) for kind in opens]
         words = ungroup(split_words(seg) or [])
         prev, nxt = (seps[i - 1].strip() if i else ""), (seps[i].strip() if i < len(seps) else "")
@@ -811,6 +849,11 @@ def _consent_walk(segs, seps, split_pipes, dirs, env, depth, items, seen):
             env["PWD"] = dirs[0]
         else:
             env.pop("PWD", None)
+        # A shell named in the command runs what a substitution prints: `bash <(echo "...")`.
+        fed = [w for w in words if os.path.basename(w) in NESTING_SHELLS][:1]
+        for body in bodies[i]:
+            for line in [body] + nested_bodies(fed + (split_words(body) or []) if fed else []):
+                items.extend(consent_commands(line, dirs, env, depth + 1, shell))
         if len(words) == 1 and ASSIGNMENT.match(words[0]):
             k, v = words[0].split("=", 1)
             v = expand(v, env)
@@ -845,10 +888,7 @@ def _consent_part(part, dirs, env, depth, items, seen):
         seen.add(key)
         items.append((words, where, inner))
     for body in consent_bodies(words):
-        if depth >= CONSENT_DEPTH:
-            items.append((None, where, inner))
-        else:
-            items.extend(consent_commands(body, where, inner, depth + 1))
+        items.extend(consent_commands(body, where, inner, depth + 1, True))
 
 
 def _consent_entries(p):
@@ -1004,6 +1044,12 @@ def consent_push(args, d, branches):
             changes.append("refspec %r cannot be read before it runs; treated as a push to production (%s)" % (
                 s, ", ".join(branches)))
             continue
+        if body == ":":
+            changes.append("refspec %r is matching: every branch the remote also has is pushed, %s included" % (
+                s, ", ".join(branches)))
+            if "force" in flags or plus:
+                changes.append("--force: rewrites them on %s" % rem)
+            continue
         src, _, dst = body.partition(":") if ":" in body else (body, "", body)
         if "delete" in flags and ":" not in body:
             src = ""
@@ -1019,6 +1065,8 @@ def consent_push(args, d, branches):
             src, dst = "HEAD", cur
         if dst.startswith("refs/heads/"):
             dst = dst[len("refs/heads/"):]
+        elif dst.startswith("heads/") and dst not in branches:
+            dst = dst[len("heads/"):]
         if dst not in branches:
             continue
         if "delete" in flags or not src:
@@ -1106,7 +1154,7 @@ def consent_match(cfg, payload):
             ew = [] if e.startswith("mcp__") else (split_words(e) or e.split())
             if ew:
                 needles.append(os.path.basename(ew[0]))
-    if not any(n in t for n in needles for t in (command, re.sub(r"['\"\\]", "", command))):
+    if not any(n in t for n in needles for t in (command, re.sub(r"\\\r?\n|['\"\\]", "", command))):
         return []
     push_rule, cmd_rule = rule_of.get("production.branches"), rule_of.get("production.commands")
     matches, seen = [], set()
@@ -1117,7 +1165,7 @@ def consent_match(cfg, payload):
             seen.add(key)
             matches.append({"rule": rule, "project": project, "kind": kind, "changes": changes})
 
-    for words, dirs, env in consent_commands(strip_prose(command), [os.path.realpath(cwd)]):
+    for words, dirs, env in consent_commands(_python_prose(_prose_heredocs(command)), [os.path.realpath(cwd)]):
         for d in dirs:
             profs = _consent_resolve(cfg, d)
             if words is None:

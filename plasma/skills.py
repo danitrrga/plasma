@@ -23,9 +23,15 @@ def skill_dirs(path):
            if os.path.isdir(path) else []
 
 
-def _walk(base, rel=(), seen=()):
-    """[(group folders, name, path)] of every skill leaf under `base`: a folder (or a link to one) that holds a SKILL.md is a leaf and
-    is not entered; one without is a group and is. `_` and `.` folders are left out. The flat layout is the same walk with no group."""
+def _walk(base):
+    """((group folders, name, path), ...) of every skill leaf under `base`: a folder (or a link to one) that holds a SKILL.md is a leaf
+    and is not entered; one without is a group and is. `_` and `.` folders are left out. The flat layout is the same walk with no group.
+    Walked once in a run (plugins.one_run)."""
+    from plasma import plugins  # here, not at the top: as in unknown_names
+    return plugins.kept(("walk", base), lambda: tuple(_scan(base)))
+
+
+def _scan(base, rel=(), seen=()):
     out = []
     try:
         names = sorted(os.listdir(base))
@@ -40,7 +46,7 @@ def _walk(base, rel=(), seen=()):
             continue
         real = os.path.realpath(path)
         if real not in seen and len(rel) < 4:
-            out += _walk(path, rel + (d,), seen + (real,))
+            out += _scan(path, rel + (d,), seen + (real,))
     return out
 
 
@@ -430,11 +436,19 @@ def _prune_excludes(sl, c, slp_short):
 
 
 # settings_document's document: the file's path, the document, the file as it was read (lib.dumps), the claims to
-# record (plasma/owned.py), the summary line, and how many env values came from the secrets.
-Settings = collections.namedtuple("Settings", "path doc before claims summary from_secrets")
+# record (plasma/owned.py), the summary line, how many env values came from the secrets, and why none did (mcp.secrets_for).
+Settings = collections.namedtuple("Settings", "path doc before claims summary from_secrets held")
 
 
-def settings_document(prof, secrets=None, errors=None, plans=()):
+def _line_pending(ppath):
+    """Whether an --apply would still add the ignore line of the settings file (_hide_local_settings)."""
+    try:
+        return "would add" in lib.ensure_ignored(False, mcp.repo_path(ppath), LOCAL_SETTINGS + "*", True)[1]
+    except lib.Unreadable:  # --apply cannot add it either
+        return False
+
+
+def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
     """What <project>/.claude/settings.local.json should hold, built in memory and written nowhere (write_settings_local
     writes it; the frozen drift row of `plasma doctor` compares it): everything the project says goes there, merged
     into the file. For a claude project carrying `plugins_keep` and/or `skills_keep`, that is:
@@ -493,13 +507,19 @@ def settings_document(prof, secrets=None, errors=None, plans=()):
     prof_env = prof.get("env")
     refs = {k: v for k, v in prof_env.items() if isinstance(v, str) and mcp.VARRE.search(v)} if prof_env else {}
     got = mcp.resolve_secrets(refs, secrets or {}, [], "") if refs else {}
-    from_secrets = len(got)
-    if from_secrets:
+    held = None
+    if got:
         # lib.write_text replaces a link's target, so a planted settings.local.json link, or a
         # .claude that is one, would send the resolved secrets wherever it points (write_codex_project_mcp).
         where = os.path.realpath(slp)
         if where != os.path.join(os.path.realpath(ppath), ".claude", "settings.local.json"):
             return "   ! overrides -> %s NOT written: it resolves to %s" % (lib.short(slp), lib.short(where))
+        _, held = mcp.secrets_for(apply or not _line_pending(ppath), ppath, LOCAL_SETTINGS, secrets, refs)
+        if held:
+            got = {}
+            if errors is not None:
+                errors.append(held)
+    from_secrets = len(got)
     declared = (trim or plans or prof.get("permissions") or prof.get("env") or prof.get("hooks") or prof.get("command_guard")
                 or prof.get("worktree_guard") or prof.get("mcpjson_approved") is not None or prof.get("mcpjson_disabled") is not None
                 or prof.get("enableAllProjectMcpServers") is not None or prof.get("claude_md_excludes") is not None)
@@ -781,7 +801,7 @@ def settings_document(prof, secrets=None, errors=None, plans=()):
     summary = "overrides -> %s (%s%s%s%s%s%s%s)" % (
         slp_short, skill_summary, removed_summary, perm_summary, env_summary, hooks_summary, mcp_summary + excludes_summary,
         pruned_summary)
-    return Settings(slp, sl, sl_before, now, summary, from_secrets)
+    return Settings(slp, sl, sl_before, now, summary, from_secrets, held)
 
 
 LOCAL_SETTINGS = ".claude/settings.local.json"  # as git and .worktreeinclude spell it
@@ -825,44 +845,60 @@ def worktree_include(ctx, prof, windows=None):
     return "   %s.worktreeinclude (+%s)" % ("" if ctx.apply else "would write ", LOCAL_SETTINGS)
 
 
+def _hide_local_settings(prof):
+    """Whether git is made to ignore the settings file and its .bak. Generated, with resolved secrets in it, and its once-ever .bak
+    would be untracked in the project too (#485, #461: apex verify refuses a dirty tree): ONE line in the clone's own
+    .git/info/exclude covers both, for every project (a tracked .gitignore is never edited for them). False where git cannot be made
+    to (an unreadable .gitignore, an unwritable exclude)."""
+    entry, root = LOCAL_SETTINGS + "*", mcp.repo_path(prof["project_path"])
+    try:
+        hidden, gi = lib.ensure_ignored(True, root, entry, True)
+        owned.claim_ignore_line(True, root, entry, gi, True, "settings-local", prof.get("project") or "")
+    except lib.Unreadable:
+        return False
+    return hidden
+
+
 def write_settings_local(ctx, prof, secrets=None, errors=None, plans=()):
     """Owns <project>/.claude/settings.local.json: writes settings_document's document there and records its claims
     (plasma/owned.py). Returns a one-line summary string, or what settings_document returns instead of a document; the `NOT written`
     line too when a link takes the file out of the project, since lib.write_text replaces a link's target."""
-    built = settings_document(prof, secrets, errors, plans)
+    ppath = prof["project_path"]
+    hidden = None
+    # Before the document where a secret may go into it: what it may hold is what git ignores with the line in place.
+    if ctx.apply and any(isinstance(v, str) and mcp.VARRE.search(v) for v in (prof.get("env") or {}).values()) \
+            and not sysutil.leads_out(os.path.join(ppath, ".claude", "settings.local.json"), ppath):
+        hidden = _hide_local_settings(prof)
+    built = settings_document(prof, secrets, errors, plans, ctx.apply)
     if not isinstance(built, Settings):
         return built
-    slp, sl, sl_before, now, summary, from_secrets = built
-    where = sysutil.leads_out(slp, prof["project_path"])
+    slp, sl, sl_before, now, summary, from_secrets, held = built
+    where = sysutil.leads_out(slp, ppath)
     if where:
         return "   ! overrides -> %s NOT written: it resolves to %s" % (lib.short(slp), lib.short(where))
     keep_bak = False
     if ctx.apply:
-        # Generated, with resolved secrets in it, and its once-ever .bak would be untracked in the project too (#485, #461: apex verify
-        # refuses a dirty tree): ONE line in the clone's own .git/info/exclude covers both, for every project (a tracked .gitignore is
-        # never edited for them). Where git cannot be made to ignore them (an unreadable .gitignore, an unwritable exclude), the file is
-        # still written and no .bak is.
-        entry = LOCAL_SETTINGS + "*"
-        try:
-            keep_bak, gi = lib.ensure_ignored(True, prof["project_path"], entry, True)
-            owned.claim_ignore_line(True, prof["project_path"], entry, gi, True, "settings-local", prof.get("project") or "")
-        except lib.Unreadable:
-            keep_bak = False
+        if hidden is None:
+            hidden = _hide_local_settings(prof)
+        keep_bak = hidden and not held  # no .bak where git cannot hide it, nor one that keeps the values this write takes out
     # The file carries resolved secrets from here on, so it is 0600 (mcp.loose_secrets, the rule
     # ~/.claude.json follows): set when written, and corrected when the content is current but the
-    # mode is not, since Claude Code rewrites this file too.
-    loose = [os.path.basename(p) for p in mcp.loose_secrets(slp)] if from_secrets else []
+    # mode is not, since Claude Code rewrites this file too. Where the values stay out, a .bak of an earlier sync may hold them.
+    loose = mcp.loose_secrets(slp) if from_secrets else mcp.loose_files((slp + ".bak",)) if held else []
+    names = ", ".join(os.path.basename(p) for p in loose)
     if lib.dumps(sl) == sl_before and os.path.exists(slp):
         if not loose:
             owned.record(slp, now, ctx.apply)
             return "   %s (already current)" % summary
         if ctx.apply:
-            for p in mcp.loose_secrets(slp):
+            for p in loose:
                 lib.chmod(p, 0o600)
         owned.record(slp, now, ctx.apply)
-        return "   %s (content current, %schmod 600 %s)" % (summary, "" if ctx.apply else "would ", ", ".join(loose))
+        return "   %s (content current, %schmod 600 %s)" % (summary, "" if ctx.apply else "would ", names)
     if ctx.apply:
         lib.write_json(slp, sl, mode=0o600 if from_secrets else ("keep" if os.path.exists(slp) else None), backup=keep_bak)
+        for p in loose:  # without `backup` write_json leaves the .bak's mode
+            mcp.owner_only(p)
         owned.record(slp, now, ctx.apply)
         return "   " + summary
     return "   would write " + summary
@@ -1413,11 +1449,88 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
     return d, notes
 
 
+# What a project has whose file does not say it: skill_keep.common_fields for every project, skill_keep.plugin_fields.PLUGIN for one that
+# lists PLUGIN in `plugins` (it goes first). common_exclude does not reach them. Only these fields may be a default: a hook that reads the
+# project file alone, and what names or shapes the project, would not see one.
+DEFAULT_FIELDS = ("writes_tracked_files", "enableAllProjectMcpServers", "mcpjson_approved", "plugins_keep", "skills_keep", "env", "hooks",
+                  "worktree_guard")
+
+
+def _unnoted(table):
+    """`table` without its `_` notes."""
+    return {k: v for k, v in table.items() if not k.startswith("_")}
+
+
+def _defaults(skill_keep):
+    """(common_fields, {plugin: its plugin_fields}) of `skill_keep`, without notes. A fault in either ends the run here, naming
+    config/plasma.json: laid under a project it would read as the fault of every project file."""
+    def table(where, value):
+        if not isinstance(value, dict):
+            sys.exit("! config/plasma.json: skill_keep.%s is not a JSON object" % where)
+        return _unnoted(value)
+
+    def fields(where, value):
+        out = {k: _unnoted(v) if isinstance(v, dict) else v for k, v in table(where, value).items()}
+        other = [f for f in out if f not in DEFAULT_FIELDS]
+        if other:
+            why = "%s cannot be a default (allowed: %s)" % (other[0], ", ".join(DEFAULT_FIELDS))
+        elif isinstance(out.get("worktree_guard"), dict):
+            why = "worktree_guard is not true or false"
+        else:
+            why = lib.project_error({"project": "default", **out})
+        if not why and not all(_groups_ok(g) for g in out.get("hooks", {}).values()):
+            why = "hooks has an event that is not a list of hook groups"
+        if why:
+            sys.exit("! config/plasma.json: skill_keep.%s: %s" % (where, why))
+        return out
+
+    by_plugin = table("plugin_fields", skill_keep.get("plugin_fields", {}))
+    if by_plugin:
+        from plasma import plugins  # here, not at the top: plasma/plugins.py imports this module's neighbours
+
+        why = next(filter(None, map(plugins.name_error, by_plugin)), None)
+        if why:
+            sys.exit("! config/plasma.json: skill_keep.plugin_fields: %s" % why)
+    return (fields("common_fields", skill_keep.get("common_fields", {})),
+            {name: fields("plugin_fields.%s" % name, value) for name, value in by_plugin.items()})
+
+
+def with_defaults(prof, skill_keep, team=None):
+    """`prof` (a project file's dict, not changed) with the defaults of `skill_keep` under it: a field the file lacks takes the default,
+    `env` is joined key by key (the file's key wins), the `hooks` groups of one event are joined (the file's first, then each listed
+    plugin's, then the common ones, an equal group once), else the file's value stands. `team` is the `plugins` of its shared file. An
+    event the file gives as `[]` is off, so where there are defaults no empty one is kept. A bots file takes nothing."""
+    if lib.is_bots(prof):
+        return prof
+    common, by_plugin = _defaults(skill_keep or {})
+    listed = [n for names in (prof.get("plugins"), team) if isinstance(names, list) for n in names if isinstance(n, str)]
+    d = copy.deepcopy(prof)
+    hooks = prof.get("hooks")
+    off = {event for event, groups in hooks.items() if groups == []} if isinstance(hooks, dict) else set()
+    for row in [by_plugin[n] for n in dict.fromkeys(listed) if n in by_plugin] + [common]:
+        for field, value in copy.deepcopy(row).items():
+            if field not in d:
+                d[field] = value
+            elif field == "env" and isinstance(d[field], dict):
+                d[field] = {**value, **d[field]}
+            elif field == "hooks" and isinstance(d[field], dict):
+                for event, groups in value.items():
+                    have = d[field].setdefault(event, [])
+                    if event not in off and isinstance(have, list):  # not a list: the file's mistake, left as the file has it
+                        have += [g for g in groups if g not in have]
+    if (common or by_plugin) and isinstance(d.get("hooks"), dict):
+        d["hooks"] = {event: groups for event, groups in d["hooks"].items() if groups != []}
+        if not d["hooks"]:
+            del d["hooks"]
+    return d
+
+
 def layered(prof, fn):
-    """`prof` (a project file's dict, as written) with the layers of config/plasma.json's skill_keep on it, computed here at every load and
-    never written back. A project with a shared file is resolved with the fields that file sets and only its own keys keep the result:
-    a key the shared file sets is the team's, whole (the shared file's merge overrides it afterwards). `_skills_written` is the list a person
-    wrote for this project (its extras row, else its skills_keep), before the common skills joined it: unknown_names reads it.
+    """`prof` (a project file's dict, as written) with the layers of config/plasma.json's skill_keep on it, the defaults (with_defaults)
+    first, computed here at every load and never written back. A project with a shared file is resolved with the fields that file sets and
+    only its own keys keep the result: a key the shared file sets is the team's, whole (the shared file's merge overrides it afterwards).
+    `_skills_written` is the list a person wrote for this project (its extras row, else its skills_keep), before the common skills joined
+    it: unknown_names reads it.
     A bots file comes back as it is: it takes nothing from a project, the common tables included."""
     if lib.is_bots(prof):
         return prof
@@ -1425,8 +1538,10 @@ def layered(prof, fn):
     if why:  # a refused shared file: the loader names why, on the project as it is written
         return prof
     shared = shared or {}
+    team = shared.get("plugins")
     shared = {k: v for k, v in shared.items() if k != "plugins"}  # the member's own plugins add to the team's (lib.with_shared)
-    table, written = lib.settings().get("skill_keep") or {}, {**prof, **shared}
+    table = lib.settings().get("skill_keep") or {}
+    written = {**with_defaults(prof, table, team), **shared}
     d, _ = resolve_lists(written, table, fn)
     own = (table.get("extras") or {}).get(fn) or written.get("skills_keep")
     if own:

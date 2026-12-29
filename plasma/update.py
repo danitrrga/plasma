@@ -50,7 +50,6 @@ SHA = re.compile(r"^([0-9a-f]{40})\s+HEAD$", re.M)
 ARCHIVE_URL = re.compile(r"^(https://github\.com/[^/]+/[^/]+)/archive/\{\{ version \}\}\.tar\.gz$")
 PYPI = "https://pypi.org/pypi/%s/json"
 NEWER = "held: pin %s is newer than upstream's latest %s"  # never a downgrade; an archive's commit has no order, so it has none of this
-ARCH = platform.machine()
 ENGINE = "plasma"  # plugin zero: the engine answers to this name beside the plugins
 PINS, LOCK = "config/toolchain.json", "config/plasma.lock.json"  # the two files of the stack that this command writes itself
 CHECK = (("skills", "--apply"), ("sync", "--apply", "--all"), ("doctor",))  # what writes the setup and looks at it
@@ -96,7 +95,7 @@ def wheel_ok(filename, minor, arch=None):
     if len(parts) < 5:
         return False
     pys, abis, plats = (p.split(".") for p in parts[-3:])
-    arch = arch or ARCH
+    arch = arch or platform.machine()
     plat_ok = "any" in plats or any(p.startswith(("manylinux", "linux")) and arch in p for p in plats)
     for py in pys:
         m = re.fullmatch(r"(py|cp)3(\d*)", py)
@@ -308,7 +307,7 @@ def resolve_pip(e, target, days, now):
     fit = [(req, uploaded) for w, req, uploaded in wheels if wheel_ok(w, minor)]
     if not fit:
         return Row(label, "pip", e, "skip", note="held at %s: %s has no wheel for python 3.%d on %s (%d wheel(s))" % (
-            e["version"], latest, minor, ARCH, len(wheels)))
+            e["version"], latest, minor, platform.machine(), len(wheels)))
     if not any(requires_python_ok(req, target) for req, _ in fit):
         return Row(label, "pip", e, "skip", note="held at %s: %s requires python %s, and this is %s" % (
             e["version"], latest, " or ".join(sorted({str(req) for req, _ in fit})), ".".join(map(str, target))))

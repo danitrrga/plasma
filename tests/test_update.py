@@ -43,6 +43,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -239,7 +240,7 @@ def pypi_req(version, req, *files):
 
 def web(sha=NEW, paths=("skills/eng/alpha/SKILL.md", "LICENSE")):
     return {update.PYPI % "PyYAML": pypi("6.0.1", "PyYAML-6.0.1-py3-none-any.whl", "PyYAML-6.0.1.tar.gz"),
-            update.PYPI % "native": pypi("2.0.0", "native-2.0.0-cp314-cp314-manylinux_2_28_%s.whl" % update.ARCH, "native-2.0.0.tar.gz"),
+            update.PYPI % "native": pypi("2.0.0", "native-2.0.0-cp314-cp314-manylinux_2_28_%s.whl" % platform.machine(), "native-2.0.0.tar.gz"),
             update.PYPI % "requests": pypi("2.0.0", "requests-2.0.0-py3-none-any.whl"),
             TOY_URL.replace("{{ version }}", sha): archive(sha, paths)}
 
@@ -638,7 +639,7 @@ def cases(tmp):
     w = World(tmp, "pybump")
     states = w.install_pythons(dict(OLD_PY, **{"3.16.0": [("requests", "2.0.0")]}), reject=("native==2.0.0",))
     pages = web()
-    pages[update.PYPI % "native"] = pypi("2.0.0", "native-2.0.0-cp316-cp316-manylinux_2_28_%s.whl" % update.ARCH)
+    pages[update.PYPI % "native"] = pypi("2.0.0", "native-2.0.0-cp316-cp316-manylinux_2_28_%s.whl" % platform.machine())
     code, out, seen = w.run("update", *w.entries(), "--apply", web_pages=pages, FAKE_LATEST=json.dumps(dict(LATEST, python="3.16.0")))
     want("python 3.15 -> 3.16: exit 0", (code, out[-400:]) if code else code, 0)
     want("python 3.16: the installs ran in the new python, in one call",
@@ -669,8 +670,8 @@ def cases(tmp):
     doc["pip"].append(tool("two", "1.0.0"))
     w = World(tmp, "minor", doc)
     pages = web()
-    pages[update.PYPI % "native"] = pypi("2.0.0", "native-2.0.0-cp316-cp316-manylinux_2_28_%s.whl" % update.ARCH)
-    pages[update.PYPI % "two"] = pypi("2.0.0", "two-2.0.0-cp315-cp315-manylinux_2_28_%s.whl" % update.ARCH)
+    pages[update.PYPI % "native"] = pypi("2.0.0", "native-2.0.0-cp316-cp316-manylinux_2_28_%s.whl" % platform.machine())
+    pages[update.PYPI % "two"] = pypi("2.0.0", "two-2.0.0-cp315-cp315-manylinux_2_28_%s.whl" % platform.machine())
     code, out, _ = w.run("update", "--dry-run", web_pages=pages, FAKE_LATEST=json.dumps(dict(LATEST, python="3.16.0")))
     want("python moving to 3.16: a cp316 wheel is enough, a cp315 one is held",
          (line(out, "pip:native").split()[:4], "held at 1.0.0: 2.0.0 has no wheel for python 3.16" in line(out, "pip:two")),
