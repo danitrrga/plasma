@@ -698,8 +698,8 @@ check("F3: the doctor", row()[0], "PASS")
 code, out = run({"config/b.json": "2\n"})
 check("F3: the next save works", (out.split()[0], w.shows(w.branch(), "config/b.json")), ("saved", "2\n"))
 
-# F4: a commit somebody makes while plasma saves is not undone by plasma's. Before: "F4: their commit stands: got (git show fails
-# or 'saved ...')".
+# F4: a commit somebody makes while plasma saves is not undone by plasma's. Before: "F4: their commit stands: got ('', 'saved
+# config/b.json (committed and pushed)')".
 w = World()
 real_stage = stacksave._stage
 
@@ -718,7 +718,7 @@ stacksave._stage = real_stage
 check("F4: their commit stands", (git(w.stack, "ls-tree", "--name-only", "HEAD", "config/x.json"), out),
       ("config/x.json", "! not saved: the stack got a commit while config/b.json was being saved"))
 
-# F6: a tracked folder that became a file is saved like any other change.
+# F6: a tracked folder that became a file is saved like any other change. Before: "got ('!', ..., [' D skills/x/SKILL.md', '?? skills/x'])".
 w = World(files={"skills/x/SKILL.md": "x\n"})
 
 
@@ -733,7 +733,8 @@ with contextlib.redirect_stdout(out_):
 check("F6: a folder that became a file", (out_.getvalue().split(" ")[0], w.shows("master", "skills/x"), status(w.stack)),
       ("saved", "elsewhere\n", []))
 
-# F7: a staged change whose file went back to HEAD's content is still somebody's.
+# F7: a staged change whose file went back to HEAD's content is still somebody's. Before: "F7: their staged change stays: got (\"plasma's\",
+# 'saved  config/a.json (committed and pushed)')".
 w = World()
 put(w.stack, "config/a.json", "staged by hand\n")
 git(w.stack, "add", "config/a.json")
