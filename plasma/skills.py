@@ -1393,17 +1393,17 @@ def _apply_common(skill_keep, fn, d):
     change descriptions (empty = already in sync)."""
     if fn in (skill_keep.get("common_exclude") or []):
         return []
-    changes = []
+    changes, common = [], _common_names(skill_keep, fn, "common_skills")
 
     # skills -- trimmed projects only. A ["*"] project already keeps every global skill, so unioning names into it adds
     # churn and no capability. A project that trims plugins but has no skills_keep would get every global skill switched
     # off (an empty allowlist is trimming on), so it gets the common skills as its list.
-    if d.get("plugins_keep") and "skills_keep" not in d and lib.common_skills_for(fn, skill_keep):
-        d["skills_keep"] = lib.common_skills_for(fn, skill_keep)
+    if d.get("plugins_keep") and "skills_keep" not in d and common:
+        d["skills_keep"] = common
         changes.append("skills_keep = %s (plugins_keep without skills_keep)" % d["skills_keep"])
     elif "skills_keep" in d and "*" not in (d["skills_keep"] or []):
         changes += _strip_opted_out(skill_keep, fn, d, "skills_keep")
-        want = union(d["skills_keep"], _common_names(skill_keep, fn, "common_skills"))
+        want = union(d["skills_keep"], common)
         if want != d["skills_keep"]:
             changes.append("skills +%s" % sorted(set(want) - set(d["skills_keep"])))
             d["skills_keep"] = want

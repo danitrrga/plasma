@@ -229,6 +229,10 @@ def row_cases():
     want("doctor with a FAIL row", (code, err, fields(lines, 0)[0], fields(lines, 1)[2]),
          (1, None, "PASS", "broken -- fix it | doc: docs/agent-guide.md#doctor-f"))  # 14.5/T3: each FAIL ends with the pointer to its guide section
     want("a PASS row's detail carries no fix", fields(lines, 0)[2], "fine")
+    # A row that skipped something gives no advice about it, with or without the NOT RUN words.
+    # Red on 4bb60b3: "the SKIP row's line = ['SKIP', 's', 'left out here -- install it'], want ['SKIP', 's', 'left out here']".
+    code, lines, err = doctor([("s", lambda: lib.Result("SKIP", "s", "left out here"), "install it")])
+    want("the SKIP row's line", fields(lines, 0), ["SKIP", "s", "left out here"])
     code, lines, err = doctor([("b", boom, "see the error")])
     want("doctor with a raising row", (code, err, fields(lines, 0)), (1, None, ["FAIL", "b", "OSError: unreadable -- see the error | doc: docs/agent-guide.md#doctor-b"]))
     # The command rows are unchanged: exit code 0 is PASS, anything else FAIL with the last line.
