@@ -688,7 +688,7 @@ for first_ever in (True, False):
     if first_ever:
         moved(w, "F5: a push cut off, the first one")
     else:  # plasma did not note its own push: the branch is not where it left it
-        refused_moved(w, "F5: a push cut off on the pull request", ("config/b.json", "2\n"))
+        refused_moved(w, "F5: a push cut off on the pull request", ("config/a.json", "new\n"), ("config/b.json", "2\n"))
 
 # F2: a file with a finding is left out and named with the entry that .gitleaksignore takes; the rest is saved. Before: "F2: the rest
 # is saved: got ('b\n', None), want ('2\n', None)".

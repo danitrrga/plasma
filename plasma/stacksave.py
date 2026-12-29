@@ -27,6 +27,8 @@ SHOWN = 5
 TIMEOUT = 60
 LOCK_WAIT = 60  # for another command's save to end
 MERGED = "its pull request is merged: run `plasma update`, the next save takes this along (an undo has to be made again)"
+MOVED = ("its pull request has other commits now: merge it and run `plasma update`, the next save takes this along "
+         "(an undo has to be made again)")
 GITLEAKS = "gitleaks@8.30.1"  # githooks/gitleaks.sh's
 
 
@@ -458,7 +460,12 @@ def _settle(branch, remote):
     if ref and name:
         prs = json.loads(r.stdout or b"[]")
         there = "%s\trefs/heads/%s" % (ref, name) in listed.splitlines()
-        opened = next((p["url"] for p in prs if p["state"] == "OPEN" and there), None)
+        opened = next((p["url"] for p in prs if p["state"] == "OPEN"), None)
+        # A new branch beside it would forget what it holds: an undo would be lost when it is merged.
+        if opened and not there:
+            if "\trefs/heads/%s\n" % name in listed:
+                raise Unsaved(MOVED)
+            opened = None  # the branch is gone
         # Built on a HEAD that lacks them, the next pull request could silently undo what the merged one changed.
         if not opened and any(p["state"] == "MERGED" and _try("merge-base", "--is-ancestor", p["mergeCommit"]["oid"], "HEAD").returncode
                               for p in prs):
@@ -496,7 +503,10 @@ def _commit(cmd, branch, remote, theirs, paths, say):
         return done + ", not pushed: the branch has no upstream)"
     if not ours:
         return done + ", not pushed: the branch had local commits before)"
-    r = _try("push", "-q", remote, "%s:%s" % (commit, theirs))
+    try:
+        r = _try("push", "-q", remote, "%s:%s" % (commit, theirs))
+    except KeyboardInterrupt:  # the commit is made, and the next save pushes it
+        return done + ", not pushed: interrupted)"
     return done + (", not pushed: %s)" % _said(r) if r.returncode else " and pushed)")
 
 

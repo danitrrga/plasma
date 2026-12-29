@@ -465,7 +465,7 @@ def move_stack(old, new):
     first, so it is not in the way; when the stack does not move after all, its content comes back. A file plasma left there, edited on
     what comes in (plasma/stacksave.py), is put aside the same way and laid on top again."""
     from . import stacksave  # only here: cli imports this module, and a call that saves nothing imports no stacksave
-    aside, again, why = {}, [], "interrupted"
+    aside, modes, why = {}, {}, "interrupted"  # modes: of the carried files, as the move may drop them
     try:
         changed = swap._git(lib.STACK, "diff", "--name-only", "--no-renames", "-z", old, new).split("\0")
         for rel in (PINS, LOCK):
@@ -475,17 +475,20 @@ def move_stack(old, new):
         for rel in stacksave.carried(new):
             path = os.path.join(lib.STACK, rel)
             if rel in changed and not os.path.islink(path) and not os.path.isdir(path):
-                again.append(rel)
                 aside[rel] = content(path)
+                modes[rel] = os.stat(path).st_mode & 0o777 if aside[rel] is not None else None
         if aside:
-            swap._git(lib.STACK, "restore", "--worktree", "--source=" + new, "--", *aside)
+            swap._git(lib.STACK, "restore", "--worktree", "--source=" + new, "--", *aside, GIT_LITERAL_PATHSPECS="1")
         why = swap.move(lib.STACK, old, new)
     except (swap.Refused, stacksave.Unsaved) as e:
         why = str(e)
     finally:
         for rel, data in aside.items():
-            if why or rel in again:
-                put_back(os.path.join(lib.STACK, rel), data)
+            if why or rel in modes:
+                path = os.path.join(lib.STACK, rel)
+                put_back(path, data)
+                if modes.get(rel) is not None:
+                    os.chmod(path, modes[rel])
     return why and '%s. To keep an edit of yours: `git -C "%s" commit -am "my changes"`, and run this again' % (why, lib.STACK)
 
 
