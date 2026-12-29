@@ -98,7 +98,7 @@ def _invoke(hook=False):
     return rc, out.getvalue().splitlines()
 
 
-def run_full(manifest, trusted=False, known=None, hook=False, settings=None):
+def run_full(manifest, trusted=False, known=None, hook=False, settings=None, config_text=None):
     """main() against a fresh toy CODEX_HOME; manifest None means no hooks.json at all.
     known: raw text of the known-empty file, or None for none. settings: raw text of a toy project's
     settings.local.json (the project opts in to claude-mem-lite), or None for the one default project,
@@ -107,7 +107,8 @@ def run_full(manifest, trusted=False, known=None, hook=False, settings=None):
     home = sandbox.mkdtemp("memdoctor-test-")
     hooks = os.path.join(home, "hooks.json")
     config = os.path.join(home, "config.toml")
-    write(config, '[hooks.state]\n%s = "x"\n' % json.dumps("%s:session_start:0:0" % hooks) if trusted else "")
+    write(config, config_text if config_text is not None else
+          '[hooks.state]\n%s = "x"\n' % json.dumps("%s:session_start:0:0" % hooks) if trusted else "")
     if manifest is not None:
         write(hooks, manifest)
     knownf = os.path.join(home, "known.json")
@@ -536,7 +537,16 @@ def main():
             failures.append("unreadable manifest, %s: exit %s, output %r" % (label, rc, " | ".join(lines)))
     harness(True)
 
-    cases = [6]
+    # A config.toml that cannot be read is a FAIL that names it, never a PASS over no records. Red on ffd37099: "config.toml that does
+    # not parse: exit 0, ['  PASS  codex-trust        no hook trust records in ... (0 examined)']" (codex_harness off).
+    harness(False)
+    rc, lines = run_full(None, config_text="[hooks.state\n")
+    trust = [l for l in lines if "codex-trust" in l]
+    if rc != 1 or not has(lines, "FAIL", "codex-trust", "config.toml unreadable") or any(l.lstrip().startswith("PASS") for l in trust):
+        failures.append("config.toml that does not parse: exit %s, %r" % (rc, trust))
+    harness(True)
+
+    cases = [8]
 
     def both(label, fail_name, fail_text, **kw):
         """The same input twice. A normal run exits 1 with the FAIL line. --hook exits 0, never
