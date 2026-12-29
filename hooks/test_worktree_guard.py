@@ -372,6 +372,16 @@ WT_BLOCK = [
     bash("echo x # note \\\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     bash("[[ $x =~ (#[0-9]) ]] && rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     bash("echo $'it\\'s'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    # A cd ends with the subshell, substitution or nested shell it is in, counts inside it, and braces keep it.
+    bash("cd %s; (cd %s && ls); rm f" % (MAIN, WT)) + ("outside this worktree",),
+    bash("(cd apps && ls); rm ../f") + ("outside this worktree",),
+    bash("true | (cd %s; rm f)" % MAIN) + ("outside this worktree",),
+    bash("bash -c 'cd %s && touch f'" % MAIN) + ("outside this worktree",),
+    bash("echo $(cd %s && touch f)" % MAIN) + ("outside this worktree",),
+    bash("echo \"$(cd %s; touch f)\"" % MAIN) + ("outside this worktree",),
+    bash("echo `cd %s && touch f`" % MAIN) + ("outside this worktree",),
+    bash("{ cd %s; }; rm f" % MAIN) + ("outside this worktree",),
+    bash("(cd %s && ls) > %s/f" % (WT, MAIN)) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -441,6 +451,9 @@ LOCATION_ALLOW = [
     ("D=%s; git worktree add \"$D/agent-e\" -b e" % J(MAIN, ".claude", "worktrees"), False),
     # Unknown in the last name only: the folder is known, and judged.
     ("git worktree add \"%s/agent-$WTGUARD_NEVER_SET\"" % J(MAIN, ".claude", "worktrees"), False),
+    # A relative target is read from the cd of its own nested shell or subshell.
+    ("sh -c 'cd %s; git worktree add .claude/worktrees/agent-s -b s'" % MAIN, False),
+    ("(cd %s; git worktree add .claude/worktrees/agent-s -b s)" % MAIN, False),
 ]
 
 # worktree_dirs: project `toy` adds PARKED, so a worktree may go directly under it, never deeper.
@@ -579,6 +592,15 @@ WT_ALLOW = [
     bash("echo x # it's; rm %s/AGENTS.md" % MAIN),
     bash("echo 'a # b' ${#x} $# a#b > out # > %s/f" % MAIN),
     bash("git commit -m \"$(cat <<'EOF'\nfix: x > %s/y\nEOF)\"" % MAIN),
+    # The same shapes writing inside the worktree: after the subshell, and in the redirect of the group itself.
+    bash("(cd %s && git log -1); echo x > out.txt" % MAIN),
+    bash("(cd %s); echo x > f" % MAIN),
+    bash("(cd %s && ls) > out.txt" % MAIN),
+    bash("cd apps; (cd .. && ls); touch ../f"),
+    bash("cd %s && x=$(cd %s && echo y > f)" % (MAIN, WT)),
+    bash("cd %s && bash -c 'cd %s && echo x > f'" % (MAIN, WT)),
+    bash("bash -c 'cd %s && ls' && echo x > f" % MAIN),
+    bash("echo $(cd %s && ls) `cd %s`; echo x > f" % (MAIN, MAIN)),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
