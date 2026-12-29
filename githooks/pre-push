@@ -3,7 +3,7 @@
 # commit made with --no-verify is caught here. Every pushed ref, new on the remote or not, checks the
 # commits reachable from the pushed tip that the remote pushed to does not advertise (git ls-remote).
 # A range from the remote's old sha would re-scan what a merged-in default branch already made public.
-# A branch deletion is not checked.
+# The name of the pushed ref is checked too. A branch deletion is not checked.
 # The engine is found from this file's own folder, never from the repository the hook was started in: core.hooksPath is absolute, and a
 # linked worktree (the docs branch's) has no bin/plasma. `top` is the repository being committed to or pushed from.
 # A push to the docs branch, apex-docs, is also scanned for secrets with gitleaks: it has no pull request, so no CI reads it first.
@@ -58,11 +58,11 @@ while read -r local_ref local_sha remote_ref _remote_sha; do
     # The docs branch lints in docs mode: a bare date is not flagged there; every other pattern is.
     docs=
     [ "$remote_ref" = refs/heads/apex-docs ] && docs=--docs
-    "$py" $pyflag -P "$plasma" lint $docs --root "$top" --range "remote:$2..$local_sha" || lint=1
+    "$py" $pyflag -P "$plasma" lint $docs --root "$top" --range "remote:$2..$local_sha" --ref="$remote_ref" || lint=1
     [ -z "$docs" ] || secrets "$2" "$local_sha" || rc=1
 done
 if [ "$lint" -ne 0 ]; then
     rc=1
-    echo "pre-push: refused: personal data in the commits being pushed, listed above" >&2
+    echo "pre-push: refused: personal data in what is being pushed, listed above" >&2
 fi
 exit "$rc"
