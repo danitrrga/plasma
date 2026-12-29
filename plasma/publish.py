@@ -308,7 +308,7 @@ def source_staged(root=None):
 
 
 def source_all(root=None):
-    items, deleted = [], None
+    items, deleted, left_out = [], None, 0
     for p in engine_files(root):
         full = os.path.join(root or lib.ROOT, p)
         if os.path.islink(full):
@@ -319,6 +319,9 @@ def source_all(root=None):
             deleted = set(nul_list(git(["ls-files", "-d", "-z"], root=root))) if deleted is None else deleted
             if p not in deleted:
                 raise CheckError("%s is tracked and not deleted, but there is no file to read (a sparse checkout), so it was not checked" % p)
+            left_out += 1
+    if left_out:  # on Windows git also calls a name the system cannot open deleted
+        print("lint: %d tracked file(s) left out as deleted, so not checked" % left_out)
     return items, 0
 
 
