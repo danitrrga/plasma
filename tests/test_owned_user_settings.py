@@ -293,6 +293,63 @@ line = run(h)
 check("a claimed rule the user already removed: no crash, the file is as the user left it",
       not line.startswith("raised") and doc()["permissions"]["deny"] == ["Read(/a/**)"], line)
 
+# 11. A plain key or env key taken out of user_settings leaves the file while it still holds what plasma wrote. Red before:
+# "FAIL a key taken out of user_settings leaves the file -- ..." with model still 'sonnet' and env X still '1'.
+DECLARED = {"model": "sonnet", "keptKey": True, "env": {"X": "1", "Y": "2"}}
+LESS = {"keptKey": True, "env": {"Y": "2"}}
+h = world(DECLARED, seed={"theme": "dark", "env": {"MINE": "m"}})
+run(h)
+h = world(LESS, keep=True)
+line = run(h)
+d = doc()
+check("a key taken out of user_settings leaves the file", "model" not in d and "X" not in d["env"], (line, d))
+check("the declared ones and the user's own stay", d["keptKey"] is True and d["theme"] == "dark" and d["env"] == {"Y": "2", "MINE": "m"}, d)
+check("the run says which went, without their values", "model" in line and "env X" in line and "sonnet" not in line, line)
+check("their claims are gone", ("key", ("model",)) not in claimed() and ("key", ("env", "X")) not in claimed()
+      and ("key", ("env", "Y")) in claimed(), sorted(claimed()))
+line = run(h)
+check("the run after it is already current", "already current" in line and "!" not in line, line)
+
+# An env that this leaves empty goes; one that was empty already is not plasma's.
+run(world({"env": {"X": "1"}}))
+line = run(world({}, keep=True))
+check("an env left empty goes", "env" not in doc(), (line, doc()))
+line = run(world({}, seed={"env": {}}))
+check("an env that was empty before stays", doc()["env"] == {}, (line, doc()))
+
+# A value changed by hand stays and is named.
+run(world(DECLARED))
+d = doc()
+d["model"], d["env"]["X"] = "opus", "by hand"
+lib.write_json(SETTINGS, d)
+line = run(world(LESS, keep=True))
+d = doc()
+check("a value changed by hand stays", d["model"] == "opus" and d["env"]["X"] == "by hand", (line, d))
+check("and is named, once per key", [l.split("json: ")[1] for l in line.splitlines() if l.lstrip().startswith("!")]
+      == ["model was edited, left in place", "env X was edited, left in place"], line)
+
+# A claim of another part of the file is not this pruning's.
+h = world({}, seed={"theme": "dark"})
+owned.record(SETTINGS, [owned.claim("key", ["theme"], "dark", "core")], True, part="toy")
+line = run(h)
+check("a claim with a part takes nothing out", doc().get("theme") == "dark", (line, doc()))
+
+# A typing mistake deletes nothing: the file keeps its bytes, the claims stay, one "!" line, and the next good sync still knows them.
+# Red before: "FAIL user_settings ...: one '!' line" (the line spoke of the deny rules alone) and "... the claims stay".
+for wrong, level in ((["x"], "user_settings"), ({"model": "sonnet", "keptKey": True, "env": ["X"]}, "user_settings.env"),
+                     ({"model": "sonnet", "keptKey": True, "env": None}, "user_settings.env")):
+    run(world(DECLARED))
+    before, keys = open(SETTINGS, "rb").read(), {k for k in claimed() if k[0] == "key"}
+    for again in ("", ", once more"):
+        line = run(world(wrong, keep=True))
+        said = [l for l in line.splitlines() if l.lstrip().startswith("!")]
+        check("%s = %r%s: the file keeps its bytes" % (level, wrong, again), open(SETTINGS, "rb").read() == before, (line, doc()))
+        check("%s = %r%s: the claims stay" % (level, wrong, again), {k for k in claimed() if k[0] == "key"} == keys and len(keys) == 4,
+              sorted(claimed()))
+        check("%s = %r%s: one '!' line" % (level, wrong, again), len(said) == 1 and "%s is not an object" % level in said[0], line)
+    line = run(world(LESS, keep=True))
+    check("%s = %r: the next good sync takes out what is gone" % (level, wrong), "model" not in doc() and "X" not in doc()["env"], (line, doc()))
+
 sandbox.cleanup(bool(failures))
 print("%d checks, %d failed" % (n_checks[0], len(failures)))
 sys.exit(1 if failures else 0)

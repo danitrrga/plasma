@@ -74,7 +74,7 @@ def windows_rows():
         importlib.reload(hooks)
         # The rows written, and every integration's code row written or not (off Linux the consent row is not:
         # lib.LINUX_ONLY_INTEGRATIONS): the form is what is checked.
-        return {row[3]: row for row in [r for r in hooks._CODE_ROWS if hooks._integrations(r[3])] + list(hooks.USER_HOOKS)}
+        return {row[3]: row for row in [r for r in hooks._CODE_ROWS if r[3] in hooks.ROW_INTEGRATION] + list(hooks.USER_HOOKS)}
     finally:
         sysutil.WINDOWS = saved
         importlib.reload(hooks)

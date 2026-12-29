@@ -406,8 +406,66 @@ def pinned_asset_cases():
         svg = ("<svg><text>" + HOME_DIR + "alice</text></svg>\n").encode()
         publish.PUBLIC_ASSETS = {"docs/assets/x.svg": hashlib.sha256(svg).hexdigest()}
         want("a pinned SVG is still scanned", [r for _, r, _ in publish.scan("docs/assets/x.svg", svg, None)], ["home path"])
+        pinned_board_cases(publish)
     finally:
         publish.PUBLIC_ASSETS = saved
+
+
+# A pinned design board: a drawing of more than 1 MiB whose pictures a person looked at. The pin waives the image rule and the size
+# rule, and the private list does not read its picture data, random letters a short word turns up in; its text is still read. Red
+# before the pin did that: "a pinned board: no size rule, no private list over its picture data = ['private list', 'size'], want []",
+# "a pinned picture file is picture data as a whole = ['private list'], want []", "lint of a pinned board over the size limit = 1, want 0".
+def pinned_board_cases(publish):
+    import argparse
+    import contextlib
+    import hashlib
+    import io
+    import re
+    deny = [(1, re.compile("zzforbidden", re.I))]
+    rules = lambda path, data: sorted(r for _, r, _ in publish.scan(path, data, deny))
+    pin = lambda path, data: setattr(publish, "PUBLIC_ASSETS", {path: hashlib.sha256(data).hexdigest()})
+    board = ('{"text": "fine", "files": {"1": {"dataURL": "data:image/png;base64,zzforbidden' + "A" * publish.MAX_BYTES + '"}}}\n').encode()
+    pin("b/x.excalidraw", board)
+    want("a pinned board: no size rule, no private list over its picture data", rules("b/x.excalidraw", board), [])
+    want("the same bytes at another path", rules("b/y.excalidraw", board), ["binary asset", "private list", "size"])
+    want("one changed byte at the pinned path", rules("b/x.excalidraw", board + b" "), ["binary asset", "private list", "size"])
+    # A drawing that holds a picture is an image, however small: a screenshot in it is read by no rule.
+    small = '{"files": {"1": {"dataURL": "data:image/png;base64,AAAA"}}}\n'
+    # However the picture is written: red with a search for the bytes "data:image/", "= [], want ['binary asset']" for each of these.
+    for what, data in (("plain", small.encode()), ("with an escaped slash", small.replace("image/", "image\\/").encode()),
+                       ("in capitals", small.replace("data:image", "DATA:IMAGE").encode()), ("in UTF-16", small.encode("utf-16")),
+                       ("of no image type", small.replace("image/png", "application/octet-stream").encode()),
+                       ("that cannot be read", b'{"files": {')):
+        want("a small unpinned board %s" % what, rules("b/y.excalidraw", data), ["binary asset"])
+    want("a drawing whose words only name a data URL", rules("b/y.excalidraw", b'{"text": "data:image/png", "files": {}}\n'), [])
+    want("a small unpinned drawing without one", rules("b/y.excalidraw", b'{"text": "fine"}\n'), [])
+    for path, data in (("b/x.excalidraw", b'{"files": {"1": {"dataURL": "data:image/png;base64,AAAA"}}, "text": "zzforbidden"}\n'),
+                       ("b/x.svg", b'<svg><image href="data:image/png;base64,AAAA"/><text>zzforbidden</text></svg>\n')):
+        pin(path, data)
+        want("a private word after a picture on its line, pinned %s" % path, rules(path, data), ["private list"])
+    for what, put, rule in (("the private list", "zzforbidden", "private list"), ("a key", "ghp_" + "a1B2" * 9, "GitHub token"),
+                            ("a home path", HOME_DIR + "alice", "home path")):
+        text = board.replace(b'"fine"', ('"%s"' % put).encode())
+        pin("b/x.excalidraw", text)
+        want("%s in the text of a pinned board is still found" % what, rules("b/x.excalidraw", text), [rule])
+    png = b"\x89PNG zzforbidden"
+    pin("b/x.png", png)
+    want("a pinned picture file is picture data as a whole", rules("b/x.png", png), [])
+    want("the same picture file unpinned", rules("b/y.png", png), ["binary asset", "private list"])
+    pin("b/zzforbidden.png", b"\x89PNG")
+    want("the path of a pinned picture file is still read", rules("b/zzforbidden.png", b"\x89PNG"), ["private list"])
+    # The lint itself reads through it: a pinned board over the size limit passes, an unpinned one does not.
+    root = os.path.join(TMP, "boards")
+    os.makedirs(root)
+    with open(os.path.join(root, "x.excalidraw"), "wb") as f:
+        f.write(board)
+    for argv in (["git", "init", "-q"], ["git", "add", "x.excalidraw"]):
+        want("boards repo: %s" % argv[1], run(argv, root)[0], 0)
+    args = argparse.Namespace(root=root, staged=True, all=False, message=None, issue=None, range=None, ref=None, docs=True)
+    for what, pins, code in (("a pinned board", {"x.excalidraw": hashlib.sha256(board).hexdigest()}, 0), ("an unpinned one", {}, 1)):
+        publish.PUBLIC_ASSETS = pins
+        with contextlib.redirect_stdout(io.StringIO()):
+            want("lint of %s over the size limit" % what, publish.cmd_lint(args), code)
 
 
 # --- 1b2. the website's written pages show made-up computers, and its lockfile holds random digests. Under apps/webpage, and for
