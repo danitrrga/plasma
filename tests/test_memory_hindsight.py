@@ -192,6 +192,26 @@ want("no client: that line says what the next sync needs and what it takes out",
      [("config/mcp-registry.json" in l, "takes out" in l and "intended" in l) for l in out if INSTALL in l], [(True, True)])
 want("no client: that line is NOT RUN, NOT ARMED", [l for l in out if INSTALL in l and lib.NOT_ARMED.strip() in l] != [], True)
 
+# --- a project env that disagrees with the field is refused by the key's name, without either value
+# Red: "a disagreeing token: neither value is printed -- got ['toy-literal-token'], want []".
+def project_env(w, env):
+    project_file(w, FIELD)
+    path = os.path.join(w["stack"], "config", "projects", "hs.claude.json")
+    doc = read(path)
+    doc["env"] = env
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+
+
+w = world(os.path.join(tmp, "f"), None)
+project_env(w, {"HINDSIGHT_API_TOKEN": "toy-literal-token"})
+code, out = sync(w)
+want("a disagreeing token: the key is named", any("HINDSIGHT_API_TOKEN" in l and "remove the line" in l for l in out), True)
+want("a disagreeing token: neither value is printed", [v for v in ("toy-literal-token", "toy-token-value") if any(v in l for l in out)], [])
+project_env(w, {"HINDSIGHT_API_URL": port_url})
+code, out = sync(w)
+want("an env line that agrees with the field: sync exits 0", code, 0)
+
 # --- the line says it is the project's field that the refusal names
 w = world(os.path.join(tmp, "d"), None)
 doc = read(os.path.join(w["stack"], "config", "plasma.json"))

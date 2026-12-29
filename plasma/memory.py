@@ -90,7 +90,7 @@ def derive_hindsight(prof, project_file):
     if "token" in mem:
         want["HINDSIGHT_API_TOKEN"] = mem["token"]
     env = dict(prof.get("env") or {})
-    errs = ["%s declares %s = %s but its memory field says %s -- remove the line from the project" % (where, k, env[k], v)
+    errs = ["%s declares %s with another value than its memory field -- remove the line from the project" % (where, k)  # no value: k may be the token
             for k, v in want.items() if k in env and env[k] != v]
     if errs:
         return errs

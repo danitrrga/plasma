@@ -10,8 +10,9 @@ manifest instead of git carrying it (.apex/durable/toolchain-design.md section 3
    "repo": "https://github.com/owner/some-skills", "license_file": "LICENSE", "why": "..."}
 
 An entry with a `group` is a suite: its `path` is the archive folder whose folders are the skills, they land in skills/<group>/<skill>, the
-folders its `with` list names (a suite's tools/) land beside them, and the NOTICE.md goes in skills/<group>/. Only what the pin put there is
-its own: a skill of the owner's in the same group folder is never compared, rewritten or removed.
+folders its `with` list names (a suite's tools/) land beside them, and the NOTICE.md goes in skills/<group>/, naming those folders. Only what
+the pin put there is its own: a skill of the owner's in the same group folder is never compared, rewritten or removed, and one under a name
+the archive takes later is reported and the pin writes nothing until it is renamed. A folder the archive drops goes with the pin.
 
   {"name": "marketing-suite", "group": "marketing", "source": "http:some-suite", "path": "skills", "with": ["tools"], ...}
 
@@ -28,7 +29,7 @@ import re
 import stat
 import sys
 
-from plasma import lib, toolchain
+from plasma import lib, sysutil, toolchain
 
 NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -94,12 +95,26 @@ def read_tree(base):
     return out
 
 
-def render_notice(e, commit, licence):
-    """NOTICE.md: where the copy is from, that it is unchanged, and the licence text of the archive. The first line
+def folder_line(e):
+    """The start of the line of a suite's NOTICE.md that names what the pin put in its group's folder."""
+    return "Folders of the pin %s: " % e["name"]
+
+
+def render_notice(e, commit, licence, folders):
+    """NOTICE.md: where the copy is from, that it is unchanged, a suite's folders, and the licence text of the archive. The first line
     is the form plasma lock reads (lockfile.notice)."""
     where = e["path"] or "the whole repository"
+    listed = "%s%s\n" % (folder_line(e), ", ".join(sorted(folders))) if "group" in e else ""
     return ("From %s at commit %s, %s.\n\nUnchanged: every file is byte-identical to that commit; this NOTICE.md is the only "
-            "addition.\n\n%s" % (e["repo"], commit, where, licence if "license_file" in e else "Licence: %s\n" % e["license"])).encode("utf-8")
+            "addition.\n%s\n%s" % (e["repo"], commit, where, listed, licence if "license_file" in e else "Licence: %s\n" % e["license"])).encode("utf-8")
+
+
+def recorded(e, notice):
+    """The folders the NOTICE.md on disk says this pin put in its group: none for no line, or another pin's."""
+    for line in notice.decode("utf-8", "replace").splitlines()[3:4]:  # its own place, ahead of any licence text
+        if line.startswith(folder_line(e)):
+            return set(line[len(folder_line(e)):].split(", "))
+    return set()
 
 
 def plan(e):
@@ -137,7 +152,7 @@ def plan(e):
     odd = sorted(t for t in tops(want) if not NAME.fullmatch(t) or t in (".", "..")) if "group" in e else []
     if odd:
         return None, None, "the suite holds a name that no skill can have: %s" % ", ".join(map(repr, odd))
-    want["NOTICE.md"] = render_notice(e, e["tool"]["version"], licence)
+    want["NOTICE.md"] = render_notice(e, e["tool"]["version"], licence, tops(want))
     return want, modes, None
 
 
@@ -147,7 +162,19 @@ def tops(want):
 
 
 def write(dest, want, have, modes):
-    for rel, data in want.items():
+    # removals first: a rename of case alone is one file on Windows and macOS, and a file that became a folder is in the way
+    for rel in have.keys() - want.keys():
+        path = os.path.join(dest, rel)
+        lib.check_store_write(path)
+        os.remove(path)
+        lib.record("unlink", path)
+        folder = os.path.dirname(path)
+        while folder != dest and not os.listdir(folder):
+            os.rmdir(folder)
+            lib.record("unlink", folder)
+            folder = os.path.dirname(folder)
+    # then NOTICE.md: its folder line claims a new folder before the folder exists, or a cut-short run leaves one that looks the owner's
+    for rel, data in sorted(want.items(), key=lambda item: item[0] != "NOTICE.md"):
         if have.get(rel) != data:
             path = os.path.join(dest, rel)
             lib.check_store_write(path)
@@ -157,10 +184,6 @@ def write(dest, want, have, modes):
             if rel in modes:
                 os.chmod(path, modes[rel])
             lib.record("wrote", path)
-    for rel in have.keys() - want.keys():
-        lib.check_store_write(os.path.join(dest, rel))
-        os.remove(os.path.join(dest, rel))
-        lib.record("unlink", os.path.join(dest, rel))
 
 
 def main(argv):
@@ -183,7 +206,15 @@ def main(argv):
         dest = os.path.join(lib.STACK, "skills", *e.get("group", e["name"]).split("/"))
         have = read_tree(dest) if os.path.isdir(dest) else {}
         if "group" in e:
-            have = {rel: data for rel, data in have.items() if rel.split(os.sep)[0] in tops(want)}
+            old = recorded(e, have.get("NOTICE.md", b""))
+            known = {sysutil.canonical(t) for t in old}  # an upstream rename of case alone is still the pin's folder
+            taken = sorted(t for t in tops(want) - {"NOTICE.md"} if old and sysutil.canonical(t) not in known and os.path.lexists(os.path.join(dest, t)))
+            if taken:
+                print("! %s: skills/%s already holds %s, which this pin did not put there and the archive now names -- nothing written; "
+                      "rename yours" % (e["name"], e["group"], ", ".join(taken)))
+                failed = 1
+                continue
+            have = {rel: data for rel, data in have.items() if rel.split(os.sep)[0] in tops(want) | old}
         diff = [("would change" if not apply else "changed", sorted(r for r in want if r in have and have[r] != want[r])),
                 ("missing", sorted(want.keys() - have.keys())), ("extra", sorted(have.keys() - want.keys()))]
         if not have:

@@ -657,12 +657,13 @@ def a_not_empty(w):
 
 
 def a_link(w):
-    """A link in the folder's place is refused, never written through."""
+    """A link in the folder's place, a Windows junction too, is refused, never written through.
+    Red on Windows with a junction: "link: refused -- exit 0"."""
     elsewhere = os.path.join(w.top, "elsewhere")
     os.makedirs(elsewhere)
     try:
-        os.symlink(elsewhere, w.project(), target_is_directory=True)
-    except (OSError, NotImplementedError) as e:
+        dirlink(w.project(), elsewhere)
+    except (OSError, NotImplementedError, subprocess.CalledProcessError) as e:
         NOT_RUN.append("a link as the project's folder (this account cannot make a link: %s)" % e)
         return
     code, out = w.plasma("project", "add", "myapp", "--template", "python", "--apply")
@@ -738,10 +739,67 @@ def a_names(w):
     check("names: nothing written", w.fingerprint() == before, "changed: %s" % left_behind(before, w.fingerprint()))
 
 
+def a_outside_world(w):
+    """A toy HOME adopts a folder of its own world only, in the plan too (the world's own folder is `a_adopt`).
+    Red: "outside the world : refused -- exit 0: == plugin setup == ..."; "outside the world: nothing written" -- the world held
+    config/projects/myapp.claude.json."""
+    d = os.path.join(sandbox.mkdtemp("new-outside-"), "myapp")
+    write(os.path.join(d, "README.md"), "not of this world\n")
+    before = w.fingerprint()
+    for extra in ((), ("--apply",)):
+        code, out = w.plasma("project", "add", d, "--no-guard", "--no-guard-reason", "toy", *extra)
+        check("outside the world %s: refused" % " ".join(extra), code == 1 and "outside its world" in out, "exit %d: %s" % (code, tail(out)))
+    check("outside the world: nothing written", w.fingerprint() == before and w.project_file() is None and os.listdir(d) == ["README.md"],
+          "folder %s, world %s" % (os.listdir(d), left_behind(before, w.fingerprint())))
+
+
+def a_checkout_in_another_case(w):
+    """Where the file system reads any case, --path in another case of the checkout is still inside it (another folder beside it is not).
+    Windows' realpath gives the disk's case, so only macOS can fail the first row on a byte-wise compare."""
+    if sys.platform not in ("win32", "darwin"):
+        return
+    code, out = w.plasma("project", "add", "myapp", "--template", "python", "--path", w.root.upper())
+    check("the checkout in another case: refused", code == 2 and "inside the plasma checkout" in out, "exit %d: %s" % (code, tail(out)))
+    code, out = w.plasma("project", "add", "myapp", "--template", "python", "--path", w.projects.upper())
+    check("another folder in another case: planned", code == 0, "exit %d: %s" % (code, tail(out)))
+
+
+def dirlink(link, target):
+    """A Windows junction (no privilege needed), elsewhere a symbolic link."""
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "mklink", "/J", link, target], check=True, capture_output=True)
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def a_shared_leads_out(w):
+    """--team writes the shared file inside the project: a .claude that is a link out of it is refused and nothing is written, one that
+    links to a folder of the project is written through.
+    Red: "shared file behind a link out: refused -- exit 1: sync plasma sync --apply myapp exited 1: ... leaves the project (a link
+    out of it?)"; "nothing written -- elsewhere holds ['plasma-project.json']"."""
+    d, elsewhere = w.existing(), os.path.join(w.top, "elsewhere")
+    os.makedirs(elsewhere)
+    link = os.path.join(d, ".claude")
+    dirlink(link, elsewhere)
+    code, out = w.plasma("project", "add", d, "--team", "--apply")
+    check("shared file behind a link out: refused", code == 2 and "through a link" in out, "exit %d: %s" % (code, tail(out)))
+    check("shared file behind a link out: nothing written", os.listdir(elsewhere) == [] and w.project_file() is None,
+          "elsewhere holds %s, project file %s" % (os.listdir(elsewhere), w.project_file()))
+    w2 = World("w2")
+    try:
+        d = w2.existing()
+        os.makedirs(os.path.join(d, "dotclaude"))
+        dirlink(os.path.join(d, ".claude"), os.path.join(d, "dotclaude"))
+        code, out = w2.plasma("project", "add", d, "--team")
+        check("shared file behind a link inside the project: planned", code == 0, "exit %d: %s" % (code, tail(out)))
+    finally:
+        w2.close()
+
+
 # Each control breaks one line of the world's engine copy (plasma/new.py) and the case must then fail: a check that cannot fail proves nothing.
 CONTROLS = [
     ("not empty", a_not_empty, ("plasma/new.py", "        if os.listdir(target):", "        if False:")),
-    ("link", a_link, ("plasma/new.py", "    if os.path.islink(target):", "    if False:")),
+    ("link", a_link, ("plasma/new.py", "    if sysutil.canonical(os.path.realpath(target)) != sysutil.canonical(target):", "    if False:")),
     ("GIT_DIR", a_git_dir, ("plasma/new.py", "capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)\n    except FileNotFoundError:",
                            "capture_output=True, **lib.GIT_TEXT)\n    except FileNotFoundError:")),
     ("rollback", a_rollback, ("plasma/new.py", "                    complete = rollback(undo)\n                    raise", "                    complete = True\n                    raise")),
@@ -782,7 +840,8 @@ def main():
                       ("no command guard", a_no_command_guard), ("no guard keeps the guard", a_no_guard_keeps_command_guard), ("a default guard", a_default_guard), ("a refused guard", a_refused),
                       ("a policy that blocks the gate", a_blocked_policy),
                       ("a folder that is not empty", a_not_empty), ("an empty folder", a_empty_folder), ("a link", a_link), ("GIT_DIR", a_git_dir), ("a failed step", a_rollback),
-                      ("the lock", a_lock), ("names and paths", a_names)):
+                      ("the lock", a_lock), ("names and paths", a_names), ("outside the world", a_outside_world),
+                      ("the checkout in another case", a_checkout_in_another_case), ("a shared file that leads out", a_shared_leads_out)):
         w = World("w")
         try:
             fn(w)
