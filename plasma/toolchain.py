@@ -201,7 +201,9 @@ def tool_run(argv, timeout, cwd=None, env=None, pipe=subprocess.PIPE):
     """(exit code, stdout, last three lines of stderr) of argv (in `env`, when given); a command that cannot run is (None, "", why). Three,
     because mise ends its errors with a line of noise and the reason is the one before. Windows finds a mise.cmd only by its full path."""
     try:
-        r = subprocess.run([sysutil.which(argv[0]) or argv[0]] + argv[1:], stdin=subprocess.DEVNULL, stdout=pipe, stderr=pipe, text=True, timeout=timeout, cwd=cwd, env=env)
+        # mise and git write UTF-8 to a pipe, and the code page of Windows is not that: a home with a non-ASCII name was read wrong
+        r = subprocess.run([sysutil.which(argv[0]) or argv[0]] + argv[1:], stdin=subprocess.DEVNULL, stdout=pipe, stderr=pipe, encoding="utf-8",
+                           errors="replace", timeout=timeout, cwd=cwd, env=env)
     except (OSError, subprocess.TimeoutExpired) as e:
         if getattr(e, "winerror", None) == sysutil.WINERROR_APP_CONTROL:
             return None, "", "%s: %s" % (type(e).__name__, sysutil.app_control_why(argv[0]))
