@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""A project in a folder named with accents, and an ignore file with Windows line ends: where plasma's ignore line lands, which
+bytes change, and that printing such a path into a pipe never stops a run.
+
+Each case runs plasma.lib in a child WITHOUT PYTHONUTF8 (tests/sandbox.py sets it, which hid the fault), in a toy HOME, over a
+toy repository.
+
+Red on 4bb60b3, on Windows:
+  "FAIL Índice: the ignore line lands in the project's own info/exclude -- AttributeError: 'NoneType' object has no attribute 'rstrip'"
+  "FAIL José: the ignore line lands in the project's own info/exclude -- made beside it: ['JosÃ©']"
+  "FAIL CRLF .gitignore: one line added, every other byte as it was -- b'one\\ntwo\\n.codex/\\n'"
+  "FAIL CRLF info/exclude: one line added, every other byte as it was -- b'one\\ntwo\\n/.codex/\\n'"
+  "FAIL a letter the pipe's encoding has none for is printed, not a traceback -- UnicodeEncodeError: 'charmap' codec can't encode ..."
+"""
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402
+
+failures = []
+
+# The child: ensure_ignored for the project argv[2], whose .gitignore the repo owns or not (argv[3]); its answer as ASCII JSON.
+CHILD = """import json, sys
+sys.path.insert(0, sys.argv[1])
+from plasma import lib
+print(json.dumps(lib.ensure_ignored(True, sys.argv[2], ".codex/", sys.argv[3] == "owned")))
+"""
+
+
+def check(label, ok, detail=""):
+    if not ok:
+        failures.append(label)
+        print("FAIL %s -- %s" % (label, detail))
+
+
+def child(home, code, *args, **env):
+    e = sandbox.bare_env(home, home, **env)
+    del e["PYTHONUTF8"]
+    return subprocess.run([sys.executable, "-c", code, sandbox.PLASMA] + list(args), env=e, capture_output=True, timeout=60)
+
+
+def last_line(r):
+    return (r.stderr.decode("utf-8", "replace").strip().splitlines() or [""])[-1]
+
+
+def ignore(home, ppath, owned):
+    return child(home, CHILD, ppath, "owned" if owned else "own")
+
+
+def put(path, data):
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+def get(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return None
+
+
+def repo(base, name):
+    d = os.path.join(base, name)
+    os.makedirs(d)
+    sandbox.git(d, "init", "-q")
+    return d
+
+
+def accent_cases(home, tmp):
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "accents-" + str(len(os.listdir(tmp))))
+        ppath = repo(base, name)
+        r = ignore(home, ppath, owned=True)
+        got = get(os.path.join(ppath, ".git", "info", "exclude")) or b""
+        beside = [n for n in os.listdir(base) if n != name]
+        check("%s: the ignore line lands in the project's own info/exclude" % name,
+              r.returncode == 0 and b"/.codex/" in got.splitlines() and not beside,
+              "made beside it: %r" % beside if beside else last_line(r))
+        # a project that is a folder of a repository: the line carries the folder's name as UTF-8
+        sub = os.path.join(ppath, "Página")
+        os.makedirs(sub)
+        r = ignore(home, sub, owned=True)
+        got = get(os.path.join(ppath, ".git", "info", "exclude")) or b""
+        check("%s/Página: its line names the folder" % name,
+              r.returncode == 0 and "/Página/.codex/".encode("utf-8") in got.splitlines(), last_line(r) or repr(got[-80:]))
+
+
+def line_end_cases(home, tmp):
+    for label, nl in (("CRLF", b"\r\n"), ("LF", b"\n")):
+        for owned, rel, line in ((False, ".gitignore", b".codex/"), (True, os.path.join(".git", "info", "exclude"), b"/.codex/")):
+            what = "%s %s" % (label, os.path.basename(rel).replace("exclude", "info/exclude"))
+            ppath = repo(tmp, "eol-%s-%s" % (label, "owned" if owned else "own"))
+            path = os.path.join(ppath, rel)
+            for before, after in ((b"one" + nl + b"two" + nl, b"one" + nl + b"two" + nl + line + nl),
+                                  (b"one" + nl + b"two", b"one" + nl + b"two" + nl + line + nl)):
+                put(path, before)
+                r = ignore(home, ppath, owned)
+                check("%s: one line added, every other byte as it was" % what, get(path) == after,
+                      "%r %s" % (get(path), last_line(r)))
+                r = ignore(home, ppath, owned)
+                check("%s: a second run changes nothing" % what, get(path) == after and json.loads(r.stdout) == [True, ""],
+                      "%r %r" % (get(path), r.stdout))
+
+
+def pipe_cases(home):
+    # cp1252 is what a Windows pipe gets; named here so the case is the same on every system
+    code = "import sys; sys.path.insert(0, sys.argv[1]); from plasma import lib; print('\\u0141'); print('after')"
+    r = child(home, code, PYTHONIOENCODING="cp1252")
+    check("a letter the pipe's encoding has none for is printed, not a traceback",
+          r.returncode == 0 and r.stdout.split() == [b"\\u0141", b"after"], last_line(r) or repr(r.stdout))
+
+
+def main():
+    tmp = sandbox.mkdtemp("accents-")
+    home = os.path.join(tmp, "home")
+    os.makedirs(home)
+    accent_cases(home, tmp)
+    line_end_cases(home, tmp)
+    pipe_cases(home)
+    sandbox.cleanup(bool(failures))
+    print("%d failure(s)" % len(failures) if failures else "ok")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
