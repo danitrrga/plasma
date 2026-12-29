@@ -45,19 +45,29 @@ PATTERN_FIRST = set("grep egrep fgrep rg ag sed awk gawk jq yq tr findstr select
 VALUES = {"sed": "l", "awk": "Fv", "gawk": "Fv", "git": "SG", "rg": "ABCmgtdMTjrE"}  # the short options whose next word is a value; a search's: ABCmgtd
 LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-not|max-count|(after-|before-)?context)$")
 LONG_RG = re.compile(r"--(color|colors|sort|sortr|max-depth|max-columns|max-filesize|threads|replace|encoding|engine)$")
+QUIET = {"diff": r"-[a-zA-Z]*q|--brief$", "cmp": r"-[a-zA-Z]*s|--(quiet|silent)$"}  # a comparison that says only whether the files differ
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
+# A word of perl's or ruby's switches: with `p` or `n` it loops over the files named, with `i` it changes them instead of printing.
+LOOPS = re.compile(r"-[acswWtTXl0-9]*[pn]")
+IN_PLACE = re.compile(r"-[acnpswWtTXl0-9]*i")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
-WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! { export local declare readonly".split())
+KEYWORDS = set("then do else elif if while until ! {".split())  # a command stands behind one
+LOADERS = set("export local declare readonly".split())  # what they are given goes into the environment, and only `-p` prints it
+PASSERS = set("nice xargs".split())  # wrappers that often carry a search for a text, so the switch is theirs only with `plasma` a word of its own
+WRAPPERS = set("sudo env time nohup command exec timeout".split()) | KEYWORDS | LOADERS | PASSERS
 PRINTS = set("echo printf write-output write-host".split())
 # A pipe into one of these shows nothing.
 SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
 SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
-TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mcp get)\b")
+TOKENS = re.compile(r"^(gh auth status\b.* (--show-token\b|-[^-hf\s]*t)|(gh auth token|gcloud auth print-access-token|aws configure export-credentials|"
+                    r"kubectl config view\b.* --raw|git credential(-\S+)? (fill|get)|claude mcp get)\b)")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
-OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
+OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|require|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
-COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|(])#[^\n]*""", re.S)  # group 1: what is no comment, a quoted text with a `#` in it
+# Group 1 is what holds a `#` that starts no comment: an escape, a quoted text, a `(#` inside a word (a regex group, an extended glob), a `[[ ... ]]`.
+COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=[^\s;&|()<>$=])\(#|\[\[(?=\s)(?:\\.|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|(?!\s(?:\]\]|\[\[\s))[^\n'"\\])*\s\]\])"""
+                     r"""|(?<![^\s;&|(])#[^\n]*""", re.S)
 
 
 def full(word, cwd):
@@ -124,6 +134,22 @@ def to_file(words):
     return [words[i + 1] for i, w in enumerate(words[:-1]) if w in (">", ">>") and words[i - 1] != "2"]
 
 
+def loads(words):
+    """Whether what `$(...)` gives goes into the environment and is not printed: `export` and the like without `-p`, or `env` before a program
+    that does not print it. `env $(...)` alone prints it."""
+    words = words[next((i for i, w in enumerate(words) if w not in KEYWORDS), len(words)):]
+    if words[:1] == ["env"]:
+        subs = [i for i, w in enumerate(words) if re.match(r"__\d+__$", w)]
+        run = next((program(w) for w in words[subs[-1] + 1:] if not re.match(r"-|\w+=", w)), "") if subs else ""
+        return run not in ("", "env", "printenv", "set")
+    return bool(words) and words[0] in LOADERS and not any(re.match(r"-[a-zA-Z]*p", w) for w in words)
+
+
+def listed(words, bad):
+    """Whether the words of a `find` or an `ls` name a sensitive file that it does not leave out (`! -name`, `-not`, `-prune`)."""
+    return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 2] == ["-prune"]) and (bad(a) or globbed(a)) for i, a in enumerate(words))
+
+
 def shown(cmd, cwd, windows=False, depth=0, held=()):
     """The sensitive file (or login) this command shows, or None. `windows`: PowerShell or cmd runs it, where `\\` is a separator.
     `held`: what a variable took from such a file, {its name: the file}."""
@@ -151,7 +177,10 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
         inner.append(next(filter(None, m.groups()), ""))
         return "__%d__" % (len(inner) - 1)
     text = re.sub(r"'[^'\n]*'|" + (r"(?:\$|(?<==)|(?<== ))\(([^()]*)\)" if windows else r"\$\(([^()]*)\)|(?<!\\)`([^`\n]*)`"), taken, text)
+    piped = False  # names of sensitive files come to this stage's `xargs` through the pipe
     for words, into, bracket in stages(text):
+        words = words + [".env"] * piped
+        piped = into == "xargs" and any(program(w) in ("find", "ls") for w in words) and listed(words, lambda w: sensitive(w, cwd))
         hit = stage(words, cwd, values, windows, depth)
         within = [shown(inner[int(n)], cwd, windows, depth + 1, held) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
         if SWITCH in [hit] + within:
@@ -161,7 +190,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
         if m and (m.group(2) or m.group(3) or words[1:2] == ["="]):  # `x=$(...)`, `$x = ...`: it shows nothing yet
             held[(m.group(1) or m.group(3)).lower()], hit = next(filter(None, [m.group(1) and hit] + within), None), None if m.group(1) else hit
         elif not hit and not (windows and bracket and bracket not in PRINTS):  # a printing program, or a value alone, which PowerShell shows (`if ($x)` does not)
-            line = first if re.match(r"__\d+__$|\$", first) or windows and " " in first else " ".join(words) if first.lower() in PRINTS and not to_file(words) else ""
+            line = "" if loads(words) else first if re.match(r"__\d+__$|\$", first) or windows and " " in first else " ".join(words) if first.lower() in PRINTS and not to_file(words) else ""
             hit = next((h for h in within if h and "__" in line), None) or next((held[n.lower()] for n in re.findall(r"(?i)\$(?:env:|\{)?(\w+)\b(?!:?\+)", line) if held.get(n.lower())), None)
         if hit and into not in SILENT:
             return hit
@@ -183,11 +212,12 @@ def stage(words, cwd, values, windows, depth):
     if m and (m.group(1) or words[1:2] == ["="]):  # PowerShell's `$x = ...`
         words = [m.group(2)] * bool(m.group(2)) + words[1 if m.group(1) else 2:]
     first = program(next((w for w in words if not re.match(r"\w+=", w)), ""))
-    if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (first in {"plasma"} | WRAPPERS or INTERPRETER.match(first)):
+    if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (
+            first in {"plasma"} | WRAPPERS - PASSERS or INTERPRETER.match(first) or first in PASSERS and "plasma" in map(program, words)):
         return SWITCH
     reads = [words[i + 1] for i, w in enumerate(words[:-1]) if w == "<"]
-    if any(map(bad, to_file(words))):
-        return None  # it goes into such a file, not to the agent
+    if any(f == "/dev/null" or bad(f) for f in to_file(words)):
+        return None  # it goes into such a file, or nowhere, not to the agent
     words = [w for i, w in enumerate(words) if not (w and set(w) <= set("<>")) and not (i and words[i - 1] and set(words[i - 1]) <= set("<>"))]
     if words[:1] == ["for"] and words[2:3] == ["in"] and words[1].isidentifier():
         values[words[1]] = words[3:]
@@ -199,7 +229,7 @@ def stage(words, cwd, values, windows, depth):
             values[m.group(1)] = [m.group(2)]
         words = words[1:]
     if wrapped:  # `sudo -u NAME cat FILE`
-        known = READERS | SHELLS | {"git", "find", "gh", "claude"}
+        known = READERS | SHELLS | {"git", "find", "gh", "claude", "gcloud", "aws", "kubectl"}
         words = words[next((i for i, w in enumerate(words) if program(w) in known or INTERPRETER.match(program(w))), 0):]
     verb = program(words[0]) if words else ""
     args = words[1:]
@@ -211,7 +241,9 @@ def stage(words, cwd, values, windows, depth):
     if TOKENS.match(line) and "--help" not in args:
         return line
     if INTERPRETER.match(verb):
-        return next((a for a in args if bad(a)), None) if "json.tool" in args else opened(" ".join(args), cwd)
+        loops = verb in ("perl", "ruby") and any(map(LOOPS.match, args)) and not any(map(IN_PLACE.match, args))
+        printed = args + reads if loops else args if "json.tool" in args else []
+        return next((a for a in printed if bad(a)), None) or opened(" ".join(args), cwd)
     if verb in SHELLS and depth < 3:
         inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"(-|//?)(\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]
         return shown(" ".join(inner), cwd, windows or verb in ("powershell", "pwsh", "cmd"), depth + 1) if inner else None
@@ -229,7 +261,7 @@ def stage(words, cwd, values, windows, depth):
         at = next((i for i, a in enumerate(args) if re.match(r"-(exec|ok)(dir)?$", a)), None)
         if at is None:
             return None
-        hit = any(not {"!", "-not"} & set(args[max(0, i - 2):i]) and (bad(a) or globbed(a)) for i, a in enumerate(args[:at]))
+        hit = listed(args[:at], bad)
         run = [".env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
         return stage(run, cwd, values, windows, depth) if run else None
     elif verb not in READERS:
@@ -239,6 +271,8 @@ def stage(words, cwd, values, windows, depth):
         return None  # it counts or names, and shows no line
     if verb == "sed" and any(re.match(r"-[nErs]*i|--in-place", a) for a in args):
         return None  # it changes the file
+    if verb in QUIET and any(re.match(QUIET[verb], a) for a in args):
+        return None
     files, pattern, words = [], verb not in PATTERN_FIRST, iter(args)
     for a in words:
         m = re.match(r"(-g|--i?glob|--include)=?(.*)$", a) if search else None
@@ -252,6 +286,10 @@ def stage(words, cwd, values, windows, depth):
             pattern = next(words, "") is not None
         elif verb in PATTERN_FIRST and re.match(r"-e.|--(regexp|expression|file)=", a):
             pattern = True
+        elif verb == "jq" and a in ("--arg", "--argjson"):
+            next(words, None), next(words, None)  # a name and its value
+        elif verb == "yq" and not pattern and a in ("e", "eval", "ea", "eval-all"):
+            continue  # yq's subcommand, before the expression
         elif a.startswith("-"):
             if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)

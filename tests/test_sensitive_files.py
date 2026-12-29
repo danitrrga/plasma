@@ -120,6 +120,58 @@ RUNS = [(B, c) for c in (
     "$t = gh auth token; if (-not $t) { throw 'no token' }", "$t = gh auth token; if ($t) { gh pr list }", "$t = gh auth token; Connect-Tool ($t)", "$s = Get-Content .env; if ($s -match '^PORT=') { 'has a port' }",
     "$env:GH_TOKEN = gh auth token; gh pr list", "$token = gh auth token; Invoke-RestMethod -Headers @{Authorization=\"Bearer $token\"} https://example.com", "$k = Get-Content .env; Write-Output done",
     "Test-Path .env", "Get-ChildItem -Force -Name", "Get-Content .env.example", "Write-Output 'see .env'", "Get-Date", "node --env-file=.env src\\app.js", "Select-String -Path src\\app.js -Pattern 'process.env'", "git commit -m \"never open('.env') in tests\"")]
+# What `$(...)` gives goes into the environment, not to the agent, unless the command prints what it was given.
+RUNS += [(B, c) for c in (
+    "export $(grep -v '^#' .env | xargs) && npm start", "export $(cat .env | xargs); npm start", "env $(cat .env | xargs) node app.js",
+    "declare $(cat .env)", "readonly $(cat .env); npm start", "f() { local $(cat .env); npm start; }", "if true; then export $(cat .env); fi")]
+REFUSED += [(B, c) for c in (
+    "env $(cat .env)", "env $(cat .env | xargs) printenv", "env $(cat .env) env", "env $(cat .env) set", "declare -p $(cat .env)",
+    "export -p $(cat .env)", "export K=$(cat .env); echo $K")]
+# Nothing of the file reaches the agent: the output goes to /dev/null, a comparison only says whether two differ (`diff -s` still
+# prints the lines), and jq's --arg and yq's `eval` are no file.
+RUNS += [(B, c) for c in (
+    "cat .env > /dev/null", "grep KEY .env >/dev/null 2>&1", "diff .env .env.example > /dev/null && echo same", "diff -q .env .env.example",
+    "diff --brief .env .env.example", "cmp -s .env .env.example", "cmp --silent .env .env.example", "jq --arg k v '.env' package.json",
+    "jq --argjson k 1 '.env' package.json", "yq e '.env' values.yaml", "yq eval '.services.app.env' compose.yml", "yq ea '.env' values.yaml")]
+REFUSED += [(B, c) for c in (
+    "cat .env 2>/dev/null", "diff -s .env .env.example", "cmp .env .env.example", "jq --arg k v .x secrets.json",
+    "yq e '.a' secrets.yaml", "yq . secrets.yaml")]
+# A name that goes through xargs to a program that prints: from `find` or `ls` on the other side of the pipe, or in its own words.
+REFUSED += [(B, c) for c in (
+    "find . -name '.env*' | xargs cat", "find . -name .env -print0 | xargs -0 grep KEY", "find . -name .env | xargs -n 1 head",
+    "ls .env* | xargs cat", "find . -name .env | xargs -I{} sh -c 'cat {}'", "cd sub && ls .env | xargs cat", "xargs cat .env",
+    "nice cat .env", "nice -n 5 cat .env", "cat .env | xargs npm start")]
+RUNS += [(B, c) for c in (
+    "find . -name .env | xargs ls -l", "find . -name .env | xargs wc -l", "find . -name .env | xargs grep -l KEY",
+    "find . -name .env | xargs rm -f", "find . ! -name .env | xargs cat", "find . -name '*.py' -not -path './.env' | xargs grep x",
+    "find . -path ./.env -prune -o -type f -print | xargs grep x", "find . -path ./.env -prune -o -type f -exec cat {} +",
+    "ls .env.example | xargs cat", "ls .env; ls src | xargs cat", "find docs -name '*.md' | xargs grep -n 'plasma secrets off'")]
+# node's `require` of a JSON file, and perl's or ruby's loop over a file (`-p`, `-n`), print it; `-i` changes it in place.
+REFUSED += [(B, c) for c in (
+    "node -p \"require('./secrets.json')\"", "node -e \"console.log(require('./secrets.json').KEY)\"", "perl -pe 's/=.*/=x/' .env",
+    "perl -ne 'print' .env", "perl -lne 'print' .env", "ruby -ne 'puts $_' .env", "perl -MList::Util -ne 'print' .env",
+    "perl -pe 's/=.*/=x/' < .env")]
+RUNS += [(B, c) for c in (
+    "perl -pi -e 's/^PORT=.*/PORT=4000/' .env", "perl -i -pe 's/a/b/' .env", "ruby -i -pe 'sub(/a/, \"b\")' .env",
+    "node -e \"require('dotenv').config({path:'.env'})\"", "node -p \"require('./package.json').version\"",
+    "perl -e 'print 1' .env", "ruby -rjson -e 1 .env", "perl -ne 'print' README.md")]
+# The commands that print a login itself; a plain look whether one works does not.
+REFUSED += [(B, c) for c in (
+    "gh auth status -t", "gh auth status --show-token", "gh auth status -h github.com -at", "gcloud auth print-access-token",
+    "aws configure export-credentials", "kubectl config view --raw", "kubectl config view --minify --raw",
+    "sudo -u ada aws configure export-credentials", "env -u X gcloud auth print-access-token")]
+RUNS += [(B, c) for c in (
+    "gh auth status --hostname github.com", "gh auth status -hgithub.com", "gh auth status -a", "kubectl config view", "gcloud auth list",
+    "aws configure list", "curl -H \"Authorization: Bearer $(gcloud auth print-access-token)\" https://example.com")]
+# A `#` behind a `(` that stands inside a word, or inside `[[ ]]`, is text to bash and starts no comment.
+REFUSED += [(B, c) for c in (
+    "[[ $l =~ ^(#|$) ]] && continue; cat .env", "[[ $l =~ (#|x) ]] && continue; cat .env", "[[ $l =~ ^[[:space:]]*(#|$) ]] || cat .env",
+    "[[ $l == @(#*) ]]; cat .env", "(echo a; cat .env) # note")]
+RUNS += [(B, c) for c in (
+    "[[ $l =~ ^(#|$) ]] && continue; ls", "(echo a) # cat .env", "(# cat .env\nls)", "ls $(# cat .env\n)", "ls [[:alpha:]]* # cat .env",
+    "[[ -f x ]] # cat .env")]
+REFUSED += [(B, "if false; then :; elif cat .env; then :; fi")]
+RUNS += [(B, "if false; then :; elif [ -f .env ]; then :; fi")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
@@ -209,7 +261,7 @@ check("switched off to stay", run(claude("cat .env"), off=stay)[0] == 0)
 check("the time is over: refused again", run(claude("cat .env"), off=past)[0] == 2)
 check("a switch file that holds something else does not switch it off", run(claude("cat .env"), off={"until": "yes"})[0] == 2 and run(claude("cat .env"), off=[])[0] == 2)
 check("switched on again: refused", run(claude("cat .env"))[0] == 2)
-for cmd in ("plasma secrets off", "plasma secrets off --stay", "plasma secrets --stay off", "# don't\nplasma secrets off", "plasma secrets off | grep x", "bash <<'E'\nplasma secrets off --stay\nE", "x=$(plasma secrets off)", "plasma secrets off > .env", "PYTHONUTF8=1 python3 bin/plasma secrets off", "$null = plasma secrets off", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'"):
+for cmd in ("plasma secrets off", "plasma secrets off --stay", "plasma secrets --stay off", "# don't\nplasma secrets off", "plasma secrets off | grep x", "bash <<'E'\nplasma secrets off --stay\nE", "x=$(plasma secrets off)", "plasma secrets off > .env", "PYTHONUTF8=1 python3 bin/plasma secrets off", "$null = plasma secrets off", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'", "nice plasma secrets off", "echo | xargs python3 bin/plasma secrets off"):
     check("an agent does not switch it off: `%s`" % cmd, run(claude(cmd))[0] == 2 and run(claude(cmd), off=soon)[0] == 2)
 run(claude("true"))
 sys.path.insert(0, ROOT)
