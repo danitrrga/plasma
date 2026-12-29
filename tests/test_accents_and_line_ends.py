@@ -121,6 +121,20 @@ def reader_cases(home, tmp):
             check("%s: %s" % (name, label), got is not None and ok(got), last_line(r) or repr(got)[:200])
 
 
+def worker_role_cases(home, tmp):
+    """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
+    "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
+    "FAIL José: the worker's role is read from its git dir -- 'None'"."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from plasma import lib; "
+            "print(lib.load_module('hook', sys.argv[1] + '/hooks/ponytail_subagent.py').worker_role(sys.argv[2]))")
+    for name in ("Índice", "José"):
+        ppath = repo(os.path.join(tmp, "role-" + str(len(os.listdir(tmp)))), name)
+        put(os.path.join(ppath, ".git", "apex-worker.json"), b'{"role": "reviewer"}')
+        r = child(home, code, ppath)
+        got = r.stdout.decode("ascii", "replace").strip()
+        check("%s: the worker's role is read from its git dir" % name, got == "reviewer", last_line(r) or repr(got))
+
+
 def line_end_cases(home, tmp):
     for label, nl in (("CRLF", b"\r\n"), ("LF", b"\n")):
         for owned, rel, line in ((False, ".gitignore", b".codex/"), (True, os.path.join(".git", "info", "exclude"), b"/.codex/")):
@@ -152,6 +166,7 @@ def main():
     os.makedirs(home)
     accent_cases(home, tmp)
     reader_cases(home, tmp)
+    worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)
     sandbox.cleanup(bool(failures))
