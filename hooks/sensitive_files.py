@@ -82,7 +82,7 @@ GROUP = re.compile(r"""((?<!\S)(?:\\?!|'!'|"!"|-not)\s+)?%s(?:(?!%s).)*?%s(\s+-p
 def full(word, cwd):
     """The word as a whole path with `/`: `~`, $HOME, $CODEX_HOME, Git Bash's `/c/` and a path from `cwd` resolved."""
     w = re.sub(r"^(~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE)(?=[/\\]|$)", lambda m: HOME, word.strip("\"'"), flags=re.I).replace("\\", "/")
-    w = re.sub(r"^(%|\$\{?(env:)?)CODEX_HOME(:?[-=?](\$\{\w+\}|[^}])*)?[%}]?(?=/|$)", lambda m: (os.environ.get("CODEX_HOME") or HOME + "/.codex").replace("\\", "/"), w, flags=re.I)
+    w = re.sub(r"^(%|\$(\{)?(env:)?)CODEX_HOME(?(2)(:?[-=?](\$\{\w+\}|[^}])*)?)[%}]?(?=/|$)", lambda m: (os.environ.get("CODEX_HOME") or HOME + "/.codex").replace("\\", "/"), w, flags=re.I)
     w = re.sub(r"^(%|\$env:|\$\{?)(LOCAL)?APPDATA[%}]?(?=/)", lambda m: HOME + "/AppData/" + ("Local" if m.group(2) else "Roaming"), w, flags=re.I)
     w = re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:", w) if os.name == "nt" else w
     return w if re.match(r"([a-zA-Z]:)?/", w) else os.path.normpath(os.path.join(cwd, w)).replace("\\", "/")
@@ -181,6 +181,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     if any(hits):
         return next(filter(None, hits))
     text = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1 ", text)  # the line goes on; after the comments, since one does not
+    text = re.sub(r"(?<!`)((?:``)*)`\r?\n", r"\1 ", text) if windows else text  # PowerShell's own
     if re.search(r"\bfind\b", text):  # its brackets end no command; a grep pattern keeps its own
         text = BRACKETS.sub("", GROUP.sub(lambda m: "" if m.group(1) or m.group(2) else m.group(), text))
     values, inner, held = {}, [], dict(held)
