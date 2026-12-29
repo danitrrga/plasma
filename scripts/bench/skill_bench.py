@@ -719,8 +719,10 @@ def cmd_run(a):
     if a.sandbox == "bwrap" and not shutil.which("bwrap"):
         print("! bwrap not found on PATH: install bubblewrap, or pass --sandbox none to run the agent with no sandbox", file=sys.stderr)
         return 2
-    # a bare word has no folder: wrap() would mount the current one back over the hidden home
-    a.claude_bin = shutil.which(a.claude_bin) or a.claude_bin
+    # a bare word has no folder: wrap() would mount the current one back over the hidden home. And bubblewrap starts in the work dir,
+    # where a relative path (this one, --out) leads elsewhere
+    found = shutil.which(a.claude_bin)
+    a.claude_bin = os.path.abspath(found) if found else a.claude_bin
     try:
         a.login_env = measure_login.child_env()   # before anything starts, `claude --version` included: no key, no run
     except measure_login.LoginError as e:
@@ -728,6 +730,7 @@ def cmd_run(a):
     if not a.out:
         a.out = os.path.join(data_dir(), "runs", time.strftime("%Y%m%d-%H%M%S"))
         print("results go to %s" % a.out)
+    a.out = os.path.abspath(a.out)
     tasks = select_tasks(a.bench, a.tasks)
     arms = parse_arms(a.arm or ["none"])
     rng = random.Random(a.seed)

@@ -237,6 +237,24 @@ def test_claude_bin_is_looked_up():
             want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
 
 
+def test_relative_paths_reach_the_sandbox():
+    """bubblewrap starts in the work dir and resolves what it mounts and runs from there, so a relative --out or --claude-bin is
+    made absolute first. Red before the change: "--out: every path mounted back is absolute = False, want True" and
+    "--claude-bin: the session starts an absolute path = False, want True"."""
+    found = os.path.join("native", "claude")
+    with toy() as t:
+        here = os.getcwd()
+        os.chdir(t.tmp)
+        try:
+            _, _, sessions, _ = bench_run(t, "plain", {found: found, "bwrap": "/usr/bin/bwrap"}, "--out", "rel", "--claude-bin", found)
+        finally:
+            os.chdir(here)
+        want("sessions started", len(sessions), 1)
+        argv, kw = sessions[0]
+        want("--out: every path mounted back is absolute", all(os.path.isabs(p) for p in binds(argv, "--bind") + [kw["cwd"]]), True)
+        want("--claude-bin: the session starts an absolute path", os.path.isabs(argv[len(box(argv)) + 1]), True)
+
+
 def hidden(argv, path):
     """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
     a, state = box(argv), False
