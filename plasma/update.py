@@ -709,12 +709,16 @@ def go_back(kept, before):
             engine_left = repo[1]
     for path in list(kept.files)[1:]:
         tried(put_back, path, kept.files[path])
-    for n in plugin_names():
-        link = plugins.folder(n)
-        if n in kept.links and kept.links[n] != os.path.realpath(link):
-            tried(plugins._link, n, kept.links[n])
-        elif n not in kept.links and plugins._pin_link(link, n):
-            tried(lib.unlink, link)
+
+    def restore_links():
+        for n in plugin_names():
+            link = plugins.folder(n)
+            if n in kept.links and kept.links[n] != os.path.realpath(link):
+                tried(plugins._link, n, kept.links[n])
+            elif n not in kept.links and plugins._pin_link(link, n):
+                tried(lib.unlink, link)
+
+    restore_links()
     if engine_left:
         print("! %s\nClose what holds it, then type (the first drops every edit of yours in that folder):" % "\n".join(stuck))
         print('    git -C "%s" reset --hard %s\n    plasma update' % (lib.ROOT, engine_left))
@@ -722,6 +726,7 @@ def go_back(kept, before):
     print("\n== the setup with the old version ==")
     stuck += worse(before, check())[0]
     child("toolchain", "--fix")
+    restore_links()  # that step links a pin that was ahead of its link before this update: the version just found broken
     print("\n! not everything is as it was:\n%s" % "\n".join(stuck) if stuck else "\nthe old version is back, and works as before")
     return 1
 
