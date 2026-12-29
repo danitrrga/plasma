@@ -106,12 +106,13 @@ Known limits:
     substitution in one; the folder `env -C` or `sudo -D` moves to; a `cd` behind a shell
     keyword (`then cd x`); git acting on the main checkout (`git -C <main> reset --hard`, and
     `checkout`, `commit` or `stash` there; `git --work-tree=`); a target that starts with a
-    variable set outside the command; where a command's output points (other than pwd and
-    mktemp, a target that starts with one is judged as a name in the folder it is written from,
-    so only a `cd` outside refuses it); `find -exec`; and a `cd` in an earlier Bash call when
-    the harness keeps the shell's directory. Claude Code resets a subagent's directory between
-    calls, and refuses git commands aimed outside an isolated worktree on its own. A text guard
-    cannot close these: real containment requires an OS sandbox.
+    variable set outside the command; where a command's output points (other than pwd, mktemp
+    and the path words of find, ls, dirname, echo and printf, a target that starts with one is
+    judged as a name in the folder it is written from, so only a `cd` outside refuses it);
+    `find -exec`; and a `cd` in an earlier Bash call when the harness keeps the shell's
+    directory. Claude Code resets a subagent's directory between calls, and refuses git commands
+    aimed outside an isolated worktree on its own. A text guard cannot close these: real
+    containment requires an OS sandbox.
   * Refused, though it may be meant: a `node_modules` (or any folder) symlinked into the
     worktree from the main checkout. The target is compared by realpath, so a write
     through the link lands in the main checkout and is blocked, as the `link-to-main`
@@ -851,8 +852,26 @@ def fetch_targets(cmd, args):
 VAR = re.compile(r"\$\{(\w+)\}|\$(\w+)")
 
 
-# What a command substitution the guard cannot read stands for: a variable that is never known.
-UNREAD = "$__wtguard_unread__"
+# What a command substitution the guard cannot read stands for: a variable that is never known, its name carrying in hex
+# the path words that say where the output points (unread).
+UNREAD = "$__wtguard_unread_"
+UNREAD_MARK = re.compile(r"\$__wtguard_unread_([0-9a-f]*)__")
+
+
+def unread(body, env):
+    """The stand-in for `$(body)`. Of find, ls, dirname, echo and printf it carries the path words (of find, the
+    starting points): what they print lies there."""
+    words = strip_prefix(split_words(split_unquoted(body.strip(), PIPE)[0]) or [])
+    name, args = prog(words[0]) if words else "", strip_redirect_words(words[1:])
+    if name == "find":
+        args = args[next((i for i, a in enumerate(args) if a not in ("-H", "-L", "-P")), 0):]
+        args = args[:next((i for i, a in enumerate(args) if a[:1] in ("-", "(", "!")), len(args))]
+    elif name in ("ls", "dirname", "echo", "printf"):
+        args = [a for a in args if not a.startswith("-")]
+    else:
+        args = []
+    paths = "\0".join(p for p in (expand(a, env) for a in args) if p)
+    return UNREAD + paths.encode("utf-8", "surrogatepass").hex() + "__"
 
 
 def _var(name, env):
@@ -929,9 +948,9 @@ def subshells(seg):
 def walk(cmd, base, env, visit):
     """Calls visit(piece_text, base, env) for every command of cmd, following `cd`, `pushd` and `NAME=value` (also
     after export, local, declare, readonly) as the shell does: what a subshell, a substitution or a nested shell changes
-    ends with it. In piece_text a substitution is what it prints (substitution_value), or UNREAD. $PWD is the event's
-    cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude Code spawned it, which is the main
-    checkout for a subagent in a worktree."""
+    ends with it. In piece_text a substitution is what it prints (substitution_value), or its stand-in (unread). $PWD is
+    the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude Code spawned it, which is
+    the main checkout for a subagent in a worktree."""
     code, subs = read_shell(cmd)
     outer = []   # (base, env) as each open subshell found them
 
@@ -941,7 +960,7 @@ def walk(cmd, base, env, visit):
         if kind in "<>":
             return "/dev/fd/63"   # what the shell puts there: a pipe, no file
         v = substitution_value(body, base, env)
-        return UNREAD if v is None else v
+        return unread(body, env) if v is None else v
     for seg in split_unquoted(code, SEGMENT_SPLIT):
         seg = seg.lstrip()
         while seg.startswith(("(", "{ ")):   # a `(` opens a subshell; a `{` group keeps the folder
@@ -1167,12 +1186,14 @@ def check_shell(cmd, cwd, wt):
     def visit(part, base, env):
         # Containment only inside a worktree; placement everywhere, for this repo only.
         for t in write_targets(part) if wt else []:
-            if t.startswith(UNREAD):   # a command's output: a name in the folder it is written from, so a cd outside counts
-                t = "./<output>" + t[len(UNREAD):]
-            t2 = expand(t, env)
-            why = outside_reason(t2, base, wt) if t2 is not None else None
-            if why:
-                deny("shell write: " + why)
+            m, named = UNREAD_MARK.match(t), [t]
+            if m:   # a command's output: where its path words point, else a name in the folder it is written from
+                paths = bytes.fromhex(m.group(1)).decode("utf-8", "surrogatepass").split("\0")
+                named = [(p or "./<output>") + t[m.end():] for p in paths]
+            for t2 in (expand(n, env) for n in named):
+                why = outside_reason(t2, base, wt) if t2 is not None else None
+                if why:
+                    deny("shell write: " + why)
         check_worktree_location(part, base, env)
     walk(cmd, cwd, {"HOME": HOME, "PWD": cwd}, visit)
     if wt and re.search(_INTERP, cmd, _RE):
@@ -1225,7 +1246,7 @@ def check_worktree_location(piece, base, env):
     if t2 is None or "$" in os.path.dirname(t2) or UNREAD in t2:
         deny("git worktree %s: cannot tell where %s lands (a variable set outside this command, or "
              "a command's output this guard does not read). Spell the path, or set it in the same "
-             "command; worktrees of this project live only %s." % (sub[1], target, where_ok))
+             "command; worktrees of this project live only %s." % (sub[1], UNREAD_MARK.sub("$(...)", target), where_ok))
     real = resolve(t2, at)
     # A direct child only: a worktree nested inside another worktree's .claude/worktrees/
     # is also under this folder, and belongs to no one. A prefix names the worktree itself.
