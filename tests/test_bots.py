@@ -6,15 +6,17 @@
   write    the engine's examples/bots.claude.json as the bots file of a toy home whose bots folder holds two agents' folders (one a
            repository), a link, a linked worktree and a folder with a project file of its own: which settings files are written, what
            they hold, which fields are refused, a folder that had the command guard, an empty bots folder, and that everything else in
-           the folders is byte for byte the same.
+           the folders is byte for byte the same; a plugin whose manifest asks a project for everything, of which a bot takes only the
+           plugin; what a failed `claude plugin install` says.
   session  the SessionStart row that `plasma sync` wrote into the toy home's settings.json, run with its own program and arguments
-           for a folder made after that sync; it prints the time from the start of the row to the settings file.
+           for a folder made after that sync; it prints the time from the start of the row to the settings file. Which chats and syncs
+           run `claude plugin install`.
   uninstall  `plasma uninstall` with the bots file deleted, and of everything: each time over a folder that had a settings file of its own
            before the sync, a repository, and a folder deleted since the sync. What is left has to be what was there before the sync: the
            settings file by its content, every other file byte for byte.
   doctor   that no row of `plasma doctor` or `plasma doctor bots` warns about the bots file.
 
-The home is a toy (tests/sandbox.py) and `claude` a stand-in that knows one command.
+The home is a toy (tests/sandbox.py) and `claude` a stand-in that knows two commands.
 
 Seen failing without the bots type:
   FAIL settings files written = ['bots'], want ['bots/bot-a', 'bots/bot-b']
@@ -36,6 +38,23 @@ Seen failing while something wrong in one folder ended the whole run:
   FAIL plugin keys that are null: the sync ended with TypeError: 'NoneType' object does not support item assignment
   FAIL a file called .claude: the sync ended with FileExistsError: [WinError 183] Cannot create a file when that file already exists: ...
   FAIL an error nobody foresaw: the sync ended with KeyError: 'toy'
+Seen failing while a bot got what a plugin's manifest asks of a project, and with each of the seven fields of plugins.load_for left to it:
+  FAIL files of the home that the sync changed = [..., 'bots/.claude/toyall.json', ...], want the same without it
+  FAIL keys of bot-a = ['enabledPlugins', 'env', 'extraKnownMarketplaces', 'permissions'], want ['enabledPlugins', 'extraKnownMarketplaces', 'permissions']
+  FAIL permissions of bot-a = (['additionalDirectories', 'allow', 'deny'], ['Bash(ls:*)']), want (['allow', 'deny'], ['Bash(ls:*)'])
+  FAIL what the doctor's framework rows look at = [[], [], ['bots']], want [[], [], []]
+Seen failing with no install, and with an install planted in a dry-run, in a second chat or for every new folder:
+  FAIL claude in (a dry-run, the first chat, the second) of a new folder = [[], [['plugin marketplace add ...']], []], want ([], [the marketplace added, ...
+  FAIL a sync by hand ran `claude plugin install`, want it in a first chat only
+Seen failing with a `!` planted on the line:
+  FAIL a failed install says '   ! plugin toy -> `claude` is not on PATH: loads from the next start'
+Seen failing while `plasma update` asked a bots file's plugins whether they have a run open:
+  FAIL busy commands of the bots file that gave no answer = [('bots', 'toyall', 'exit 1')], want []
+Seen failing on Windows while `claude`'s output was read by the code page, and then while it could read the caller's input:
+  FAIL a failed install that printed a sign says '' -- ... AttributeError: 'NoneType' object has no attribute 'strip'
+  FAIL a failed install that printed a sign says "[... exited 1 (\u274ctyped): loads from the next start']" --
+Seen failing on Windows while the line held the sign itself, which the hook's pipe cannot take:
+  FAIL a failed install that printed a sign says '' -- ... UnicodeEncodeError: 'charmap' codec can't encode character '\u274c' ...
 Planted in every run of `write`, each has to fail with its line:
   Plasma's own exemption given to the bots file: deny rules on Plasma's folders in bot-a = 0, want 2 or more
   the skip of links and other projects' folders taken out: the other project's folder was written = True, want False
@@ -63,13 +82,14 @@ OUTSIDE = os.path.join(TOY, "outside")  # where the link below the bots folder l
 SETTINGS = os.path.join(".claude", "settings.local.json")
 os.makedirs(HOME)
 sandbox.set_home(HOME)
-sandbox.stub_claude(BIN, os.path.join(TOY, "claude.log"))
+CALLS = os.path.join(TOY, "claude.log")
+sandbox.stub_claude(BIN, CALLS)
 os.environ["PATH"] = fakebin.path_with(BIN)
 for var in ("CLAUDE_PROJECT_DIR", "PLASMA_WRITE_LOG", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
     os.environ.pop(var, None)
 os.environ.update(sandbox.GIT_ENV)
 sys.path.insert(0, sandbox.PLASMA)
-from plasma import lib, owned, skills, sync, sysutil  # noqa: E402
+from plasma import lib, marketplace, owned, plugins, skills, sync, sysutil  # noqa: E402
 
 sandbox.assert_toy_homes(lib, HOME)
 lib.may_write = lambda: (True, "")  # this checkout may be a linked worktree, which never writes
@@ -347,6 +367,60 @@ def one_bad_folder():
     return bad
 
 
+def asks_everything():
+    """The failures of a sync over a bots file that lists a plugin whose manifest asks a project for everything it can: a bot gets the plugin
+    and nothing else."""
+    path, d = os.path.join(PROJECTS, "bots.claude.json"), os.path.join(MACHINE, "plugins", "toyall")
+    store = os.path.join(MACHINE, "credentials", "secrets.json")
+    plugin("toyall", settings=True, ignore=True, worktrees=True, permissions_file="permissions.json", scripts=["tool.py"], env={"TOY_SECRET": ""},
+           catalogue=["tool.py"], busy=["busy.py"])
+    write(os.path.join(d, "busy.py"), "raise SystemExit(1)\n")  # as one that needs a checkout answers in a folder that is none
+    write(os.path.join(d, "permissions.json"), {"schema": 1, "allow": [{"rule": "Bash(toy-tool:*)", "roles": ["toy"]}]})
+    write(os.path.join(d, "tool.py"), "\n")
+    write(store, {"TOY_SECRET": "toy-value"})
+    write(path, bots_file(plugins=["toyall"]))
+    bots_folder("bot-a")
+    asked = plugins.load("toyall")[0]
+    before = files(HOME)
+    code, out = run_sync("--apply")
+    after, doc = files(HOME), load(os.path.join(BOTS, "bot-a", SETTINGS)) or {}
+    perms = doc.get("permissions", {})
+    seven = ("allow", "additionalDirectories", "env", "ignore", "settings", "worktrees", "catalogue")
+    checks = (
+        ("what the manifest does not ask for", [k for k in seven if not asked[k]], []),
+        ("exit code and ! lines", (code, [l for l in out.splitlines() if lib.BANG.match(l)]), (0, [])),
+        ("files of the home that the sync changed", sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p)),
+         sorted([".claude/plugins/known_marketplaces.json", os.path.relpath(owned.path(), HOME).replace("\\", "/"),
+                 "bots/bot-a/.claude/settings.local.json"])),
+        ("keys of bot-a", sorted(doc), ["enabledPlugins", "extraKnownMarketplaces", "permissions"]),
+        ("plugins of bot-a", doc.get("enabledPlugins"), {"toyall@toyall": True}),
+        ("busy commands of the bots file that gave no answer", [u for u in plugins.busy()[1] if u[0] == "bots"], []),
+        ("permissions of bot-a", (sorted(perms), perms.get("allow")), (["allow", "deny"], OWN_RULES["allow"])),
+        ("what the doctor's framework rows look at", [list(plugins._asks(k, "bots")) for k in ("ignore", "settings", "catalogue")], [[]] * 3))
+    write(path, bots_file())
+    write(store, {})
+    sandbox.rmtree(d)
+    return ["%s = %r, want %r" % c for c in checks if c[1] != c[2]]
+
+
+def install_fails():
+    """The failures of what a failed `claude plugin install` says: no `!` line, which would fail the sync, but why and that the plugin loads
+    later. What `claude` printed is read as UTF-8 whatever the system's code page, and it is given nothing to read."""
+    with patched(sysutil, "which", lambda name: None):
+        line = marketplace.install("plugin toy", "toy@toy", BOTS)[0]
+    bad = [] if "not on PATH: loads from the next start" in line and not lib.BANG.match(line) else ["a failed install says %r" % line]
+    # a sign whose UTF-8 bytes cp1252 cannot decode, then whatever the stand-in could read; a child, to be without Python's UTF-8 mode
+    fakebin.script(BIN, "claude", "import sys\nsys.stderr.buffer.write(b'\\xe2\\x9d\\x8c' + sys.stdin.buffer.read())\nsys.exit(1)\n")
+    code = "from plasma import marketplace; print(marketplace.install('plugin toy', 'toy@toy', %r)[0])" % TOY  # into a pipe, as the hook's is
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONIOENCODING"}
+    r = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONUTF8="0", PYTHONPATH=sandbox.PLASMA), cwd=TOY, input="typed",
+                       capture_output=True, text=True)
+    sandbox.stub_claude(BIN, CALLS)
+    if "exited 1 (?): loads from the next start" not in r.stdout:
+        bad.append("a failed install that printed a sign says %r -- %s" % (r.stdout, r.stderr[-700:]))
+    return bad
+
+
 def group_write():
     with patched(sync, "tool_deny", lambda windows=None: list(WITH_GUARD)):
         return _write()
@@ -374,7 +448,7 @@ def _write():
     code, out = run_sync("--apply")
     if code or "no folder" not in out or files(BOTS):
         bad.append("an empty bots folder = exit %s, files %s, want exit 0, no file and a line that says so -- %s" % (code, sorted(files(BOTS)), out))
-    return bad + guarded_before() + one_bad_folder() + refusals()
+    return bad + guarded_before() + one_bad_folder() + asks_everything() + install_fails() + refusals()
 
 
 def start_row(env, folder):
@@ -399,6 +473,38 @@ def start_row(env, folder):
         return seen, fh.read()
 
 
+def claude_calls():
+    """What the stand-in `claude` was asked, one line each; an install's line ends with a tab and the folder it ran in."""
+    with open(CALLS, encoding="utf-8") as fh:
+        return fh.read().splitlines()
+
+
+def first_chats(env):
+    """The failures of `claude plugin install`: the session-start row runs it in the first chat of a new folder, in that folder alone and after
+    the marketplace is registered; a dry-run and a second chat run none."""
+    folder = os.path.join(BOTS, "chat")
+    os.makedirs(folder)
+    os.makedirs(folder + "-other")  # new too, and no chat starts there
+    os.remove(os.path.join(HOME, ".claude", "plugins", "known_marketplaces.json"))  # a machine whose first chat of a bot comes before any sync
+    dry = [sys.executable, os.path.join(ENGINE, "bin", "plasma"), "sync", "bots"]
+
+    def chat():
+        start_row(env, folder)
+    got = []
+    # the dry-run is told that a chat is starting there, so that only its being a dry-run stops the install
+    for run in (lambda: subprocess.run(dry, cwd=folder, env=dict(env, CLAUDE_PROJECT_DIR=folder), capture_output=True, stdin=subprocess.DEVNULL),
+                chat, chat):
+        seen = len(claude_calls())
+        run()
+        got.append([l.split("\t") for l in claude_calls()[seen:]])
+
+    def installed(call):
+        return len(call) == 2 and call[0] == "plugin install toyplug@toyplug --scope local" and sysutil.same(call[1], folder)
+    ok = not got[0] and len(got[1]) == 2 and got[1][0][0].startswith("plugin marketplace add ") and installed(got[1][1]) and not got[2]
+    return [] if ok else ["claude in (a dry-run, the first chat, the second) of a new folder = %r, want ([], [the marketplace added, the install "
+                          "in %s], [])" % (got, folder)]
+
+
 def group_session():
     bad = []
     sandbox.copy_engine(ENGINE)
@@ -409,6 +515,8 @@ def group_session():
     if not os.path.exists(os.path.join(HOME, ".claude", "settings.json")):
         return ["plasma sync --all --apply wrote no user settings -- exit %d %s" % (r.returncode, (r.stdout + r.stderr)[-1500:])]
 
+    if any(l.startswith("plugin install") for l in claude_calls()):
+        bad.append("a sync by hand ran `claude plugin install`, want it in a first chat only")
     baseline, new = [], []
     for _ in range(3):
         if os.path.exists(os.path.join(APP, SETTINGS)):
@@ -433,7 +541,7 @@ def group_session():
         sandbox.rmtree(folder)
     print("session: seconds from the start of the row to the settings file: ordinary project %s, new folder beside nine others %s; middle %.2f and %.2f"
           % (" ".join("%.2f" % t for t in baseline), " ".join("%.2f" % t for t in new), sorted(baseline)[1], sorted(new)[1]))
-    return bad
+    return bad + first_chats(env)
 
 
 def uninstalled(case):
@@ -518,7 +626,8 @@ def group_doctor():
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             cli.cmd_doctor(argparse.Namespace(project=name))
         lines = out.getvalue().splitlines()
-        toy = [os.path.basename(TOY), lib.short(OTHER), sandbox.PLASMA, sandbox.PLASMA.replace(os.sep, "/")]  # paths that may hold the word too
+        toy = [os.path.basename(TOY), lib.short(OTHER), sandbox.PLASMA, sandbox.PLASMA.replace(os.sep, "/"),
+               rule(sandbox.PLASMA)[len("Edit("):-len("/**)")]]  # paths that may hold the word too, one in a rule's spelling
         named = [l for l in lines if l.startswith(("WARN", "FAIL")) and re.search(r"\bbots\b", re.sub("|".join(map(re.escape, toy)), "", l))]
         if len(lines) < 15:
             bad.append("plasma doctor %s = %d line(s), want 15 or more -- %s" % (name or "", len(lines), lines))
