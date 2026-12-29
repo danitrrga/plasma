@@ -1,13 +1,13 @@
 {
  "title": "Plasma + Apex · where we stand",
- "sub": "2026-12-24 · v2: 14 of 24 phases closed · one command updates everything · now: the look, led by you",
+ "sub": "2026-12-29, 02:30 · v2: 17 of 25 phases closed · now: simpler, faster code, so the factory gets a clean base",
  "legend": {
   "done": "done",
   "doing": "running now",
   "todo": "not started",
-  "tertiary": "paused on purpose",
+  "tertiary": "later, on purpose",
   "decision": "yours to do or decide",
-  "warning": "known bug"
+  "warning": "known problem"
  },
  "cols": 3,
  "fs": 15,
@@ -16,42 +16,37 @@
  "sections": [
   {
    "id": "bar",
-   "t": "v2 · 24 phases",
+   "t": "v2 · 25 phases",
    "sub": "width = number of phases",
    "layout": "row",
    "ngap": 0,
    "nodes": [
     {
-     "t": "14 closed",
+     "t": "17 closed",
      "role": "done",
-     "w": 770
+     "w": 1190
     },
     {
-     "t": "24 update",
-     "role": "doing",
-     "w": 110
+     "t": "06, 22 built",
+     "role": "done",
+     "w": 140
     },
     {
-     "t": "06 look (+21, 22)",
-     "role": "doing",
-     "w": 165
-    },
-    {
-     "t": "3 not started",
+     "t": "02, 04, 05 to do",
      "role": "todo",
-     "w": 165
+     "w": 210
     },
     {
-     "t": "3 paused",
+     "t": "07, 08, 11 later",
      "role": "tertiary",
-     "w": 165
+     "w": 210
     }
    ]
   },
   {
    "id": "moved",
-   "t": "22 → 24 December · what moved",
-   "sub": "in order",
+   "t": "24 → 29 December · what moved",
+   "sub": "why: you notice these every day",
    "layout": "row",
    "br": true,
    "wrap": 20,
@@ -59,37 +54,36 @@
    "ngap": 40,
    "nodes": [
     {
-     "id": "m1",
-     "t": "Phase 20 closed: issues live on GitHub, Linear is gone (#519, apex#23)",
-     "role": "done"
+     "t": "Pages and docs of Plasma and Apex are online",
+     "role": "done",
+     "id": "m1"
     },
     {
-     "id": "m2",
-     "t": "Plasma and Apex: names, logos and folders switched on the Windows PC",
-     "role": "done"
+     "t": "One command updates both, and goes back by itself (24)",
+     "role": "done",
+     "id": "m2"
     },
     {
-     "id": "m3",
-     "t": "Phase 23 closed: Plasma installs on a Mac (#552)",
-     "role": "done"
+     "t": "Bots and new worktrees get the same setup by themselves (25)",
+     "role": "done",
+     "id": "m3"
     },
     {
-     "id": "m4",
-     "t": "What a new user meets first: more than 80 faults repaired or answered",
-     "role": "done"
+     "t": "Small guard: agents cannot open keys, logins and env files",
+     "role": "done",
+     "id": "m4"
     },
     {
-     "id": "m5",
-     "t": "One command updates everything and goes back by itself (#553)",
-     "role": "done"
+     "t": "Which model does what is one setting, not a rule in the code",
+     "role": "done",
+     "id": "m5"
     }
    ]
   },
   {
-   "id": "design",
-   "t": "Phase 06 · the look, led by you",
-   "sub": "board: 06-identity/board/plasma.excalidraw",
-   "role": "doing",
+   "id": "pl",
+   "t": "Now · simpler code in Plasma",
+   "sub": "why: every agent runs this code all day. A fault here is a fault in every project",
    "layout": "row",
    "br": true,
    "wrap": 20,
@@ -97,37 +91,37 @@
    "ngap": 40,
    "nodes": [
     {
-     "id": "d1",
-     "t": "Logos final",
-     "role": "done"
+     "t": "9 of 9 areas read. 238 of 290 findings are real",
+     "role": "done",
+     "id": "a1"
     },
     {
-     "id": "d2",
-     "t": "Design system: keep it, adapt backgrounds, drawings and cards",
-     "role": "doing"
+     "t": "12 changes merged since 28 Dec",
+     "role": "done",
+     "id": "a2"
     },
     {
-     "id": "d3",
-     "t": "First screen: a demo of the product in use, on the plasma background",
-     "role": "doing"
+     "t": "In review: #617 wait before updates, #621 a sync in half the time, #623 accents in folder names",
+     "role": "doing",
+     "id": "a3"
     },
     {
-     "id": "d4",
-     "t": "Plasma page",
-     "role": "todo"
+     "t": "Being built: #624 the code for each agent program says things once",
+     "role": "doing",
+     "id": "a4"
     },
     {
-     "id": "d5",
-     "t": "Apex page",
-     "role": "todo"
+     "t": "Then about ten more parts, worktree guard first",
+     "role": "todo",
+     "id": "a5"
     }
-   ]
+   ],
+   "role": "doing"
   },
   {
-   "id": "rename",
-   "t": "The rename · what is left",
-   "sub": "forge → Plasma, fwx → Apex",
-   "role": "doing",
+   "id": "ap",
+   "t": "Now · simpler code in Apex",
+   "sub": "why: Apex checks the work of the agents. Less code means fewer stops and fewer false reports",
    "layout": "row",
    "br": true,
    "wrap": 20,
@@ -135,44 +129,82 @@
    "ngap": 40,
    "nodes": [
     {
-     "id": "r1",
-     "t": "GitHub: both repositories and the projects",
-     "role": "done"
+     "t": "6 of 8 areas read",
+     "role": "done",
+     "id": "b1"
     },
     {
-     "id": "r2",
-     "t": "Windows PC: programs, folders, Orca projects",
-     "role": "done"
+     "t": "12 changes merged, about 1,000 lines fewer. Discuss starts in half the time",
+     "role": "done",
+     "id": "b2"
     },
     {
-     "id": "r3",
-     "t": "Linux PC: the switch, then the folder",
-     "role": "decision"
+     "t": "In review: #98 screen walk and sidebar, #99 close a phase from anywhere, #100 how a run waits",
+     "role": "doing",
+     "id": "b3"
     },
     {
-     "id": "r4",
-     "t": "Close the undo (--finish), some days later",
-     "role": "decision"
+     "t": "Areas 7 and 8, then cache-tax",
+     "role": "todo",
+     "id": "b4"
     },
     {
-     "id": "r5",
-     "t": "The last two projects",
-     "role": "todo"
+     "t": "Three improvements: what a review was worth, reports that check themselves, one list of runs",
+     "role": "todo",
+     "id": "b5"
     }
-   ]
+   ],
+   "role": "doing"
+  },
+  {
+   "id": "same",
+   "t": "Now · every project managed the same way",
+   "sub": "why: one place to change a setting, and git keeps every version of it",
+   "layout": "row",
+   "br": true,
+   "wrap": 20,
+   "fs": 14,
+   "ngap": 40,
+   "nodes": [
+    {
+     "t": "Shared defaults for all projects (#622)",
+     "role": "done",
+     "id": "c1"
+    },
+    {
+     "t": "Install it on this PC, in the next gap between runs",
+     "role": "doing",
+     "id": "c2"
+    },
+    {
+     "t": "Projects keep only what is special about them",
+     "role": "doing",
+     "id": "c3"
+    },
+    {
+     "t": "Settings are saved in git by themselves (#620)",
+     "role": "doing",
+     "id": "c4"
+    },
+    {
+     "t": "Worktree guard in every project",
+     "role": "todo",
+     "id": "c5"
+    }
+   ],
+   "role": "doing"
   },
   {
    "id": "you",
    "t": "Waiting on you",
-   "role": "decision",
+   "sub": "none of it blocks the work of today",
    "layout": "col",
-   "br": true,
-   "wrap": 34,
-   "ngap": 12,
+   "wrap": 36,
    "fs": 14,
+   "ngap": 12,
    "nodes": [
     {
-     "t": "The Linux PC. It also frees the change that stops pinning Claude Code (#511)",
+     "t": "Linux PC: switch it to the new names",
      "role": "decision"
     },
     {
@@ -180,121 +212,145 @@
      "role": "decision"
     },
     {
-     "t": "Memory plugin: ten minutes with every other chat closed",
+     "t": "Codex: type /hooks once and approve the guard",
      "role": "decision"
     },
     {
-     "t": "A look at the docs pages and the faster front page",
+     "t": "Where to keep a copy of your design boards. They exist only on this PC",
+     "role": "decision"
+    },
+    {
+     "t": "Yes or no to #623 when its review is done",
      "role": "decision"
     }
-   ]
+   ],
+   "role": "decision",
+   "br": true
   },
   {
    "id": "bugs",
-   "t": "Running now",
-   "role": "doing",
+   "t": "Known problems",
+   "sub": "",
    "layout": "col",
-   "wrap": 34,
-   "ngap": 12,
+   "wrap": 36,
    "fs": 14,
+   "ngap": 12,
    "nodes": [
     {
-     "t": "Update, part two: a clean copy that the machine runs, beside the folder Plasma is built in (#571)",
-     "role": "doing"
+     "t": "Windows loses memory over days. A restart frees it; the cause is not found. Next measurement: today 20:00",
+     "role": "warning"
     },
     {
-     "t": "The update stops while an Apex run is open (apex#66)",
-     "role": "doing"
+     "t": "12 rough edges of Apex, written down while it runs this work",
+     "role": "warning"
     },
     {
-     "t": "Docs: Plasma is written, Apex has 3 of 14 pages",
-     "role": "doing"
-    },
-    {
-     "t": "These documents move to a branch of their own (#567)",
-     "role": "doing"
+     "t": "Linux still uses the old names, so nothing is updated there",
+     "role": "warning"
     }
    ]
   },
   {
    "id": "later",
-   "t": "After the look",
+   "t": "Next, in this order",
+   "sub": "",
    "layout": "col",
-   "wrap": 32,
+   "wrap": 36,
    "fs": 14,
-   "ngap": 12,
+   "ngap": 30,
    "nodes": [
     {
+     "t": "Finish the clean-up of both",
+     "role": "todo",
+     "id": "n1"
+    },
+    {
+     "t": "One page: is a rewrite in TypeScript worth it?",
+     "role": "todo",
+     "id": "n2"
+    },
+    {
      "t": "04 proof in real use, then 05 its fixes",
-     "role": "todo"
+     "role": "todo",
+     "id": "n3"
     },
     {
-     "t": "02 simpler commands",
-     "role": "todo"
+     "t": "07 factory, built fresh on the clean code",
+     "role": "tertiary",
+     "id": "n4"
     },
     {
-     "t": "Six small leftovers of the new-user faults (#577)",
-     "role": "todo"
-    },
-    {
-     "t": "07 factory, 08 weekly improvement: after the proof",
-     "role": "tertiary"
-    },
-    {
-     "t": "11 what still works only on Linux",
-     "role": "tertiary"
+     "t": "08 weekly improvement",
+     "role": "tertiary",
+     "id": "n5"
     }
    ]
   }
  ],
  "arrows": [
   [
-   "m1",
-   "m2"
+   "a1",
+   "a2"
   ],
   [
-   "m2",
-   "m3"
+   "a2",
+   "a3"
   ],
   [
-   "m3",
-   "m4"
+   "a3",
+   "a4"
   ],
   [
-   "m4",
-   "m5"
+   "a4",
+   "a5"
   ],
   [
-   "d1",
-   "d2"
+   "b1",
+   "b2"
   ],
   [
-   "d2",
-   "d3"
+   "b2",
+   "b3"
   ],
   [
-   "d3",
-   "d4"
+   "b3",
+   "b4"
   ],
   [
-   "d4",
-   "d5"
+   "b4",
+   "b5"
   ],
   [
-   "r1",
-   "r2"
+   "c1",
+   "c2"
   ],
   [
-   "r2",
-   "r3"
+   "c2",
+   "c3"
   ],
   [
-   "r3",
-   "r4"
+   "c3",
+   "c4"
   ],
   [
-   "r4",
-   "r5"
+   "c4",
+   "c5"
+  ],
+  [
+   "n1",
+   "n2"
+  ],
+  [
+   "n2",
+   "n3"
+  ],
+  [
+   "n3",
+   "n4"
+  ],
+  [
+   "n4",
+   "n5"
   ]
  ]
 }
