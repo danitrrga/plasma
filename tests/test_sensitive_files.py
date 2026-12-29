@@ -172,6 +172,13 @@ RUNS += [(B, c) for c in (
     "[[ -f x ]] # cat .env")]
 REFUSED += [(B, "if false; then :; elif cat .env; then :; fi")]
 RUNS += [(B, "if false; then :; elif [ -f .env ]; then :; fi")]
+# The code of a perl or ruby loop is no file: what it searches for or replaces runs, and the files behind it are still judged.
+# Negative control, the hook that judged every word of the loop:
+# "FAIL Bash `perl -ne 'print if /\.env/' README.md` runs print if /\.env/".
+RUNS += [(B, c) for c in (
+    "perl -ne 'print if /\\.env/' README.md", "perl -ne 'print if /.env/' src/app.py", "perl -pe 's/\\.env/.env.local/' README.md",
+    "ruby -ne 'puts $_ if /\\.env/' README.md")]
+REFUSED += [(B, c) for c in ("perl -n -e 'print' .env", "ruby -rtime -ne 'puts $_' .env")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

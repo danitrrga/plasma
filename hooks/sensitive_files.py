@@ -50,6 +50,7 @@ INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 # A word of perl's or ruby's switches: with `p` or `n` it loops over the files named, with `i` it changes them instead of printing.
 LOOPS = re.compile(r"-[acswWtTXl0-9]*[pn]")
 IN_PLACE = re.compile(r"-[acnpswWtTXl0-9]*i")
+CODE = re.compile(r"-[acnpswWtTXl0-9]*[eE]$")  # the word after it is code, not a file
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 KEYWORDS = set("then do else elif if while until ! {".split())  # a command stands behind one
 LOADERS = set("export local declare readonly".split())  # what they are given goes into the environment, and only `-p` prints it
@@ -242,7 +243,7 @@ def stage(words, cwd, values, windows, depth):
         return line
     if INTERPRETER.match(verb):
         loops = verb in ("perl", "ruby") and any(map(LOOPS.match, args)) and not any(map(IN_PLACE.match, args))
-        printed = args + reads if loops else args if "json.tool" in args else []
+        printed = [a for was, a in zip([""] + args, args) if not CODE.match(was)] + reads if loops else args if "json.tool" in args else []
         return next((a for a in printed if bad(a)), None) or opened(" ".join(args), cwd)
     if verb in SHELLS and depth < 3:
         inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"(-|//?)(\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]
