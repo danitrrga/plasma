@@ -424,7 +424,80 @@ NESTING_SHELLS = ("bash", "sh", "zsh", "dash", "eval", "xargs")
 GIT_VALUE_OPTS = ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--config-env")
 # A redirect operator; the target is read from the original text after it.
 REDIRECT_OP = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>>?|>\|)\s*")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n")
+# A token of shell text: a continued line, an escape, a quoted string, what opens a substitution, a test or an
+# expansion, a heredoc opener (never the `<<<` of a here-string) with its whole delimiter word, plain text, or one character.
+TOKEN = re.compile(r"\\\r?\n|\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|`(?:\\.|[^`\\])*`|[$<>]\(|\$\{|\[\[|\]\]|"
+                   r"(?<!<)<<(?!<)(-?)[ \t]*((?:[^\s;&|<>()'\"\\]|\\.|'[^'\n]*'|\"[^\"\n]*\")+)|"
+                   r"[^\\'\"`$<>()\[\]{}#\s;&|]+|.", re.S)
+# The same inside double quotes, where ', # and << are plain text.
+QUOTED_TOKEN = re.compile(r"\\\r?\n|\\.|`(?:\\.|[^`\\])*`|\$[({]|[^\\\"`$}]+|.", re.S)
+DELIM_QUOTING = re.compile(r"\\(.)|'([^']*)'|\"([^\"]*)\"")
+# A line a heredoc may end on: its leading tabs, then its text up to its end or to the `)` that closes a substitution.
+CLOSING_LINE = re.compile(r"^(\t*)([^\n)]*?)(?:(?=\r?$)|(?=\)))", re.M)
+
+
+def closing_lines(text):
+    """(whether the opener is <<-, a line's text, whether a `)` follows it) -> the spans of the lines that read so."""
+    rows = collections.defaultdict(list)
+    for m in CLOSING_LINE.finditer(text):
+        paren = text[m.end():m.end() + 1] == ")"
+        for key in ((False, m.group(1) + m.group(2), paren), (True, m.group(2), paren)):
+            rows[key].append(m.span())
+    return rows
+
+
+# referent: read_shell of hooks/consent_guard.py. Differs: substitutions stay in the text, and the closing lines are
+# indexed once, so that openers with no closing line do not each search the rest of the command.
+def read_shell(text):
+    """text without what the shell does not run: continued lines, comments and heredoc bodies. The line that opens a
+    heredoc stays (`cat > f <<EOF` writes f), and so does a body with no closing line. It is one scan from left to
+    right, since what a quote, a # or a << means depends on what is open around it."""
+    out, heredocs, ends = [], [], None
+    # What is open: (what closes it, whether it reads as inside double quotes, whether # and << are plain text in it,
+    # whether what closes it is part of a word, behind which no comment starts).
+    stack, i, fresh = [], 0, True   # fresh: a word may start here
+    while i < len(text):
+        closer, quoted, plain, _ = stack[-1] if stack else ("", False, False, False)
+        m = (QUOTED_TOKEN if quoted else TOKEN).match(text, i)
+        t, i, starts, fresh = m.group(), m.end(), fresh, False
+        if t in ("\\\n", "\\\r\n"):
+            fresh = starts
+            continue
+        if t == "#" and starts and not plain:
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        joined = False
+        if t == closer:
+            joined = stack.pop()[3]
+        elif t in ("$(", "<(", ">("):
+            stack.append((")", False, False, True))
+        elif t in ("${", '"'):
+            stack.append(("}" if t == "${" else '"', quoted or t == '"', True, True))
+        elif t == "(" and not quoted and closer != "}":
+            # No comment in `((`, an arithmetic one, nor in a `(` stuck to a word (a pattern group), `x=(` excepted.
+            stuck = not starts
+            inner = plain or text[i - 2:i - 1] == "(" or stuck and text[i - 2:i - 1] != "="
+            stack.append((")", False, inner, stuck))
+        elif t == "[[" and starts and not plain:
+            stack.append(("]]", False, True, False))
+        elif m.lastindex and not plain:
+            heredocs.append(m.group(1, 2))
+        out.append(t)
+        fresh = t[0] != "\\" and t[-1] in " \t\n;&|()" and not joined
+        if t == "\n" and heredocs and not quoted:
+            ends = ends or closing_lines(text)
+            for dash, word in heredocs:
+                delim = DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), word)
+                found = []
+                for paren in (False, True) if stack else (False,):   # `EOF)` closes only inside a substitution
+                    rows = ends.get((bool(dash), delim, paren), [])
+                    k = bisect.bisect_left(rows, (i,))
+                    found += rows[k:k + 1]
+                if found:
+                    i = min(found)[1]
+            heredocs = []
+    return "".join(out)
 
 
 def _quoted_spans(seg):
@@ -436,8 +509,9 @@ def _quoted_spans(seg):
             continue
         if c in "'\"":
             j = i + 1
+            escapes = c == '"' or seg[i - 1:i] == "$"   # $'...' reads \' as a quote of its text
             while j < n and seg[j] != c:
-                j += 2 if (c == '"' and seg[j] == "\\") else 1
+                j += 2 if (escapes and seg[j] == "\\") else 1
             spans.append((i, min(j, n - 1) + 1))
             i = j + 1
             continue
@@ -455,19 +529,6 @@ def split_unquoted(text, pattern):
         out.append(text[last:m.start()])
         last = m.end()
     return out + [text[last:]]
-
-
-def drop_heredoc_bodies(cmd):
-    """A heredoc body is data, not commands: a `> quoted line` in a commit message is not
-    a redirect. The line that opens it stays, so `cat > f <<EOF` is still a write to f."""
-    out, pos = [], 0
-    for m in HEREDOC.finditer(cmd):
-        if m.start() < pos:
-            continue
-        end = re.compile(r"^\s*" + re.escape(m.group(2)) + r"\s*$", re.M).search(cmd, m.end())
-        out.append(cmd[pos:m.end()])
-        pos = end.end() if end else len(cmd)
-    return "".join(out) + cmd[pos:]
 
 
 def split_words(seg):
@@ -570,27 +631,11 @@ def nested_bodies(words):
     return []
 
 
-def drop_comments(text):
-    """A `#` that starts a word outside quotes comments out the rest of its line. Its
-    apostrophes (`# don't`) would otherwise open a quote that swallows the next lines."""
-    spans, out, i, k = _quoted_spans(text), [], 0, 0
-    for m in re.finditer(r"(?:^|(?<=[\s;&|(]))#[^\n]*", text):
-        # The spans and the matches both run left to right, so one pointer walks the spans
-        # (`any()` over all of them for every match took 13 s at 10,000 commented lines).
-        while k < len(spans) and spans[k][1] <= m.start():
-            k += 1
-        if k < len(spans) and spans[k][0] <= m.start():
-            continue
-        out.append(text[i:m.start()])
-        i = m.end()
-    return "".join(out) + text[i:]
-
-
 def segments(text):
     """The commands of text, cut at ; && || & and newlines outside quotes. Unlike the
     command guard, this hook does not also use the quote-blind cut: that cut turns an awk
     program (`'/x/{p=0}'`) or an arrow function in `node -e "..."` into redirects, and a false
-    block here stops a worktree agent. Heredoc bodies and comments are removed first."""
+    block here stops a worktree agent. Heredoc bodies and comments are removed first (read_shell)."""
     return split_unquoted(text, SEGMENT_SPLIT)
 
 
@@ -941,9 +986,7 @@ def walk(cmd, start, visit):
     `pushd` and `NAME=value` (also after export, local, declare, readonly) within it. $PWD is
     the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude
     Code spawned it, which is the main checkout for a subagent in a worktree."""
-    text = drop_heredoc_bodies(re.sub(r"\\\r?\n", " ", cmd))
-    text = drop_comments(text)
-    for segs in (segments(text),):
+    for segs in (segments(read_shell(cmd)),):
         base = start
         env = {"HOME": HOME, "PWD": start}
         for seg in segs:
@@ -1109,7 +1152,7 @@ def interpreter_pieces(cmd):
     message heredoc or an echo, is not run. A nested shell's body is read as the shell unquotes
     it: in `sh -c "python3 -c \\"...\\""` the inner code starts after an escaped quote, which
     INLINE_CODE does not take for one."""
-    todo = [drop_comments(drop_heredoc_bodies(re.sub(r"\\\r?\n", " ", cmd)))]
+    todo = [read_shell(cmd)]
     out, budget = [], 64
     while todo and budget:
         for p in pieces(todo.pop()):

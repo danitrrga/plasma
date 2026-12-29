@@ -914,8 +914,8 @@ def latency(n):
 
 
 # ------------------------------------------------------------------ scans that were quadratic
-# Three scans previously cost time quadratic in the command, so one ~100 KB command
-# outran the hook's 10 s timeout. Before the fix, at 10,000 lines or words: drop_comments 13 s,
+# Scans that cost time quadratic in the command make one ~100 KB command outrun the hook's
+# 10 s timeout. At 10,000 lines or words: a comment scan over every quoted span took 13 s,
 # `python ` x N through INLINE_CODE/HEREDOC_CODE 14 s, `python <<A` x N 11 s, a 40,000-letter name
 # before `(` in inline code (_call_around) 17 s. What is checked here does not depend on the
 # machine's speed, except the wall-time cases, whose limit is far above what the fixed code takes.
@@ -933,30 +933,6 @@ FRAGMENTS = ["python", "python3", "node", "perl", " ", " ", " -c ", " -e ", " -p
              "\n", "\n", "A\n", "B", "E\n", "x", "open('/x','w')", ";", "&&", "|", "(", "/", " -u ", "\\", "\\\"", "pythonx", "# c"]
 
 
-def old_drop_comments(mod, text):
-    spans, out, i = mod._quoted_spans(text), [], 0
-    for m in re.finditer(r"(?:^|(?<=[\s;&|(]))#[^\n]*", text):
-        if any(a <= m.start() < b for a, b in spans):
-            continue
-        out.append(text[i:m.start()])
-        i = m.end()
-    return "".join(out) + text[i:]
-
-
-class Counting(list):
-    """A list that counts the items read from it, by index or by iteration."""
-    reads = 0
-
-    def __getitem__(self, i):
-        Counting.reads += 1
-        return list.__getitem__(self, i)
-
-    def __iter__(self):
-        for x in list.__iter__(self):
-            Counting.reads += 1
-            yield x
-
-
 # The fixed scans take 0.1 to 0.3 s on an idle core; the quadratic ones took 11 to 17 s. The limit sits between, and wide on the
 # slow side: `plasma test --jobs 4` runs this file at nice 19 beside three more CPU-bound files, and under that load a 1 s limit
 # failed one case in two (8 of 10 runs on 4 cores with six busy loops, "rc=0 after 1.02 s .. 1.47 s, wanted rc 0 under 1 s").
@@ -964,25 +940,12 @@ WALL_LIMIT_S = 5.0
 
 
 def scaling_checks():
-    """Failure strings for the three scans: steps counted, the new scan equal to the old on a
-    seeded corpus, then one generous wall-time case each through the hook itself."""
+    """Failure strings for the scans: the new interpreter scans equal to the old on a seeded
+    corpus, then one generous wall-time case for each shape through the hook itself."""
     spec = importlib.util.spec_from_file_location("wtguard_under_test", TOY_HOOK)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     fails = []
-    # drop_comments reads each quoted span a bounded number of times, not once per comment.
-    n = 2000
-    text = "# c\necho 'x'\n" * n
-    real_spans = mod._quoted_spans
-    mod._quoted_spans = lambda t: Counting(real_spans(t))
-    Counting.reads = 0
-    got = mod.drop_comments(text)
-    mod._quoted_spans = real_spans
-    if got != "\necho 'x'\n" * n:
-        fails.append("drop_comments changed its output on %d commented lines" % n)
-    if Counting.reads > 8 * n:
-        fails.append("drop_comments read the quoted spans %d times for %d comments and %d spans (limit %d): quadratic"
-                     % (Counting.reads, n, n, 8 * n))
     # The new scans give what the old ones gave.
     rng = random.Random(10)
     corpus = ["".join(rng.choice(FRAGMENTS) for _ in range(rng.randint(2, 14))) for _ in range(6000)]
@@ -996,7 +959,7 @@ def scaling_checks():
         if all(line.count("<<") <= 1 for line in t.split("\n")):
             old_h = [m.group(2).strip() for m in OLD_HEREDOC.finditer(t)]
             new_h = [b.strip() for b in mod.heredoc_code(t)]
-        if old_i != new_i or old_h != new_h or old_drop_comments(mod, t) != mod.drop_comments(t):
+        if old_i != new_i or old_h != new_h:
             fails.append("a scan disagrees with its old form on %r: inline %r vs %r, heredoc %r vs %r"
                          % (t, old_i, new_i, old_h, new_h))
             break
@@ -1004,6 +967,8 @@ def scaling_checks():
     shapes = {
         "20000 lines, half of them comments, with quotes": "# c\necho 'x'\n" * 10000,
         "20000 interpreter heredoc openers": "python <<A\n" * 20000,
+        "20000 heredocs, each closed": "cat <<A\nx\nA\n" * 20000,
+        "20000 openers of delimiters with no closing line": "".join("cat <<A%d\n" % n for n in range(20000)),
         "20000 interpreter words on one line": "python " * 20000,
         "a 60000-letter name before a call paren in inline code": "python3 -c '" + "a" * 60000 + " (\"/x\")'",
     }
