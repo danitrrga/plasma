@@ -402,14 +402,10 @@ def _claims(run, chosen):
 
 
 def _agents_links(run, pp, plasma_skills):
-    """Queue the plasma-owned links of <pp>/.agents/skills not already queued, never through a link or junction at .agents or
-    .agents/skills (a link there leads outside the project, and what is listed there is not the project's). Returns how many."""
+    """Queue the plasma-owned links of <pp>/.agents/skills (skills.plasma_agents_links, which never lists through a link or junction).
+    Returns how many."""
     d = os.path.join(pp, ".agents", "skills")
-    if not os.path.isdir(d) or not _clean_path(pp, ".agents", "skills"):
-        return 0
-    links = [os.path.join(d, x) for x in sorted(os.listdir(d))
-             if os.path.join(d, x) not in run.files
-             and skills.is_plasma_agents_link(os.path.join(d, x), x, plasma_skills)]
+    links = [os.path.join(d, x) for x in skills.plasma_agents_links(pp, plasma_skills)[0]]
     for p in links:
         run.delete(p)
     if links:
@@ -432,10 +428,8 @@ def _by_construction(run, scope):
         n += len(links)
     for a in adapters.registry():  # each harness's own by-construction items (a project's .agents/skills links are Codex's)
         n += a.uninstall(run, scope)
-    # Widen .agents/skills cleanup to cover skill_keep extras (links into plasma's skills/), a listed plugin's
-    # skills (links into the plugins home) and any plasma-owned .agents/skills links not already queued by an adapter, leaving unowned real
-    # directories/files and foreign symlinks untouched.
-    if scope.has("whole", "codex", "project") or (scope.integration == "agy" and not lib.on("codex")):
+    # agy reads a project's .agents/skills too: with Codex off its run takes plasma's links there, which Codex's adapter sits out.
+    if scope.integration == "agy" and not lib.on("codex"):
         for pp in scope.ppaths:
             n += _agents_links(run, pp, plasma_skills)
     for pp in scope.ppaths:
