@@ -375,6 +375,8 @@ WT_BLOCK = [
     bash("echo x # note \\\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     bash("[[ $x =~ (#[0-9]) ]] && rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     bash("echo $'it\\'s'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    # In a plain subshell `EOF)` is text of the heredoc, its apostrophe with it (red before: "SHOULD BLOCK but rc=0").
+    bash("(cat > note <<EOF\nEOF)\nit's\nEOF\n)\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
     # A cd ends with the subshell, substitution or nested shell it is in, counts inside it, and braces keep it.
     bash("cd %s; (cd %s && ls); rm f" % (MAIN, WT)) + ("outside this worktree",),
     bash("(cd apps && ls); rm ../f") + ("outside this worktree",),
@@ -384,10 +386,16 @@ WT_BLOCK = [
     bash("echo \"$(cd %s; touch f)\"" % MAIN) + ("outside this worktree",),
     bash("echo `cd %s && touch f`" % MAIN) + ("outside this worktree",),
     bash("{ cd %s; }; rm f" % MAIN) + ("outside this worktree",),
+    bash("{\tcd %s; }; rm f" % MAIN) + ("outside this worktree",),   # red before: "SHOULD BLOCK but rc=0"
     bash("(cd %s && ls) > %s/f" % (WT, MAIN)) + ("outside this worktree",),
+    # The `)` behind a pattern of `case` ends no subshell (red before: "SHOULD BLOCK but rc=0").
+    bash("(cd %s; case x in x) rm f;; esac)" % MAIN) + ("outside this worktree",),
+    bash("(cd %s\ncase $x in\n a) ls ;;\n b) rm f ;;\nesac)" % MAIN) + ("outside this worktree",),
     # An option of cd is not its folder.
     bash("cd -P %s && echo x > f" % MAIN) + ("outside this worktree",),
     bash("cd -- %s && echo x > f" % MAIN) + ("outside this worktree",),
+    # Behind `--` a folder may start with a dash (red before: "SHOULD BLOCK but rc=0").
+    bash("cd -- -x/../.. && echo x > main/.claude/worktrees/agent-a/f") + ("outside this worktree",),
     # A quoted operator is an argument of the download: the output option after it counts.
     bash("curl -d ';' -o %s/x https://x" % MAIN) + ("outside this worktree",),
     bash("curl -d '|' -o %s/x https://x" % MAIN) + ("outside this worktree",),
@@ -629,6 +637,7 @@ WT_ALLOW = [
     bash("cat > note <<\\EOF\nrm %s/AGENTS.md\nEOF" % MAIN),
     bash("cat <<-EOF > note\n\trm %s/AGENTS.md\n\tEOF" % MAIN),
     bash("cat <<< 'rm %s/AGENTS.md'" % MAIN),
+    bash("(cat > note <<EOF\nEOF)\nrm %s/AGENTS.md\nEOF\n)" % MAIN),   # red before: "SHOULD ALLOW but rc=2"
     bash("echo x # it's; rm %s/AGENTS.md" % MAIN),
     bash("echo 'a # b' ${#x} $# a#b > out # > %s/f" % MAIN),
     bash("git commit -m \"$(cat <<'EOF'\nfix: x > %s/y\nEOF)\"" % MAIN),
@@ -636,6 +645,10 @@ WT_ALLOW = [
     bash("(cd %s && git log -1); echo x > out.txt" % MAIN),
     bash("(cd %s); echo x > f" % MAIN),
     bash("(cd %s && ls) > out.txt" % MAIN),
+    # The `esac)` still closes its subshell, and so does the `)` of one opened behind a pattern (red before the second:
+    # "SHOULD ALLOW but rc=2").
+    bash("(cd %s; case x in x) ls;; esac); rm f" % MAIN),
+    bash("case x in x) (\ncd %s && ls);; esac; rm f" % MAIN),
     bash("cd apps; (cd .. && ls); touch ../f"),
     bash("cd %s && x=$(cd %s && echo y > f)" % (MAIN, WT)),
     bash("cd %s && bash -c 'cd %s && echo x > f'" % (MAIN, WT)),
@@ -644,6 +657,8 @@ WT_ALLOW = [
     # Options skipped, the folder after them is inside the worktree; `cd -` is taken for no move.
     bash("cd %s && cd -P %s && echo x > f" % (MAIN, WT)),
     bash("cd -- %s && echo x > f" % WT),
+    bash("cd -- -dir && echo x > f"),   # red before: "SHOULD ALLOW but rc=2", read as a bare cd
+    bash("cd %s; {\tcd %s; }; rm f" % (MAIN, WT)),   # red before: "SHOULD ALLOW but rc=2"
     bash("cd - && echo x > f"),
     bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
     bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),

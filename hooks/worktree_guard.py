@@ -516,7 +516,7 @@ def read_shell(text):
             for dash, word in heredocs:
                 delim = DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), word)
                 found = []
-                for paren in (False, True) if stack else (False,):   # `EOF)` closes only inside a substitution
+                for paren in (False, True) if sub else (False,):   # `EOF)` closes only inside a substitution
                     rows = ends.get((bool(dash), delim, paren), [])
                     k = bisect.bisect_left(rows, (i,))
                     found += rows[k:k + 1]
@@ -956,7 +956,7 @@ def walk(cmd, base, env, visit):
     the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude Code spawned it, which is
     the main checkout for a subagent in a worktree."""
     code, subs = read_shell(cmd)
-    outer = []   # (base, env) as each open subshell found them
+    outer, cases = [], []   # (base, env) as each open subshell found them; how many were open at each open `case`
 
     def value(m):
         kind, body = subs[int(m.group(1))]
@@ -967,27 +967,30 @@ def walk(cmd, base, env, visit):
         return unread(body, env) if v is None else v
     for seg in split_unquoted(code, SEGMENT_SPLIT):
         seg = seg.lstrip()
-        while seg.startswith(("(", "{ ")):   # a `(` opens a subshell; a `{` group keeps the folder
+        while seg.startswith("(") or re.match(r"\{\s", seg):   # a `(` opens a subshell; a `{` group keeps the folder
             if seg[0] == "(":
                 outer.append((base, dict(env)))
             seg = seg[1:].lstrip()
         parts, left_open = subshells(seg)
         outer += [(base, dict(env)) for _ in range(left_open)]
         for k, part in enumerate(parts):
-            if k and outer:
+            # A `)` with no subshell opened since its `case` is a pattern's and ends none.
+            if k and len(outer) - left_open > (cases[-1] if cases else 0):
                 base, env = outer.pop()
             # Read with its substitutions replaced, so `wt=$(mktemp -d)` (two words to shlex before
             # substitution) is recorded as a single assignment of a known folder.
             part = SUBSTITUTION.sub(value, part)
             words = split_words(part) or []
-            assigns = words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
+            head = strip_prefix(words)[:1]
+            cases = cases + [len(outer) - left_open] if head == ["case"] else cases[:-1] if head == ["esac"] else cases
+            assigns =words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
                 words if len(words) == 1 else []
             for w in assigns:
                 if ASSIGNMENT.match(w):
                     k, v = w.split("=", 1)
                     env[k] = expand(v, env)
             if words and words[0] in ("cd", "pushd"):
-                args = [w for w in strip_redirect_words(words[1:]) if w == "-" or not w.startswith("-")]
+                args = operands(strip_redirect_words(words[1:]), "", ())   # behind `--` every word is the folder
                 d = expand(args[0], env) if args else HOME
                 if d is not None and d != "-":
                     base = os.path.join(base, native(d))
