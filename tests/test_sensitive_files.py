@@ -228,6 +228,11 @@ RUNS += [(B, c) for c in ("cat .env >/dev/null", "cat .env 1>/dev/null", "cat .e
 seed("k[1]/secrets.yaml")
 RUNS += [(B, "yq 'select(.kind == \"Deployment\").spec.env' deploy.yaml"), (B, "yq 'to_entries[].env' values.yaml")]
 REFUSED += [(B, "yq e 'k[1]/secrets.yaml'")]
+# A shell joins a line that ends in a backslash with the next one, so what stands there is the same command; a comment does not go on.
+# Negative control, the hook that ended the command there: "FAIL Bash `cat \\n  .env` is refused None".
+REFUSED += [(B, c) for c in (
+    "cat \\\n  .env", "cat \\\r\n  .env", "grep -n KEY \\\n  .env", "find . -name .env \\\n  -exec cat {} +", "cat \\\\\\\n  .env", "ls # a note \\\ncat .env")]
+RUNS += [(B, "cat \\\n  README.md"), (B, "ls \\\n .env"), (B, "cat \\\\\nls .env")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

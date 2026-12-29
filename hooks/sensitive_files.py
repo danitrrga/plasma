@@ -173,6 +173,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     text = COMMENT.sub(lambda m: m.group(1) or "", HEREDOC.sub(body, cmd))
     if any(hits):
         return next(filter(None, hits))
+    text = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1 ", text)  # the line goes on; after the comments, since one does not
     if re.search(r"\bfind\b", text):  # the brackets that group `find`'s names end no command; a grep pattern keeps its own
         text = re.sub(r"""(?<!\S)(\\[()]|'[()]'|"[()]")(?![^\s;&|<>])""", "", text)
     values, inner, held = {}, [], dict(held)
