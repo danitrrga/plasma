@@ -89,7 +89,7 @@ jq  skipped, held at 1.8.0: 1.8.2 was released YYYY-MM-DD, may come YYYY-MM-DD
 - What a tool or a Python package depends on does not wait.
 - A version that comes without a date does not wait, and a `mise` older than 2026.4.22 does not hold tools back. The date of a skill's commit is set by whoever makes it.
 
-When you need the newest version of one tool at once, add `"options": {"minimum_release_age": "0s"}` to its entry in `~/stack/config/toolchain.json`, run `plasma toolchain --fix`, then `plasma update`. This is `mise`'s own option for one tool.
+When you need the newest version of one tool at once, add `"options": {"minimum_release_age": "0s"}` to its entry in `~/stack/config/toolchain.json`, run `plasma toolchain --fix`, then `plasma update`. This is `mise`'s own option for one tool. Take it out again afterwards: as long as it is there, that tool waits for nothing.
 
 ## Update one part
 

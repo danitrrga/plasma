@@ -945,9 +945,6 @@ def row_cases(tmp):
     w = world(dict(DOC, _doc="x", _why="y"), ALL_TOOLS, ALL_PIP)
     code, lines, installs = doctor(w)
     want("row, underscore keys are comments = (exit, level)", (code, [l[:4] for l in lines]), (0, ["PASS"]))
-    w = world(DOC, ALL_TOOLS, ALL_PIP)
-    code, lines, installs = doctor(w, FAKE_MISE_LS_FAIL="1")
-    want("row, mise ls fails = (exit, level)", (code, lines[0][:4]), (1, "FAIL"))
     # Nothing to install or write, yet the row holds names only, so it must name --fix, which prints why. Red before, each of the
     # five: the line went from "(checked ...)" straight to the pointer.
     for label, k, extra in (("mise is not on PATH", {"with_mise": False}, {}), ("mise ls fails", {}, {"FAKE_MISE_LS_FAIL": "1"}),
