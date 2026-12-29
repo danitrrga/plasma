@@ -9,8 +9,8 @@ The owner builds software with fwx day to day, as `.apex/PROJECT.md` describes i
 executed on its own, every piece reviewed, and iterated on his review until his requirements are met. Proven on a real project.
 
 ## Scope
-In: 01 documents and agent context, 02 simplifying the commands, 03 UI walk on Orca, 04 proof in real use, 05 fixes from that
-proof, 06 identity (fwx's look in Orca, after fwx works).
+In: 01 documents and agent context, 02 simplifying the commands, 03 UI walk on Orca, 04 proof in real use (what it finds is repaired in
+a heal), 06 identity (fwx's look in Orca, after fwx works).
 
 Out, paused with their research only, until fwx proves itself: 07 factory, 08 weekly improvement, 09 teams.
 
@@ -24,3 +24,4 @@ The folder numbers no longer give the order. Agreed: 09 teams → 14 one-package
 2026-12-14: 18 split, its item C becomes `19-orchestrator-commands`, right after 18 (heal 09 done): 18 → 19 → 14 → 04 → 05 → 02. Owner: "okey good".
 2026-12-16: phase 14 is one phase with parts (owner: "i think 1 phase makes sense, with subphases"). Proof with Project-T's team (04) is not a requisite now: the team moves once the product is finished for its public launch. Owner: "we dont need team proof now. That should not be a requisite right now [...] Ill move the entire team once we have fully finished improving the product for final public launch."
 2026-12-19: after phase 14 closes, 20 (GitHub issues instead of Linear) comes first, then a docs phase (forge's and fwx's doc bases, diagrams and media, each project on its own; research in `.apex/research/docs-audit.md` and `.apex/research/architecture/`), so the docs describe GitHub issues from the start. Owner: "no, 1" (to "Phase 20 first, then the docs phase").
+2026-12-29: phase 05 is cancelled; what phase 04 finds is repaired in a heal, so the orders above go from 04 to 02. Owner: "no need for it, we already have heals".

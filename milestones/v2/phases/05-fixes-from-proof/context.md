@@ -1,6 +1,6 @@
 # Context: 05-fixes-from-proof
 
-**Status: not started; its content comes from phase 04.**
+**Status: cancelled on 2026-12-29. What phase 04 finds is repaired in a heal.**
 
 ## Intent
 Fix what failed in phase 04's real use: the front (discuss, prototyping, planning), the reviews, the owner's review-and-iterate
