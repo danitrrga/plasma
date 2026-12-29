@@ -536,8 +536,9 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
     if not _realpath_safe(ppath, path):
         return "   ! agy mcp -> %s NOT written: it resolves to %s" % (short, lib.short(os.path.realpath(path)))
     repo_owned = lib.repo_owns_tracked_files(prof)
-    ignored, gi_line = lib.ensure_ignored(ctx.apply, ppath, ".agents/", repo_owned)
-    owned.claim_ignore_line(ctx.apply, ppath, ".agents/", gi_line, repo_owned, "agy", "agy")
+    root = mcp.repo_path(ppath)
+    ignored, gi_line = lib.ensure_ignored(ctx.apply, root, ".agents/", repo_owned)
+    owned.claim_ignore_line(ctx.apply, root, ".agents/", gi_line, repo_owned, "agy", "agy")
     if not ignored:
         return "   ! agy mcp -> %s NOT written%s" % (short, gi_line)
 
@@ -549,6 +550,10 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
 
     managed = set(registry) | set(sel) | _claimed_mcp_keys(path)
     merged_ms = {k: v for k, v in existing_ms.items() if k not in managed}
+    # The fields _resolve_agy_server resolves.
+    resolved_fields = [{k: registry[n].get(k) for k in ("command", "cwd", "url", "serverUrl", "args", "env", "headers")}
+                       for n in sel if isinstance(registry.get(n), dict)]
+    secrets, held = mcp.secrets_for("would add" not in gi_line, ppath, ".agents/mcp_config.json", secrets, resolved_fields)
     claims = []
     seen = set()
     written_count = 0
@@ -561,7 +566,7 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
             if regdef is not None:
                 errors.append("agy mcp: registry entry '%s' is not an object (%r) -- skipped" % (name, type(regdef).__name__))
             continue
-        resolved = _resolve_agy_server(name, regdef, secrets, errors)
+        resolved = _resolve_agy_server(name, regdef, secrets, [] if held else errors)  # held: none is missing from the store
         if resolved is None:
             continue
         merged_ms[name] = resolved
@@ -573,22 +578,27 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
     content = lib.dumps(new_doc) + "\n"
     existed = os.path.exists(path)
     changed = not lib.holds(path, content)
-    gi_line += _drop_bak(ctx, path)  # the note goes after the count, with .gitignore's
-    loose = [os.path.basename(p) for p in mcp.loose_files((path,))]
+    if not held:  # held: that line names a .bak with a value, and it stays -- it may be the only copy of what the person had
+        gi_line += _drop_bak(ctx, path)  # the note goes after the count, with .gitignore's
+    loose = mcp.loose_files((path, path + ".bak") if held else (path,))  # a .bak that goes needs no mode
+    loose_names = ", ".join(os.path.basename(p) for p in loose)
     msg = "   agy mcp -> %s (%d server(s))%s" % (short, written_count, gi_line)
+    bang = "\n   ! " + held if held else ""
     if ctx.apply and (changed or loose):
         # No .bak: the file holds resolved secrets, and a copy of it beside it would outlive the file (the guard and the
         # deny rules protect this name, not a `.bak` of it, and `agy off` would leave it behind).
         lib.write_json(path, new_doc, mode=0o600, backup=False, newline=True)
+        for p in loose:  # a .bak an earlier plasma left: write_json without `backup` leaves its mode
+            mcp.owner_only(p)
     if ctx.apply:
         owned.record(path, claims, True, part="agy")
     if ctx.apply and (changed or loose):
         if not changed:
-            return msg + " (content current, chmod 600 %s)" % ", ".join(loose)
-        return msg + (" (updated)" if existed else " (created)")
+            return msg + " (content current, chmod 600 %s)" % loose_names + bang
+        return msg + (" (updated)" if existed else " (created)") + bang
     if not changed:
-        return msg + (" (would chmod 600 %s)" % ", ".join(loose) if loose else " (already current)")
-    return msg + (" (would update)" if existed else " (would create)")
+        return msg + (" (would chmod 600 %s)" % loose_names if loose else " (already current)") + bang
+    return msg + (" (would update)" if existed else " (would create)") + bang
 
 
 def drop_project_mcp(ctx, prof, registry):
