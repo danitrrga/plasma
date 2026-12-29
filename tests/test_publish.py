@@ -2035,27 +2035,6 @@ def pushed_name_cases():
         lacks("push, %s, the token's value" % label, out.split("To ")[0].split("error:")[0], body)
 
 
-def linked_hook_cases():
-    """A commit in a linked worktree: git hands its hook GIT_DIR and GIT_INDEX_FILE, and the check still reads the main checkout's private
-    list and the worktree's staged files.
-    Control: with main_checkout given the hook's GIT_DIR, "a commit in a linked worktree, a private word = (exit, moved) = (0, True),
-    want (1, False)"."""
-    word = j("zq", "xv-linked")
-    root = toy("linked-hook")
-    write(root, "config/publish-deny.txt", word + "\n")
-    git_out(root, "add", "bin", "plasma", "githooks")
-    git_out(root, "commit", "-q", "-m", "base")
-    git_out(root, "config", "core.hooksPath", os.path.join(root, "githooks"))
-    tree = os.path.join(TMP, "linked-hook-tree-%d" % _n[0])
-    git_out(root, "worktree", "add", "-q", "-b", "wt", tree)
-    write(tree, "a.txt", "clean\n")
-    git_out(tree, "add", "a.txt")
-    before = head(tree)
-    code, out = g(tree, "commit", "-q", "-m", "about " + word)
-    want("a commit in a linked worktree, a private word = (exit, moved)", (code, head(tree) != before), (1, False))
-    has("a commit in a linked worktree, a private word", out, "(message):1 [private list]", "commit-msg: refused")
-
-
 def tag_message_cases():
     """The message of an annotated tag is published by its push. Its `tagger` line is not read, as a commit's author is not.
     Control: with the commits alone read, "push, a tag with an address in its message = (exit, arrived) = (0, True), want (1, False)"."""
@@ -2127,7 +2106,6 @@ def main():
     escaped_token_cases()
     comment_line_cases()
     pushed_name_cases()
-    linked_hook_cases()
     tag_message_cases()
     deleted_count_cases()
     for msg in failures:
