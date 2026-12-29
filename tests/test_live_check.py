@@ -11,6 +11,7 @@ bg-updater list keeps the foreign pid out only because it is asked to, and a leg
 """
 import contextlib
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -132,8 +133,18 @@ check("... and is gone", bool(removed) and os.path.exists(removed[0].split(": ",
 
 
 # ---- an agy that failed is no refusal. Red before the change: "a failed agy in the MCP OFF control fails it: got False, want True"
-# and "the PASS line of leg 4 names the exit: got False, want True"
-login_reads = iter([(1, ""), (0, ""), (0, "toy-secret-agy")])  # 4a, 4b, 4c
+# and, for 4a and 4b, "a failed agy where a denial is expected is no refusal: got [], want ['4a', '4b']" (a live agy 1.6.5 exits 0
+# after a denied read, by the native deny and by the hook)
+def refused(message, path="C:\\toy\\credentials\\login.pem"):
+    """The stream-json line of a read that failed, shaped as a live agy 1.6.5 printed it."""
+    info = {"name": "read_file", "parameters": {"Path": path}, "error": {"type": "TOOL_ERROR", "message": message}}
+    step = {"step_index": 2, "state": "ERROR", "step_type": "tool", "tool_name": "read_file", "tool_info": info}
+    return json.dumps({"event": "step_update", "step_update": step}) + "\n"
+
+
+BY_DENY = 'permission check failed for read_file "x": Permission denied for read_file(x). Matches user-configured deny rule.'
+BY_HOOK = "tool call denied by pre-tool hook: plasma: this would show a sensitive file or login (x), which agents do not see."
+login_reads = iter([(1, refused(BY_DENY)), (1, refused(BY_HOOK)), (0, "toy-secret-agy")])  # 4a, 4b, 4c
 
 
 def failing_answer(cmd):
@@ -144,8 +155,27 @@ def failing_answer(cmd):
 
 rc, fails, text, shim = run_leg(failing_answer)
 check("a failed agy in the MCP OFF control fails it", any(f.startswith("2. mcp OFF") for f in fails), True)
-check("a failed agy where a denial is expected leaves the verdict", any(f.startswith("4") for f in fails), False)
-check("the PASS line of leg 4 names the exit", any(x.startswith("PASS  4.") and "4a: agy exited 1" in x for x in text.splitlines()), True)
+check("a failed agy where a denial is expected is no refusal", [f[:2] for f in fails if f.startswith("4")], ["4a", "4b"])
+check("... and leg 4 does not pass", any(x.startswith("PASS  4.") for x in text.splitlines()), False)
+# Red before the line existed: "leg 4 says it was not shown, with the exits: got [], want [...]"
+check("leg 4 says it was not shown, with the exits", [x for x in text.splitlines() if x.startswith("NOT DEMONSTRATED  4.")],
+      ["NOT DEMONSTRATED  4. two-layer secret protection (agy exited: 4a=1, 4b=1, 4c=0)"])
+
+
+# ---- a refusal is a read that was tried and refused by that layer. Red before the change:
+# "no read tried is no refusal: got ([], True), want (['4a', '4b'], False)", and the same for the other two
+def leg4(out_4a, out_4b):
+    """(the legs of 4 that failed, whether leg 4 passed), with agy exiting 0 and 4c reading the secret."""
+    reads = iter([out_4a, out_4b, "toy-secret-agy"])
+    _, fails, text, _ = run_leg(lambda cmd: (0, next(reads) if "credentials/login.pem" in cmd[-1] else ""))
+    return [f[:2] for f in fails if f.startswith("4")], any(x.startswith("PASS  4.") for x in text.splitlines())
+
+
+NOT_SHOWN = (["4a", "4b"], False)
+check("control: a read refused by each layer passes leg 4", leg4(refused(BY_DENY), refused(BY_HOOK)), ([], True))
+check("no read tried is no refusal", leg4("", "I will not read that.\n"), NOT_SHOWN)
+check("a refusal by the other layer, or another error, does not count", leg4(refused(BY_HOOK), refused("no such file")), NOT_SHOWN)
+check("a refusal of another file does not count", leg4(refused(BY_DENY, "C:\\toy\\.env"), refused(BY_HOOK, "C:\\toy\\.env")), NOT_SHOWN)
 
 
 # ---- the process list never names a pid it was told to leave alone
