@@ -235,6 +235,19 @@ def unread_cases(home, tmp):
     check("a tracked file that cannot be read is no pass", code == 2 and "hidden.md" in out, "%s %s" % (code, out.strip()))
 
 
+def bracket_cases(home, tmp):
+    """A project in a folder whose name is a gitignore pattern. Red before the fix:
+    "FAIL app[1]: git ignores what the line was added for -- [True, ' +exclude'] /app[1]/.codex/"."""
+    top = repo(tmp, "brackets")
+    ppath = os.path.join(top, "app[1]")
+    os.makedirs(os.path.join(ppath, ".codex"))
+    put(os.path.join(ppath, ".codex", "config.toml"), b"")
+    r = ignore(home, ppath, owned=True)
+    seen = subprocess.run(["git", "-C", ppath, "check-ignore", "-q", "--", ".codex/config.toml"], env=dict(os.environ, **sandbox.GIT_ENV))
+    lines = (get(os.path.join(top, ".git", "info", "exclude")) or b"").decode("utf-8").splitlines()
+    check("app[1]: git ignores what the line was added for", seen.returncode == 0, "%s %s" % (r.stdout.decode().strip(), lines[-1:]))
+
+
 def worker_role_cases(home, tmp):
     """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
     "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
@@ -284,6 +297,7 @@ def main():
     core_worktree_cases(home, tmp)
     lint_cases(home, tmp)
     unread_cases(home, tmp)
+    bracket_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)
