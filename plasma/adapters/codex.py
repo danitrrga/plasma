@@ -21,7 +21,8 @@ CAPABILITIES = {
 
 RULES_HEADER = "# Managed by plasma -- do not edit by hand; plasma sync --apply --all rewrites this file.\n"
 _OLD_RULES_HEADER = "# Managed by plasma -- do not edit by hand; plasma sync --apply rewrites this file.\n"  # in files written before
-_READ_CMDS = ["cat", "head", "tail", "less", "more", "grep", "rg", "type", "Get-Content"]
+# No `grep` or `rg`: their first word after the program is the search word, so a rule of the path forbids a search for `credentials`.
+_READ_CMDS = ["cat", "head", "tail", "less", "more", "type", "Get-Content"]
 
 
 def gaps():
