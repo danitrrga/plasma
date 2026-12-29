@@ -124,7 +124,6 @@ import re
 import posixpath
 import shlex
 import sys
-import tempfile
 
 WINDOWS = os.name == "nt"
 SHELL_TOOLS = {"Bash", "run_shell_command", "shell"}
@@ -171,6 +170,7 @@ def native(p, windows=None):
     if m:
         return m.group(1).upper() + ":" + (p[m.end():] or "/")
     if MSYS_TMP.match(p):
+        import tempfile   # here: at the top, every call's start would load it, with shutil, random and lzma
         return tempfile.gettempdir() + p[4:]
     return p
 
@@ -574,65 +574,45 @@ WRAPPER_LONG_VALUE = {"--user", "--group", "--host", "--prompt", "--chdir", "--c
                       "--signal", "--kill-after", "--input", "--output", "--error", "--split-string"}
 
 
-def command_words(words):
-    """(NAME=value assignments, the command words, the wrappers passed, the directory a wrapper
-    moves to) of a command: shell keywords, assignments (`LEFTHOOK=0 git ...`) and wrappers (sudo,
-    env, command, nohup, time, exec, nice, timeout, stdbuf, ionice, setsid) are stepped over, each
-    with its options. What env sets is the environment of the command after it."""
-    assigns, wrappers, chdir = [], [], ""
+def strip_prefix(words):
+    """words without what runs a command without being it: shell keywords, assignments (`LEFTHOOK=0 git ...`) and
+    wrappers (sudo, env, command, nohup, time, exec, nice, timeout, stdbuf, ionice, setsid), each with its options.
+    The value of env's -S or --split-string is the command itself."""
     while words:
         w = words[0]
         name = prog(w)
-        if w in SHELL_KEYWORDS:
-            words = words[1:]
-            continue
-        if ASSIGNMENT.match(w):
-            assigns.append(tuple(w.split("=", 1)))
+        if w in SHELL_KEYWORDS or ASSIGNMENT.match(w):
             words = words[1:]
             continue
         if name not in WRAPPER_VALUE_OPTS:
             break
-        wrappers.append(name)
-        takes, i, options = WRAPPER_VALUE_OPTS[name], 1, True
-        spliced = []
+        takes, i, options, spliced = WRAPPER_VALUE_OPTS[name], 1, True, []
         while i < len(words):
             a = words[i]
             if a == "--" and options:
                 options = False
                 i += 1
             elif name == "env" and ASSIGNMENT.match(a):
-                assigns.append(tuple(a.split("=", 1)))
                 i += 1
             elif not options or not a.startswith("-") or a == "-":
                 break
             elif a.startswith("--"):
-                value = a.split("=", 1)[1] if "=" in a else (words[i + 1] if a in WRAPPER_LONG_VALUE and i + 1 < len(words) else "")
-                if a.split("=", 1)[0] == "--chdir":
-                    chdir = value
-                elif a.split("=", 1)[0] == "--split-string":
+                if a.split("=", 1)[0] == "--split-string":
+                    value = a.split("=", 1)[1] if "=" in a else (words[i + 1] if i + 1 < len(words) else "")
                     spliced = split_words(value) or []
-                i += 2 if "=" not in a and a in WRAPPER_LONG_VALUE else 1
+                i += 2 if a in WRAPPER_LONG_VALUE else 1
             else:
                 step = 1
                 for j, c in enumerate(a[1:], 1):
                     if c in takes:
-                        value = a[j + 1:] or (words[i + 1] if i + 1 < len(words) else "")
                         step = 1 if a[j + 1:] else 2
-                        if (name, c) in (("env", "C"), ("sudo", "D")):
-                            chdir = value
-                        elif (name, c) == ("env", "S"):
-                            spliced = split_words(value) or []
+                        if (name, c) == ("env", "S"):
+                            spliced = split_words(a[j + 1:] or (words[i + 1] if i + 1 < len(words) else "")) or []
                         break
                 i += step
         i += 1 if name == "timeout" and i < len(words) else 0  # timeout's DURATION
         words = spliced + words[i:]
-    return assigns, words, wrappers, chdir
-
-
-def strip_prefix(words):
-    """Drop what runs a command without being it: shell keywords, assignments, and the wrappers of
-    command_words."""
-    return command_words(words)[1]
+    return words
 
 
 def git_subcommand(args):
@@ -930,9 +910,6 @@ def substitution_value(body, base, env):
     return forward(os.path.join(tmp if in_tmp else base, native(template)))
 
 
-ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
-
-
 def subshells(seg):
     """(seg cut at each `)` that closes a subshell opened before it, how many `(` it leaves open)."""
     depth, parts, last = 0, [], 0
@@ -976,7 +953,7 @@ def walk(cmd, base, env, visit):
             assigns = words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
                 words if len(words) == 1 else []
             for w in assigns:
-                if ASSIGN.match(w):
+                if ASSIGNMENT.match(w):
                     k, v = w.split("=", 1)
                     env[k] = expand(v, env)
             if words and words[0] in ("cd", "pushd"):
