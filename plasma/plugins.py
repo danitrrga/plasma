@@ -712,7 +712,7 @@ def ignore_row(only=None):
     (plasma/ignoreblock.py: the same function the sync uses, so the two agree). A FAIL names the path and the rule with file:line, and says
     when the rule is the machine's global ignore file. How many projects it looked at is in the detail; zero where such a project exists is
     a FAIL, and none at all is a SKIP, NOT RUN, NOT ARMED. A project with `framework_ignore_block: false` is switched off: not looked at,
-    and a SKIP of the same wording when no other is."""
+    and a SKIP of the same wording when no other is, as it is when every project left is frozen."""
     from plasma import ignoreblock  # here: relink_skills.py loads this module in a toy root with lib alone
     wanted = _asks("ignore", only)
     tracked = ["%s: %s is %s" % (n, lib.short(os.path.join(p["project_path"], ".claude", x + ".json")), TRACKED_FIX)
@@ -752,6 +752,8 @@ def ignore_row(only=None):
     note = "; not looked at: %s" % ", ".join(skipped) if skipped else ""
     if bad:
         return lib.Result("FAIL", "framework ignore", "looked at %d project(s)%s: %s" % (len(looked), note, " | ".join(bad)))
+    if all(p.get("frozen") for p, _ in wanted.values()):
+        return lib.Result("SKIP", "framework ignore", lib.NOT_ARMED + "%s, so no project's ignore rules were looked at" % ", ".join(skipped))
     if not looked:
         return lib.Result("FAIL", "framework ignore", "looked at 0 of %d framework project(s)%s" % (len(wanted), note))
     return lib.Result("PASS", "framework ignore", "looked at %d project(s) (%s): the sample paths are as the framework needs%s"

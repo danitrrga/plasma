@@ -1576,5 +1576,12 @@ w.run()
 r = row()
 check("23: a frozen project's tracked file does not fail the row -- %s" % (r,),
       r.level == "PASS" and "toyapp (frozen" in r.detail and "healthy" in r.detail, r)
+# and alone it is nothing to look at, not a failure to look. Red on the base: "23: a frozen project alone: SKIP, NOT RUN, NOT ARMED --
+# Result(level='FAIL', name='framework ignore', detail='looked at 0 of 1 framework project(s); not looked at: toyapp (frozen: ...".
+p, w = fresh(None, frozen=True)
+w.run()
+r = row()
+check("23: a frozen project alone: SKIP, NOT RUN, NOT ARMED -- %s" % (r,),
+      r.level == "SKIP" and r.detail.startswith("NOT RUN, NOT ARMED: ") and "toyapp (frozen" in r.detail, r)
 
 finish()
