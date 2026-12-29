@@ -5,7 +5,7 @@
     {"id": "C1", "text": "What Plasma writes and prints stays the same but for the faults named", "measure": "cmp of the dry-run of plasma sync --all, of the rows of plasma doctor and of the rendered Codex rules, before and after; the report names each line that differs"},
     {"id": "C2", "text": "The adapters are about 100 lines shorter", "measure": "git diff --stat"},
     {"id": "C3", "text": "A path no rule can name does not end the sync", "measure": "a toy root with a closing parenthesis, for both adapters: a ! line and no traceback; on the base a ValueError"},
-    {"id": "C4", "text": "The old copy beside the Antigravity file goes", "measure": "a toy project with an old .bak: gone after one sync, and the line comes once"}
+    {"id": "C4", "text": "The old copy beside the Antigravity file stays, private", "measure": "a toy project with an old .bak: there byte for byte after two syncs, mode 600, and the line on its mode comes once"}
   ],
   "tasks": [
     {
@@ -46,7 +46,7 @@ One commit for each line.
 5. code-11: `skill_gaps_row` once, beside `skill_trim_gaps` in `plasma/skills.py`.
 6. code-12: the branches of `_secret_rule_paths` for shapes that no rule has go, and the parameter `errors` nobody reads.
 7. code-3: both adapters ask `hooks._secret_deny_soft`, and its "!" line is printed.
-8. code-S7: `write_project_mcp` removes an old `.bak`, as `drop_project_mcp` does.
+8. code-S7: settled by pull request 615, which sets the mode of an old `.bak`; a row holds it.
 9. code-S9: `grep` and `rg` leave the words of the Codex rules.
 
 ## Size

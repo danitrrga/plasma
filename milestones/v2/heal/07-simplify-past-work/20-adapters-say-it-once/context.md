@@ -8,14 +8,14 @@ A reviewer reads every file of the change in full, not only the diff: does each 
 - The dry-run of `plasma sync --all` is byte-identical, and so are the rows of `plasma doctor` and the rules file for Codex, but for the two words `grep` and `rg`.
 - About 100 lines less in the two adapters.
 - A home or stack path with a `)` in it is a "!" line for Antigravity and Codex, as it is for Claude Code, and the sync goes on.
-- An old `.agents/mcp_config.json.bak` goes at the next sync.
+- An old `.agents/mcp_config.json.bak` stays, readable for its owner alone, and no line about it comes twice.
 - Codex may search for a word such as `credentials` again: a rule that matches the search word protects no file.
 
 ## Decisions
 - The aim is less and better code with the same behaviour; a proven fault is repaired. Owner, 2026-12-28.
 
 ## Assumptions
-- `write_project_mcp` changes in another part, on the branch of pull request 615. This part leaves that function alone but for its `.bak`.
+- `write_project_mcp` changed in pull request 615. This part leaves that function alone.
 
 ## Surfaces
 none
