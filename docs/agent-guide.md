@@ -296,10 +296,12 @@ else is the person's to settle, or to leave with `git -C ~/stack rebase --abort`
 `plasma session-start` is the SessionStart hook: it syncs only the project the session opened in, reports only what changed or failed and always exits 0.
 
 ### plasma lint
-`plasma lint (--staged | --all | --range A..B | --message FILE | --issue FILE) [--root DIR] [--docs]` scans for personal data that must not be published: home paths, addresses, private IP ranges, tailnet names,
+`plasma lint (--staged | --all | --range A..B | --message FILE | --issue FILE) [--root DIR] [--docs] [--ref NAME]` scans for personal data that must not be published: home paths, addresses, private IP ranges, tailnet names,
 private-key headers, access tokens (GitHub, Anthropic, OpenAI, AWS, Slack; the finding names the kind and the line, never the value), files over 1 MiB, fonts and unpinned images. `--all` is every engine file, `--range` the commits of a push (messages too, and what a merge commit adds itself), `--root` another repository's. The git hooks
 in `githooks/` run it on every commit, message and push. `--docs` is the docs branch's mode: a bare date is not flagged (the text there records decisions by date) and every other pattern is;
 the hooks pick it for the branch `apex-docs` (a push to that ref, a commit on that branch), so a date in an engine commit is still refused.
+The name of each file is read too, by the private list and the token shapes (a token in a name is printed as `***`), and so is the name of a pushed ref (`--ref`, which `pre-push` passes) and the message of an annotated tag in a range.
+A `#` line of a commit message is read, except in the `commit-msg` hook of a message an editor opened, which drops it, and in a `--message` run by hand. `--all` says how many tracked files it left out as deleted.
 A push to `apex-docs`, which no pull request and so no CI reads first, is also scanned for secrets by `githooks/pre-push`: gitleaks 8.30.1 (through `mise`, else a `gitleaks` on PATH) over every commit the remote lacks (its files, and its message, file names and added lines as text; in a line of more than 100 kB a secret can be missed),
 with its default rules or the `.gitleaks.toml` of plasma's checkout, never a file of the pushed branch. A finding refuses the push, also when a later commit takes the secret out: rewrite the commit that added it, which the refusal names. A merge of more than two branches at once is refused. With no gitleaks to run
 the push is refused too: install gitleaks or `mise`. A false positive gets an `[[allowlists]]` entry in plasma's `.gitleaks.toml`, by `regexes` or `stopwords`: one by `paths` or `commits` holds for the files, not for the text. The lint refuses the token kinds it knows whatever `.gitleaks.toml` says.
