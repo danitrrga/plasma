@@ -35,7 +35,7 @@ print(json.dumps(lib.ensure_ignored(True, sys.argv[2], ".codex/", sys.argv[3] ==
 # The child of reader_cases: one expression over the repository p and its global ignore file e, as ASCII JSON.
 READER = """import json, sys
 sys.path.insert(0, sys.argv[1])
-from plasma import ignoreblock, lib, usage
+from plasma import ignoreblock, lib, publish, usage
 p, e = sys.argv[2], sys.argv[3]
 print(json.dumps(%s))
 """
@@ -121,6 +121,43 @@ def reader_cases(home, tmp):
             check("%s: %s" % (name, label), got is not None and ok(got), last_line(r) or repr(got)[:200])
 
 
+def ask(home, expr, ppath, excl=""):
+    """(what the child answered for `expr` over ppath, or None; the last line of its traceback or the answer as text)."""
+    r = child(home, READER % expr, ppath, excl)
+    got = json.loads(r.stdout) if r.returncode == 0 else None
+    return got, last_line(r) or repr(got)[:200]
+
+
+def linked(base, main):
+    """A linked worktree of `main`, beside it."""
+    wt = os.path.join(base, "linked")
+    sandbox.git(main, "commit", "-q", "--allow-empty", "-m", "one")
+    sandbox.git(main, "worktree", "add", "-q", wt)
+    return wt
+
+
+def same(a, b):
+    return os.path.isdir(a) and os.path.samefile(a, b)
+
+
+def checkout_cases(home, tmp):
+    """publish's readers of a folder git prints: the main checkout of a linked worktree, and the `git hooks` row.
+    Red before their fix, on Windows:
+      "FAIL Índice: a linked worktree finds its main checkout -- AttributeError: 'NoneType' object has no attribute 'split'"
+      "FAIL Índice: the git hooks row passes -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      "FAIL José: a linked worktree finds its main checkout -- 'C:\\...\\JosÃ©\\José'"
+      "FAIL José: the git hooks row passes -- 'FAIL'"."""
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "checkout-" + str(len(os.listdir(tmp))))
+        main = repo(base, name)
+        wt = linked(base, main)
+        got, said = ask(home, "publish.main_checkout(p)", wt)
+        check("%s: a linked worktree finds its main checkout" % name, got is not None and same(got, main), said)
+        sandbox.git(main, "config", "core.hooksPath", os.path.join(main, "githooks").replace(os.sep, "/"))
+        got, said = ask(home, "publish.git_hooks_row(p).level", main)
+        check("%s: the git hooks row passes" % name, got == "PASS", said)
+
+
 def worker_role_cases(home, tmp):
     """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
     "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
@@ -166,6 +203,7 @@ def main():
     os.makedirs(home)
     accent_cases(home, tmp)
     reader_cases(home, tmp)
+    checkout_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)

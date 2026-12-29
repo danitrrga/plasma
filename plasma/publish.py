@@ -171,7 +171,7 @@ def main_checkout(root):
     env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
     try:
         r = subprocess.run(["git", "-C", root, "rev-parse", "--git-dir", "--git-common-dir"],
-                           capture_output=True, text=True, env=env)
+                           capture_output=True, env=env, **lib.GIT_TEXT)
         lines = r.stdout.split("\n") if r.returncode == 0 else []
         if len(lines) < 2 or not lines[0] or not lines[1]:
             return None
@@ -412,7 +412,7 @@ def git_hooks_row(root=None):
     except CheckError:
         top = root
     want = os.path.join(top, "githooks")
-    r = subprocess.run(["git", "-C", root, "config", "--get", "core.hooksPath"], capture_output=True, text=True, env=lib.git_env())
+    r = subprocess.run(["git", "-C", root, "config", "--get", "core.hooksPath"], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     have = r.stdout.strip()
     if not have:
         why = "core.hooksPath is not set"
