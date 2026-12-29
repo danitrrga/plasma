@@ -937,7 +937,8 @@ def row_cases(tmp):
     w = world([1], ALL_TOOLS, ALL_PIP)
     code, lines, installs = doctor(w)
     want("row, a list that is not one = (exit, level, installs)", (code, [l[:4] for l in lines], installs), (1, ["FAIL"], []))
-    want("row, a list that is not one: names the fix", lines[0].endswith(fix + pointer), True)
+    # --fix only prints the same line again, so the row does not name it. Red before: (True, True).
+    want("row, a list that is not one: (names --fix, ends with the pointer)", ("toolchain --fix" in lines[0], lines[0].endswith(pointer)), (False, True))
     w = world({"tools": DOC["tools"], "pips": DOC["pip"]}, ALL_TOOLS, {})
     code, lines, installs = doctor(w)
     want("row, a misspelled section = (exit, level, installs)", (code, [l[:4] for l in lines], installs), (1, ["FAIL"], []))
