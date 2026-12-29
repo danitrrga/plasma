@@ -218,7 +218,9 @@ def lint_cases(home, tmp):
 def unread_cases(home, tmp):
     """lint --all never drops a tracked file without a word. Here the file is absent and git does not call it deleted
     (skip-worktree, as a sparse checkout leaves it); a deleted file and a submodule's folder are not errors.
-    Red before the fix: "FAIL a tracked file that cannot be read is no pass -- 0 PASS lint: 1 file(s) checked (public list)"."""
+    Red before the fix: "FAIL a tracked file that cannot be read is no pass -- 0 PASS lint: 1 file(s) checked (public list)".
+    The message names no cause git reports as a deletion (a name the system cannot open): red before with "FAIL the message names
+    only a cause that reaches it -- ... (a sparse checkout, or a name this system cannot open), so it was not checked"."""
     ppath = repo(tmp, "unread")
     for name in ("clean.md", "gone.md", "hidden.md"):
         put(os.path.join(ppath, name), HIT if name == "hidden.md" else b"clean\n")
@@ -233,6 +235,7 @@ def unread_cases(home, tmp):
     os.remove(os.path.join(ppath, "hidden.md"))
     code, out = lint(home, tmp, ppath, "--all")
     check("a tracked file that cannot be read is no pass", code == 2 and "hidden.md" in out, "%s %s" % (code, out.strip()))
+    check("the message names only a cause that reaches it", "(a sparse checkout)" in out and "cannot open" not in out, out.strip())
 
 
 def git_error_cases(home, tmp):
