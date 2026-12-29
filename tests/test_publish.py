@@ -2009,6 +2009,32 @@ def comment_line_cases():
         want("a commit %s with a # line = (exit, moved)" % label, (code, head(root) != before), (0 if moves else 1, moves))
 
 
+def pushed_name_cases():
+    """The name of a pushed ref is public: pre-push hands it to `lint --ref`, which reads it as a file's name is read.
+    Control: with the name not handed over, "push, a branch named after a private word = (exit, arrived) = (0, True), want (1, False)"."""
+    word = j("zq", "xv-ref")
+    body = "Zq7" * 14
+    root = toy("pushed-name")
+    write(root, "config/publish-deny.txt", word + "\n")
+    remote = os.path.join(TMP, "pushed-name-%d.git" % _n[0])
+    run(["git", "init", "-q", "--bare", remote], TMP)
+    git_out(root, "add", "bin", "plasma", "githooks")
+    git_out(root, "commit", "-q", "-m", "base")
+    git_out(root, "remote", "add", "origin", remote)
+    git_out(root, "config", "core.hooksPath", "githooks")
+    for label, ref, rule in (("a clean branch", "refs/heads/feat/clean", None),
+                             ("a branch named like a picture", "refs/heads/fix/logo.png", None),
+                             ("a branch named after a private word", "refs/heads/feat/" + word, "private list"),
+                             ("a tag named after a private word", "refs/tags/" + word, "private list"),
+                             ("a branch named with a token", "refs/heads/x/" + j("gh", "p_", body), "GitHub token")):
+        code, out = g(root, "push", "origin", "master:" + ref)
+        arrived = run(["git", "--git-dir", remote, "rev-parse", "--verify", "-q", ref], TMP)[0] == 0
+        want("push, %s = (exit, arrived)" % label, (code, arrived), (1, False) if rule else (0, True))
+        if rule:
+            has("push, %s" % label, out, "[%s]" % rule, "pre-push: refused")
+        lacks("push, %s, the token's value" % label, out.split("To ")[0].split("error:")[0], body)
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -2036,6 +2062,7 @@ def main():
     name_cases()
     escaped_token_cases()
     comment_line_cases()
+    pushed_name_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:
