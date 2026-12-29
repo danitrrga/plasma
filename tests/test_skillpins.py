@@ -146,6 +146,14 @@ code, out = run(apply=True)
 want("first apply over a name of the owner's: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
 want("first apply over a name of the owner's: the group as it was", tree(FDEST), OWNERS)
 toolchain.tool_run = tool_run
+# A folder of skills/ has one NOTICE.md: a second pin into it reads another pin's line, so neither refuses the owner's folders.
+# Red: "two pins into one group are refused = False"; "a skill pin into a suite's group folder is refused = False".
+manifest([FIRST, dict(FIRST, name="second-suite")])
+want("two pins into one group are refused", "skills/first" in (skillpins.entries()[1] or ""), True)
+manifest([FIRST, dict(ALPHA, name="first")])
+want("a skill pin into a suite's group folder is refused", "skills/first" in (skillpins.entries()[1] or ""), True)
+manifest([FIRST, dict(FIRST, name="second-suite", group="second")])
+want("two suites in two groups are read", skillpins.entries()[1], None)
 
 if sys.platform == "win32":  # Red before with sys.platform "darwin": "NOT RUN, NOT ARMED: skill pins are fetched by mise, ...", exit 77
     for msg in failures:
