@@ -209,6 +209,15 @@ def load(name):
             "catalogue": list(doc.get("catalogue", [])), "busy": list(doc.get("busy", [])), "gate": dict(gate) if gate else None, "permissions_file": doc.get("permissions_file"), "setup": [cross(c, lambda n: lib.portable(folder(n))) for c in setup], "guide": guide}, None
 
 
+def load_for(prof, name):
+    """load(name), without what the manifest asks of a project when `prof` is a bots file: a bot's folder is no checkout, so it takes only what
+    Claude Code itself loads (skills, commands, agents, hooks, MCP servers)."""
+    spec, why = load(name)
+    if spec and lib.is_bots(prof):
+        spec.update(allow=[], additionalDirectories=[], env={}, ignore=False, settings=False, worktrees=False, catalogue=[])
+    return spec, why
+
+
 def cross(text, where):
     """`text` with each `<PLUGIN:other>` written as `where("other")`, the form of that plugin's folder (`folder`, under the machine's plugins/)
     the text is kept in."""
@@ -266,7 +275,7 @@ def merge(prof, names):  # noqa: C901
     out = dict(prof)
     trims = "skills_keep" in out or bool(out.get("plugins_keep"))
     for name in names:
-        spec, _ = load(name)
+        spec, _ = load_for(prof, name)
         if spec is None or production_error(name, prof):
             continue
         here = home_form(folder(name))  # as sync_system_doc.py names it
@@ -513,7 +522,7 @@ def plans(prof):
     from plasma import marketplace  # here: relink_skills.py loads this module in a toy root with lib alone
     out = []
     for n in prof.get("plugins") or []:
-        spec, _ = load(n)
+        spec, _ = load_for(prof, n)
         mark, _ = marketplace.plugin_name(folder(n)) if spec and "claude" in spec["harness"] else (None, None)
         if mark:
             out.append(Plan("%s@%s" % (mark, mark), mark, {"source": "directory", "path": os.path.normpath(folder(n))}, spec["worktrees"]))
@@ -531,7 +540,7 @@ def with_env(prof, secrets):
     `${NAME}`); `prof` itself with nothing to add."""
     add = {}
     for n in prof.get("plugins") or []:
-        spec, _ = load(n)
+        spec, _ = load_for(prof, n)
         for var, field in (spec["env"] if spec else {}).items():
             secret = (prof.get(field) if field else None) or var
             if secrets.get(secret):
@@ -632,7 +641,7 @@ def write(ctx, name, prof, secrets=None):
     from plasma import ignoreblock, marketplace  # here: relink_skills.py loads this module in a toy root with lib alone
     out, ppath, keep, ignore = [], prof["project_path"], set(), False
     for n in prof.get("plugins") or []:
-        spec, why = load(n)
+        spec, why = load_for(prof, n)
         if spec is None:
             out.append("   ! plugin %s -> %s" % (n, why) if os.path.isdir(folder(n)) else
                        "   plugin %s -> %snot installed here, so the project gets nothing of it: `plasma plugin add OWNER/REPO` installs it" % (n, lib.NOT_ARMED))
@@ -658,7 +667,7 @@ def _asks(key, only=None):
     for n, p in sorted(lib.projects().items()):
         if only is not None and n != only:
             continue
-        have = [x for x in p.get("plugins") or [] if (load(x)[0] or {}).get(key)]
+        have = [x for x in p.get("plugins") or [] if (load_for(p, x)[0] or {}).get(key)]
         if have:
             out[n] = (p, have)
     return out
@@ -760,15 +769,15 @@ def _ask(plugin, cmd, project_path):
 
 def busy():
     """(open, unanswered, not_asked): the `busy` command of every plugin that a project on this machine lists, a frozen one too, run in that
-    project's folder. `open` has (project, plugin, line) for each line printed, `unanswered` (project, plugin, why) for each command that gave
-    no answer and (project, None, its file and why) for each project that cannot be read, and `not_asked` (plugin, why) once for each plugin
-    that has no `busy` or whose file cannot be read."""
+    project's folder; a bots file is left out, its folder is no checkout. `open` has (project, plugin, line) for each line printed, `unanswered`
+    (project, plugin, why) for each command that gave no answer and (project, None, its file and why) for each project that cannot be read, and
+    `not_asked` (plugin, why) once for each plugin that has no `busy` or whose file cannot be read."""
     skipped = []
     projects = lib.projects(skipped)
     running, not_asked = [], {}
     unanswered = [(name, None, "%s/%s.claude.json: %s" % (lib.short(lib.PROJECTS), name, why)) for name, why in lib.unreadable_projects(skipped).items()]
     for name, prof in sorted(projects.items()):
-        if not os.path.isdir(prof.get("project_path") or ""):
+        if lib.is_bots(prof) or not os.path.isdir(prof.get("project_path") or ""):
             continue
         for plugin in prof.get("plugins") or []:
             spec, why = load(plugin)
