@@ -712,7 +712,7 @@ def ignore_row(only=None):
     from plasma import ignoreblock  # here: relink_skills.py loads this module in a toy root with lib alone
     wanted = _asks("ignore", only)
     tracked = ["%s: %s is %s" % (n, lib.short(os.path.join(p["project_path"], ".claude", x + ".json")), TRACKED_FIX)
-               for n, (p, have) in wanted.items() for x in have if (load(x)[0] or {}).get("settings")
+               for n, (p, have) in wanted.items() if not p.get("frozen") for x in have if (load(x)[0] or {}).get("settings")
                and tracked_generated(p, os.path.join(p.get("project_path") or "", ".claude", x + ".json"))]
     if tracked:  # the sync leaves it as committed (#502), so the project stays dirty-free but the framework file is not the generated one
         return lib.Result("FAIL", "framework ignore", " | ".join(tracked))
