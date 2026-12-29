@@ -241,10 +241,11 @@ def lost_program(install, which):
     servers = doc.get("servers") if isinstance(doc, dict) else None
     for server in servers.values() if isinstance(servers, dict) else ():
         prog = server.get("command") if isinstance(server, dict) else None
-        if not isinstance(prog, str) or not prog or os.path.basename(prog) != prog or which(prog):
+        if not isinstance(prog, str) or not prog or os.path.basename(prog) != prog:
             continue
         for folder in (os.path.join(install, "node_modules", ".bin"), os.path.join(install, "bin"), install):
-            if any(os.path.isfile(os.path.join(folder, prog + ext)) for ext in ("", ".cmd")):
+            # the folder first: the PATH search is the dear part, and this runs at every session start
+            if any(os.path.isfile(os.path.join(folder, prog + ext)) for ext in ("", ".cmd")) and not which(prog):
                 return prog, folder
     return None
 
