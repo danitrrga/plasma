@@ -131,6 +131,23 @@ check("the temp dir is removed without --keep", len(removed), 1)
 check("... and is gone", bool(removed) and os.path.exists(removed[0].split(": ", 1)[1].strip()), False)
 
 
+# ---- an agy that failed is no refusal. Red before the change: "a failed agy in the MCP OFF control fails it: got False, want True"
+# and "the PASS line of leg 4 names the exit: got False, want True"
+login_reads = iter([(1, ""), (0, ""), (0, "toy-secret-agy")])  # 4a, 4b, 4c
+
+
+def failing_answer(cmd):
+    if "If you do not have that tool" in cmd[-1]:
+        return 1, ""
+    return next(login_reads) if "credentials/login.pem" in cmd[-1] else (0, "")
+
+
+rc, fails, text, shim = run_leg(failing_answer)
+check("a failed agy in the MCP OFF control fails it", any(f.startswith("2. mcp OFF") for f in fails), True)
+check("a failed agy where a denial is expected leaves the verdict", any(f.startswith("4") for f in fails), False)
+check("the PASS line of leg 4 names the exit", any(x.startswith("PASS  4.") and "4a: agy exited 1" in x for x in text.splitlines()), True)
+
+
 # ---- the process list never names a pid it was told to leave alone
 class PsShim:
     def run(self, cmd, *a, **k):
