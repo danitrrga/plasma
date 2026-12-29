@@ -37,6 +37,7 @@ each put back):
                                    null or 3 raised "TypeError: expected string or bytes-like object" out of show()
 """
 import contextlib
+import datetime
 import functools
 import hashlib
 import io
@@ -67,12 +68,23 @@ import json, os, sys
 a = sys.argv[1:]
 open(os.environ["FAKE_LOG"], "a").write("mise %%s | age=%%s | cwd=%%s\\n" %% (" ".join(a), os.environ.get("MISE_MINIMUM_RELEASE_AGE"), os.getcwd()))
 state = os.environ["FAKE_MISE_STATE"]
+age = os.environ.get("MISE_MINIMUM_RELEASE_AGE")
 if a[:1] == ["latest"] and len(a) == 2:
+    if age not in (None, "0") and not (age.endswith("d") and age[:-1].isdigit()):  # as mise 2026.12: a bare number is an error
+        sys.stderr.write("mise ERROR Invalid date or duration: %%s\\n" %% age)
+        sys.exit(1)
     got = json.loads(os.environ["FAKE_LATEST"]).get(a[1])
+    if age not in (None, "0"):  # what is old enough; "": no release is, and mise then prints nothing
+        got = json.loads(os.environ.get("FAKE_OLD_ENOUGH", "{}")).get(a[1], got)
     if got is None:
         sys.stderr.write("mise ERROR no latest for %%s\\n" %% a[1])
         sys.exit(1)
-    print(got)
+    if got:
+        print(got)
+    sys.exit(0)
+if a[:1] == ["ls-remote"] and a[2:] == ["--json"]:
+    dates = json.loads(os.environ.get("FAKE_DATES", "{}")).get(a[1], {}) if age == "0" else {}  # mise filters this list by the age too
+    print(json.dumps([{"version": v, "created_at": d, "prerelease": False} for v, d in dates.items()]))
     sys.exit(0)
 if a[:1] == ["where"] and len(a) == 2:
     where = json.loads(os.environ.get("FAKE_WHERE", "{}")).get(a[1]) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -187,21 +199,32 @@ OLD_PY = {"3.15.2": [("PyYAML", "6.0.0"), ("native", "1.0.0"), ("requests", "2.0
 LATEST = {"node": "26.1.0", "python": "3.15.3", "npm:same-tool": "1.0.0", "npm:frozen-tool": "9.9.9"}
 
 
-def archive(sha, paths=("skills/eng/alpha/SKILL.md", "LICENSE")):
-    return _archive(sha, tuple(paths))
+def archive(sha, paths=("skills/eng/alpha/SKILL.md", "LICENSE"), mtime=0):
+    return _archive(sha, tuple(paths), mtime)
 
 
 @functools.lru_cache(maxsize=None)
-def _archive(sha, paths):
+def _archive(sha, paths, mtime):
     """Built once per (sha, paths): the gzip header carries the time, so two builds a second apart have different checksums."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for p in paths:
             data = ("content of %s at %s" % (p, sha)).encode()
             info = tarfile.TarInfo("toy-skills-%s/%s" % (sha, p))
-            info.size = len(data)
+            info.size, info.mtime = len(data), mtime  # GitHub gives every file of an archive the time of its commit
             tar.addfile(info, io.BytesIO(data))
     return buf.getvalue()
+
+
+def iso(t):
+    """A time as PyPI's `upload_time_iso_8601` writes it."""
+    return t.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def pypi_at(version, *uploads):
+    """PyPI's answer with each file of `uploads` ((filename, when it was uploaded))."""
+    return json.dumps({"info": {"version": version}, "urls": [{"filename": f, "packagetype": "bdist_wheel" if f.endswith(".whl") else "sdist",
+                                                               "upload_time_iso_8601": iso(t)} for f, t in uploads]}).encode()
 
 
 def pypi(version, *files):
@@ -285,6 +308,11 @@ class World:
                 self.env["PATH"] = d + os.pathsep + os.path.join(self.base, "bin")
         self.env["FAKE_WHERE"] = json.dumps({"python@%s" % v: os.path.join(self.base, "installs", "python", v) for v in held})
         return states
+
+    def set_age(self, days):
+        """config/plasma.json with `minimum_release_age_days`."""
+        with open(os.path.join(self.base, "plasma.json"), "w") as fh:
+            json.dump({"integrations": {"agy": False}, "minimum_release_age_days": days}, fh)
 
     def entries(self):
         """Every entry by name, as plain `plasma update` gives them to the program that moves them."""
@@ -432,9 +460,12 @@ def cases(tmp):
     # mise latest is asked from HOME with the release-age guard off; git only for ls-remote
     latest = [l for l in w.calls() if l.startswith("mise latest")]
     want("dry-run: mise latest asked for node, python and the same/frozen-free tools only",
-         sorted(l.split(" | ")[0] for l in latest), ["mise latest node", "mise latest npm:same-tool", "mise latest python"])
-    want("dry-run: every mise latest ran with MISE_MINIMUM_RELEASE_AGE=0 from HOME",
-         {tuple(l.split(" | ")[1:]) for l in latest}, {("age=0", "cwd=%s" % os.path.realpath(w.home))})
+         sorted({l.split(" | ")[0] for l in latest}), ["mise latest node", "mise latest npm:same-tool", "mise latest python"])
+    # what is newer than its pin is asked again with the waiting time, one day when config/plasma.json names none
+    want("dry-run: every mise latest ran from HOME, at age 0 and again at 1d for what is newer",
+         (sorted((l.split()[2], l.split(" | ")[1]) for l in latest), {l.split(" | ")[2] for l in latest}),
+         ([("node", "age=0"), ("node", "age=1d"), ("npm:same-tool", "age=0"), ("python", "age=0"), ("python", "age=1d")],
+          {"cwd=%s" % os.path.realpath(w.home)}))
     want("dry-run: git ls-remote asked for the repository's HEAD", [l for l in w.calls() if l.startswith("git")], ["git ls-remote https://github.com/o/toy-skills HEAD"])
     # a git hook's GIT_DIR must not aim the ls-remote at another repository's config.
     # Red on 410d3a76 (WSL): "dry-run: ls-remote ran without the hook's GIT_DIR (two runs, both asked) = ['ls-remote-env GIT_DIR=None', 'ls-remote-env GIT_DIR=<decoy>/.git'], want ['ls-remote-env GIT_DIR=None', 'ls-remote-env GIT_DIR=None']"
@@ -822,11 +853,171 @@ def plugin_cases(tmp):
          (code, pin_version(w), [l for l in w.calls() if l.startswith("git -C")], "`plasma update` writes the setup" in out), (0, PIN_NEW, [], True))
 
 
+def said(out, label):
+    """The row of `label` with its columns closed up."""
+    return " ".join(line(out, label).split())
+
+
+def asked(w):
+    """[(what mise was asked, the age it was asked with)], installs and `ls` aside."""
+    return [(l.split(" | ")[0], l.split(" | ")[1]) for l in w.calls() if l.startswith(("mise latest", "mise ls-remote"))]
+
+
+def age_cases(tmp):
+    """`minimum_release_age_days`: a version that is younger stays where it is, and its row says until when.
+
+    Seen failing on the code without it: "a version released today: (exit, row, manifest untouched) = (0, 'node 26.0.0 -> 26.1.0 latest',
+    False), want (0, 'node skipped, held at 26.0.0: 26.1.0 was released <day>, may come <day>', True)" and "a version released today: what mise
+    was asked = [('mise latest node', 'age=0')], want [..., ('mise latest node', 'age=1d'), ('mise ls-remote node --json', 'age=0')]"."""
+    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    ago = datetime.timedelta
+    today, tomorrow = now.date(), (now + ago(days=1)).date()
+    came = "%s was released %s, may come %s"
+    young = {"FAKE_OLD_ENOUGH": json.dumps({"node": "26.0.0"}), "FAKE_DATES": json.dumps({"node": {"26.0.0": iso(now - ago(days=30)), "26.1.0": iso(now)}})}
+
+    # mise decides what is old enough; the day comes from its list, asked with no waiting time
+    w = World(tmp, "young")
+    before = w.read(w.manifest)
+    code, out, _ = w.run("update", "node", "--apply", **young)
+    want("a version released today: (exit, row, manifest untouched)", (code, said(out, "node"), w.read(w.manifest) == before),
+         (0, "node skipped, held at 26.0.0: " + came % ("26.1.0", today, tomorrow), True))
+    want("a version released today: what mise was asked", asked(w),
+         [("mise latest node", "age=0"), ("mise latest node", "age=1d"), ("mise ls-remote node --json", "age=0")])
+
+    # the newest one that is old enough may be newer than the pin: it moves there, and the row still names what waits
+    w = World(tmp, "between")
+    between = {"FAKE_LATEST": json.dumps(dict(LATEST, node="26.2.0")), "FAKE_OLD_ENOUGH": json.dumps({"node": "26.1.0"}),
+               "FAKE_DATES": json.dumps({"node": {"26.2.0": "%sT00:00:00.0Z" % today}})}  # node and ruby: the day only
+    code, out, _ = w.run("update", "node", "--apply", **between)
+    want("an older version that is old enough: (exit, row, pin)", (code, said(out, "node"), json.loads(w.read(w.manifest))["tools"][0]["version"]),
+         (0, "node 26.0.0 -> 26.1.0 latest (" + came % ("26.2.0", today, tomorrow) + ")", "26.1.0"))
+    # nothing is old enough (mise prints nothing), or only what is older than the pin or newer than the newest (another release line):
+    # held, never a downgrade, never past what upstream calls latest. Seen failing: "old enough is '27.0.0': (exit, row) = (0, 'node
+    # 26.0.0 -> 27.0.0 latest (26.1.0 was released <day>, may come <day>)'), want (0, 'node skipped, held at 26.0.0: ...')"
+    for given in ("", "25.0.0", "27.0.0"):
+        w = World(tmp, "nothing")
+        code, out, _ = w.run("update", "node", FAKE_OLD_ENOUGH=json.dumps({"node": given}),
+                             FAKE_DATES=json.dumps({"node": {"26.1.0": "%sT00:00:00" % today}}))  # java: no zone
+        want("old enough is %r: (exit, row)" % given, (code, said(out, "node")), (0, "node skipped, held at 26.0.0: " + came % ("26.1.0", today, tomorrow)))
+    code, out, _ = w.run("update", "node", FAKE_OLD_ENOUGH=json.dumps({"node": "26.0.0"}))
+    want("no release day: held all the same, and the row says so", (code, said(out, "node")),
+         (0, "node skipped, held at 26.0.0: 26.1.0 is younger than 1 day(s), and its release day is not known"))
+    # a pin at the newest version, set today: up to date, whatever is old enough
+    w = World(tmp, "pinnew")
+    code, out, _ = w.run("update", "node", FAKE_LATEST=json.dumps(dict(LATEST, node="26.0.0")), FAKE_OLD_ENOUGH=json.dumps({"node": "25.0.0"}))
+    want("a pin at the newest version: (exit, row)", (code, said(out, "node")), (0, "node 26.0.0 -> 26.0.0 latest (up to date)"))
+    want("a pin at the newest version: asked once", asked(w), [("mise latest node", "age=0")])
+
+    # the number: 7 is seven days, 0 is at once
+    w = World(tmp, "seven")
+    w.set_age(7)
+    code, out, _ = w.run("update", "node", **young)
+    want("7: (row, asked)", (said(out, "node"), asked(w)[1:2]),
+         ("node skipped, held at 26.0.0: " + came % ("26.1.0", today, (now + ago(days=7)).date()), [("mise latest node", "age=7d")]))
+    w = World(tmp, "zero")
+    w.set_age(0)
+    code, out, _ = w.run("update", "node", "--apply", **young)
+    want("0: (exit, pin, asked)", (code, json.loads(w.read(w.manifest))["tools"][0]["version"], asked(w)),
+         (0, "26.1.0", [("mise latest node", "age=0")]))
+    # a number past every release: mise prints nothing, and no date overflows
+    w = World(tmp, "huge")
+    w.set_age(10 ** 12)
+    code, out, _ = w.run("update", "node", FAKE_OLD_ENOUGH=json.dumps({"node": ""}), FAKE_DATES=young["FAKE_DATES"])
+    want("a huge number: (exit, held)", (code, "node skipped, held at 26.0.0: 26.1.0 was released %s, may come " % today in said(out, "node")), (0, True))
+
+    # anything that is no whole number from 0 is refused in one line, before anything is asked or written
+    for bad in (True, 1.0, "1", -1, None):
+        w = World(tmp, "badage")
+        w.set_age(bad)
+        before = w.read(w.manifest)
+        for argv in (("update",), ("update", "--dry-run"), ("update", "node", "--apply")):
+            code, out, seen = w.run(*argv)
+            lines = out.strip().splitlines()
+            want("%r, %s: (exit, one `!` line naming the key, nothing asked or written)" % (bad, " ".join(argv)),
+                 (code, len(lines), out.startswith("! config/plasma.json: minimum_release_age_days"), w.calls(), seen["fetched"], w.read(w.manifest) == before),
+                 (1, 1, True, [], [], True))
+        code, out, _ = w.run("toolchain")
+        want("%r: plasma toolchain names it" % (bad,), (code, "minimum_release_age_days" in out), (1, True))
+
+    # pip: by the upload time of the newest of the wheels that fit, so a file added later waits too, and its row does not call that
+    # day the release's. Seen failing: "a library a wheel added today: (exit, row) = (0, 'pip:PyYAML skipped, held at 6.0.0: 6.0.1 was
+    # released <today>, may come <tomorrow>'), want (0, '... a file of 6.0.1 was uploaded <today>, may come <tomorrow>')"
+    wheel, other = "PyYAML-6.0.1-py3-none-any.whl", "PyYAML-6.0.1-py2.py3-none-any.whl"
+    held = "pip:PyYAML skipped, held at 6.0.0: " + came % ("6.0.1", today, tomorrow)
+    added = "pip:PyYAML skipped, held at 6.0.0: a file of 6.0.1 was uploaded %s, may come %s" % (today, tomorrow)
+    for label, days, uploads, row in (("uploaded today", None, [(wheel, now)], held),
+                                      ("a wheel added today", None, [(wheel, now - ago(days=30)), (other, now)], added),
+                                      ("its first wheel added today", None, [("PyYAML-6.0.1.tar.gz", now - ago(days=30)), (wheel, now)], added),
+                                      ("uploaded a month ago", None, [(wheel, now - ago(days=30))], "pip:PyYAML 6.0.0 -> 6.0.1 latest"),
+                                      ("uploaded today, 0", 0, [(wheel, now)], "pip:PyYAML 6.0.0 -> 6.0.1 latest")):
+        w = World(tmp, "pipage")
+        if days is not None:
+            w.set_age(days)
+        pages = web()
+        pages[update.PYPI % "PyYAML"] = pypi_at("6.0.1", *uploads)
+        code, out, _ = w.run("update", "pip:PyYAML", web_pages=pages)
+        want("a library %s: (exit, row)" % label, (code, said(out, "pip:PyYAML")), (0, row))
+
+    # an online skill: by the time of the files in the archive that is downloaded anyway
+    pages = web()
+    pages[TOY_URL.replace("{{ version }}", NEW)] = archive(NEW, mtime=int(now.timestamp()))
+    w = World(tmp, "skillage")
+    before = w.read(w.manifest)
+    code, out, _ = w.run("update", "http:toy-skills", "--apply", web_pages=pages)
+    want("a skill committed today: (exit, row, manifest untouched)", (code, said(out, "http:toy-skills"), w.read(w.manifest) == before),
+         (0, "http:toy-skills skipped, held at aaaaaaaaaaaa: " + came % ("bbbbbbbbbbbb", today, tomorrow), True))
+    w.set_age(0)
+    code, out, _ = w.run("update", "http:toy-skills", web_pages=pages)
+    want("a skill committed today, 0: it moves", "->" in line(out, "http:toy-skills"), True)
+
+    # a held version stops nothing: the other entries move and the steps after them run
+    w = World(tmp, "rest")
+    pages[update.PYPI % "PyYAML"] = pypi_at("6.0.1", (wheel, now))
+    code, out, seen = w.run("update", *w.entries(), "--apply", web_pages=pages, **young)
+    pins = {e["name"]: e["version"] for e in json.loads(w.read(w.manifest))["tools"]}
+    want("a held tool and a held skill: (exit, the held pins, the pin that moved, installed, skills, lock)",
+         (code, pins["node"], pins["http:toy-skills"], pins["python"], [l.split(" | ")[0] for l in w.calls() if l.startswith("mise install")],
+          seen["skills"], os.path.exists(w.lock_file)), (0, "26.0.0", OLD, "3.15.3", ["mise install python@3.15.3"], [], True))
+
+    # whoever pushes to a repository sets its commit time: the last day of the calendar leaves no day to add to it, and the entry beside moves.
+    # Seen failing: "OverflowError: date value out of range", raised out of w.run by update.waiting.
+    end = datetime.datetime(9999, 12, 31, 12, 0, tzinfo=datetime.timezone.utc)
+    pages = web()
+    pages[TOY_URL.replace("{{ version }}", NEW)] = archive(NEW, mtime=int(end.timestamp()))
+    w = World(tmp, "faraway")
+    code, out, _ = w.run("update", "http:toy-skills", "node", "--apply", web_pages=pages)
+    pins = {e["name"]: e["version"] for e in json.loads(w.read(w.manifest))["tools"]}
+    want("a commit dated 9999-12-31: (exit, row, its pin, the pin beside it)",
+         (code, said(out, "http:toy-skills"), pins["http:toy-skills"], pins["node"]),
+         (0, "http:toy-skills skipped, held at aaaaaaaaaaaa: bbbbbbbbbbbb is younger than 1 day(s), and its release day is not known", OLD, "26.1.0"))
+
+    # one second either side of the limit, with the time given
+    at =datetime.datetime(2020, 6, 15, 12, 0, tzinfo=datetime.timezone.utc)
+    keep = update.fetch, toolchain.tool_run
+
+    def status(fn, *a):
+        try:
+            return fn(*a).status
+        except TypeError as ex:
+            return "raised %s" % ex
+
+    try:
+        for label, when, got in (("a day old", at - ago(days=1), "update"), ("a second younger", at - ago(days=1) + ago(seconds=1), "skip")):
+            update.fetch = lambda url: pypi_at("6.0.1", (wheel, when))
+            want("a library %s" % label, status(update.resolve_pip, tool("PyYAML", "6.0.0"), (3, 15, 2), 1, at), got)
+            update.fetch = lambda url: archive(NEW, mtime=int(when.timestamp()))
+            toolchain.tool_run = lambda *a, **k: (0, NEW + "\tHEAD\n", "")
+            want("a commit %s" % label, status(update.resolve_archive, tool("http:toy-skills", OLD, options={"url": TOY_URL}), [], 1, at), got)
+    finally:
+        update.fetch, toolchain.tool_run = keep
+
+
 def main():
     tmp = sandbox.mkdtemp("update-test-")
     wheel_cases()
     cases(tmp)
     plugin_cases(tmp)
+    age_cases(tmp)
     for msg in failures:
         print("FAIL", msg)
     print("%d failure(s)" % len(failures))

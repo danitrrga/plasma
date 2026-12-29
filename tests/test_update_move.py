@@ -51,6 +51,7 @@ Red of the group `real`:
   before                          FAIL good version: the tool's pin = '1.0.0', want '2.0.0'
   the lock for names of tools too FAIL good version: the tool's pin = '1.0.0', want '2.0.0'
   the check in the old program    FAIL broken version: exit code = 0, want 1
+  no waiting time for a release   FAIL good version: the tools' pins, the young one held = ['2.0.0', '2.0.0'], want ['2.0.0', '1.0.0']
 """
 import concurrent.futures
 import contextlib
@@ -770,14 +771,20 @@ if step == "doctor":
 if step in does.get("fails", {}):
     sys.exit("! " + does["fails"][step])
 '''
-MISE = """import json, os, sys
+MISE = """import datetime, json, os, sys
 a, state = sys.argv[1:], os.path.join(os.path.dirname(os.path.abspath(__file__)), "installed.json")
 with open(state) as fh:
     have = json.load(fh)
+age = os.environ.get("MISE_MINIMUM_RELEASE_AGE")
 if a == ["latest", "node"]:
     print("2.0.0")
+elif a == ["latest", "young"]:  # its 2.0.0 was released a moment ago, so a waiting time leaves 1.0.0
+    print("2.0.0" if age == "0" else "1.0.0")
+elif a == ["ls-remote", "young", "--json"] and age == "0":
+    print(json.dumps([{"version": "2.0.0", "created_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}]))
 elif a == ["ls", "--json"]:
-    print(json.dumps({"node": [{"version": v, "installed": True, "active": v == have[-1]} for v in have]}))
+    print(json.dumps({"node": [{"version": v, "installed": True, "active": v == have[-1]} for v in have],
+                      "young": [{"version": "1.0.0", "installed": True, "active": True}]}))
 elif a == ["where", "http:skills@" + "a" * 40]:
     print(os.path.join(os.path.dirname(state), "archive"))
 elif a[:1] == ["install"] and a[1:] == ["node@2.0.0"]:
@@ -1091,6 +1098,13 @@ def stays_away(m, old, news):
         want(label + ": said", [n for n in not_there if n in out], [])
 
     m.case(engine_files("new"), **news)
+    # A waiting time that is no whole number ends the command before its first move. Seen failing: "a waiting time that is no number: exit code
+    # = 0, want 1", "files that changed = ['.claude/setup.txt', ...], want []".
+    put(lib.STACK, "config/plasma.json", '{"integrations": {}, "minimum_release_age_days": "1"}\n')
+    lib.settings.cache_clear()
+    untouched("a waiting time that is no number", ("update",), ["! config/plasma.json: minimum_release_age_days"])
+    m.case(engine_files("new"), **news)
+    lib.settings.cache_clear()
     untouched("a dry-run", ("update", "--dry-run"), ["engine: %s -> %s" % (old["engine"][:7], m.new["engine"][:7]), "stack: %s -> " % old["stack"][:7],
                                                      "plugin toy: ccccccc -> ddddddd", "1.0.0 -> 2.0.0"], exit_code=0)
     want("a dry-run: the lock was made", os.path.exists(os.path.join(HOME, ".plasma", "state")), False)
@@ -1394,7 +1408,8 @@ def real_group():
 
     code, out = plasma("init", "--yes", "--without", "codex,agy")
     want("the toy home of the real engine" + end(out if code else ""), code, 0)
-    put(home, "stack/config/toolchain.json", json.dumps({"tools": [{"name": "node", "version": "1.0.0", "why": "toy"}], "pip": []}, indent=2) + "\n")
+    put(home, "stack/config/toolchain.json", json.dumps({"tools": [{"name": n, "version": "1.0.0", "why": "toy"} for n in ("node", "young")],
+                                                          "pip": []}, indent=2) + "\n")
 
     good = add(seed, {"plasma/new_in_this_version.py": "WORD = 'new'\n"}, "a good version")
     sandbox.git(seed, "push", "-q", bare, "HEAD")
@@ -1402,7 +1417,9 @@ def real_group():
     want("good version: exit code" + end(out if code else ""), code, 0)
     want("good version: engine HEAD", head(engine), good)
     with open(pins) as fh:
-        want("good version: the tool's pin", json.load(fh)["tools"][0]["version"], "2.0.0")
+        want("good version: the tools' pins, the young one held", [t["version"] for t in json.load(fh)["tools"]], ["2.0.0", "1.0.0"])
+    want("good version: the held row, and the step after the tool that moved",
+         [s for s in ("held at 1.0.0: 2.0.0 was released ", "== plasma update: plasma lock --apply ==") if s not in out], [])
 
     with open(os.path.join(seed, "plasma", "cli.py"), encoding="utf-8") as fh:
         cli_text = fh.read()

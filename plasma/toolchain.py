@@ -71,6 +71,15 @@ def entries():
     return out, None
 
 
+def release_age():
+    """(how many days a version has to be out before plasma installs it, None), or (None, why not): `minimum_release_age_days` of
+    config/plasma.json. No file and no key are one day, which is also mise's own waiting time."""
+    days = lib.settings().get("minimum_release_age_days", 1) if os.path.exists(lib.SETTINGS) else 1
+    if type(days) is not int or days < 0:  # true is an int to isinstance
+        return None, "config/plasma.json: minimum_release_age_days is %s, want a whole number of days from 0" % json.dumps(days)
+    return min(days, 36500), None  # a century holds every release, and far past it the date arithmetic overflows
+
+
 def _entry_error(e):
     """What is wrong with one manifest entry, or None."""
     if not isinstance(e, dict) or not all(isinstance(e.get(k), str) and e[k].strip() for k in ("name", "version", "why")):
@@ -275,6 +284,7 @@ def check():
         return [lib.Result("SKIP", "toolchain", lib.NOT_ARMED + "no config/toolchain.json, so no third-party tool is pinned "
                            "(examples/toolchain.json is the template)")], todo, ""
     doc, why = entries()
+    why = why or release_age()[1]
     if why:
         return [lib.Result("FAIL", "toolchain", why)], todo, ""
     tools = mise_tools(doc["tools"])
@@ -421,10 +431,12 @@ def cmd(a):
     return lib.report(results)
 
 
-def row():
+def row(advice=""):
     """The `toolchain` row of plasma doctor: check() without --fix, in one result that says how many it looked at.
     FAIL when something fails; WARN when a pip library is present at another version or a server's
-    program is not on PATH, which nothing here changes; SKIP when nothing is pinned; else PASS."""
+    program is not on PATH, which nothing here changes; SKIP when nothing is pinned; else PASS. A FAIL that lists
+    entries holds their names alone, so it ends with `advice`, the caller's words for --fix, which prints why. The
+    FAIL for the whole list is its own reason and gets none."""
     results, _, _ = check()
     if len(results) == 1 and results[0].name == "toolchain":
         return results[0]
@@ -439,8 +451,9 @@ def row():
     warned = (["%d at another version: %s" % (len(other), "; ".join(other))] if other else []) + (
         ["%d with a server's program that %s (`plasma toolchain` names it): %s" % (len(lost), NOT_ON_PATH, ", ".join(lost))] if lost else [])
     if failing:
-        return lib.Result("FAIL", "toolchain", "%d failing: %s (checked %s)%s" % (
-            len(failing), ", ".join(failing), checked, "; also at another version: " + "; ".join(other) if other else ""))
+        return lib.Result("FAIL", "toolchain", "%d failing: %s (checked %s)%s%s" % (
+            len(failing), ", ".join(failing), checked, "; also at another version: " + "; ".join(other) if other else "",
+            advice))
     if warned:
         return lib.Result("WARN", "toolchain", "%s (checked %s)" % ("; ".join(warned), checked))
     return lib.Result("PASS", "toolchain", "checked %s, all present at their pin" % checked)

@@ -2017,9 +2017,8 @@ def orca_leftovers_row():
 
 
 def toolchain_row():
-    row = toolchain.row()
-    return row if row.level != "FAIL" else row._replace(detail=row.detail + " -- plasma toolchain --fix (writes mise's plasma.toml, installs "
-                                                        "what is missing; a pip version that differs is only reported)")
+    return toolchain.row(" -- plasma toolchain --fix (writes mise's plasma.toml, installs what is missing; a pip version that differs is only "
+                         "reported)")
 
 
 CHECKS = [
@@ -2334,9 +2333,9 @@ def check_and_tell():
     note for a failing `toolchain` row. Every session says it, whatever its project: a python that lost its
     libraries breaks them all."""
     notes = []
-    row = toolchain.row()
+    row = toolchain.row(" -- run `plasma toolchain --fix`")
     if row.level == "FAIL":
-        notes.append("toolchain: %s -- run `plasma toolchain --fix`" % row.detail)
+        notes.append("toolchain: " + row.detail)
     return notes
 
 

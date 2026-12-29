@@ -145,11 +145,12 @@ check("AGENT-SYSTEM.md's 'Add or edit a skill' row names plasma skills --apply",
       "row %r" % row)
 
 # --- 2. what a session start says, with the steps, the lock and the project resolver stubbed out
-REAL = (lib.run, lib.on, lib.lock, lib.resolve_project, lib.projects, toolchain.row, cli.SYNC)
+REAL = (lib.run, lib.on, lib.lock, lib.resolve_project, lib.projects, toolchain.check, cli.SYNC)
 
 
-def session(gsd_exit=0, gsd_out="", row=lib.Result("PASS", "toolchain", "all present"), gsd_on=True):
-    """(systemMessage or "", every argv lib.run was given, whether the lock was held while it ran)."""
+def session(gsd_exit=0, gsd_out="", level="PASS", name="pip:PyYAML", detail="", gsd_on=True):
+    """(systemMessage or "", every argv lib.run was given, whether the lock was held while it ran). The toolchain check answers one result,
+    with nothing left to install."""
     ran, held, locked = [], [], [False]
 
     class Lock:
@@ -165,13 +166,13 @@ def session(gsd_exit=0, gsd_out="", row=lib.Result("PASS", "toolchain", "all pre
         return subprocess.CompletedProcess(args, gsd_exit, gsd_out, "")
     lib.run, lib.on, lib.lock = run, (lambda name: gsd_on and name == "gsd"), (lambda timeout=20: Lock())
     lib.resolve_project, lib.projects = (lambda path, profs=None: "p"), (lambda skipped=None: {"p": {}})
-    toolchain.row, cli.SYNC = (lambda: row), []
+    toolchain.check, cli.SYNC = (lambda: ([lib.Result(level, name, detail)], {}, "")), []
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
             cli.cmd_session_start(None)
     finally:
-        lib.run, lib.on, lib.lock, lib.resolve_project, lib.projects, toolchain.row, cli.SYNC = REAL
+        lib.run, lib.on, lib.lock, lib.resolve_project, lib.projects, toolchain.check, cli.SYNC = REAL
     msg = json.loads(out.getvalue())["systemMessage"] if out.getvalue().strip() else ""
     return msg, ran, held
 
@@ -186,11 +187,17 @@ for gsd_on in (True, False):
         check("gsd %s, a check that would exit %d: a session start prints no GSD note and runs nothing" % ("on" if gsd_on else "off", gsd_exit),
               msg == "" and ran == [], "message %r, ran %s" % (msg, ran))
 
-msg, _, _ = session(row=lib.Result("FAIL", "toolchain", "1 failing: pip:PyYAML (checked 1 tool(s))"))
+# A failing entry with nothing to install: the note holds its name only, and --fix is what prints why. Red before: the note
+# ended "(checked 0 tool(s), 1 pip package(s), 0 file(s))".
+msg, _, _ = session(level="FAIL")
 check("toolchain FAIL: one note with the row's detail and plasma toolchain --fix",
       "1 failing: pip:PyYAML" in msg and "plasma toolchain --fix" in msg and "GSD" not in msg, "message %r" % msg)
-for level in ("WARN", "SKIP", "PASS"):
-    msg, _, _ = session(row=lib.Result(level, "toolchain", "whatever"))
+# one FAIL for the whole list is its own reason: --fix would only print it again. Red before: the note ended "-- run `plasma toolchain --fix`".
+msg, _, _ = session(level="FAIL", name="toolchain", detail="config/plasma.json: minimum_release_age_days is -1")
+check("toolchain FAIL for the whole list: the note, without plasma toolchain --fix",
+      "minimum_release_age_days" in msg and "toolchain --fix" not in msg, "message %r" % msg)
+for level, name in (("WARN", "pip:PyYAML"), ("SKIP", "toolchain"), ("PASS", "pip:PyYAML")):
+    msg, _, _ = session(level=level, name=name, detail="whatever")
     check("toolchain %s: silent" % level, msg == "", "message %r" % msg)
 
 print("%d check(s), %d failure(s)" % (n_checks[0], len(failures)))

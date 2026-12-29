@@ -300,6 +300,28 @@ def empty_list_case():
     return bad
 
 
+def toy_settings(tmp, agy=False):
+    """Points lib.SETTINGS at a toy plasma.json under `tmp`, whatever the checkout holds, and returns what
+    restores the path before and the settings cache. The toy file is the fixture's with the integration
+    `agy` switched by `agy`: a tool whose `when` names it is then asked for or a SKIP."""
+    with open(os.path.join(sandbox.PLASMA, "tests", "fixtures", "config", "plasma.json"), encoding="utf-8") as fh:
+        doc = json.load(fh)
+    doc["integrations"]["agy"] = agy
+    before = lib.SETTINGS
+    lib.SETTINGS = os.path.join(tmp, "plasma.json")
+    with open(lib.SETTINGS, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+    lib.settings.cache_clear()
+
+    def restore():
+        lib.SETTINGS = before
+        lib.settings.cache_clear()
+    return restore
+
+
+# Before any case, for the whole run: the cases below run at import. Seen failing with them ahead of it, under a HOME whose
+# plasma.json holds minimum_release_age_days as the text "1": "windows: the pin whose os excludes windows is a SKIP naming it = []".
+toy_settings(sandbox.mkdtemp("toolchain-settings-"))
 windows_interpreter_case()
 windows_case()
 failures = named_python_case() + pip_folder_case() + nothing_to_ask_case() + pip_command_case() + server_program_case() + empty_list_case()
@@ -915,7 +937,8 @@ def row_cases(tmp):
     w = world([1], ALL_TOOLS, ALL_PIP)
     code, lines, installs = doctor(w)
     want("row, a list that is not one = (exit, level, installs)", (code, [l[:4] for l in lines], installs), (1, ["FAIL"], []))
-    want("row, a list that is not one: names the fix", lines[0].endswith(fix + pointer), True)
+    # --fix only prints the same line again, so the row does not name it. Red before: (True, True).
+    want("row, a list that is not one: (names --fix, ends with the pointer)", ("toolchain --fix" in lines[0], lines[0].endswith(pointer)), (False, True))
     w = world({"tools": DOC["tools"], "pips": DOC["pip"]}, ALL_TOOLS, {})
     code, lines, installs = doctor(w)
     want("row, a misspelled section = (exit, level, installs)", (code, [l[:4] for l in lines], installs), (1, ["FAIL"], []))
@@ -926,25 +949,21 @@ def row_cases(tmp):
     w = world(DOC, ALL_TOOLS, ALL_PIP)
     code, lines, installs = doctor(w, FAKE_MISE_LS_FAIL="1")
     want("row, mise ls fails = (exit, level)", (code, lines[0][:4]), (1, "FAIL"))
-
-
-def toy_settings(tmp, agy=False):
-    """Points lib.SETTINGS at a toy plasma.json under `tmp`, whatever the checkout holds, and returns what
-    restores the real path and the settings cache. The toy file is the fixture's with the integration
-    `agy` switched by `agy`: a tool whose `when` names it is then asked for or a SKIP."""
-    with open(os.path.join(sandbox.PLASMA, "tests", "fixtures", "config", "plasma.json"), encoding="utf-8") as fh:
-        doc = json.load(fh)
-    doc["integrations"]["agy"] = agy
-    real = lib.SETTINGS
-    lib.SETTINGS = os.path.join(tmp, "plasma.json")
-    with open(lib.SETTINGS, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh)
-    lib.settings.cache_clear()
-
-    def restore():
-        lib.SETTINGS = real
-        lib.settings.cache_clear()
-    return restore
+    # Nothing to install or write, yet the row holds names only, so it must name --fix, which prints why. Red before, each of the
+    # five: the line went from "(checked ...)" straight to the pointer.
+    for label, k, extra in (("mise is not on PATH", {"with_mise": False}, {}), ("mise ls fails", {}, {"FAKE_MISE_LS_FAIL": "1"}),
+                            ("pip list fails", {"pip_have": None}, {}), ("a foreign file", {"files": "foreign"}, {}),
+                            ("an unreadable file", {}, {})):
+        w = world(DOC, ALL_TOOLS, **dict({"pip_have": ALL_PIP}, **k))
+        if label == "pip list fails":
+            with open(w.pip_state, "w") as fh:
+                fh.write("not JSON")
+        if label == "an unreadable file":
+            os.remove(w.pip_file)
+            os.mkdir(w.pip_file)
+        code, lines, installs = doctor(w, **extra)
+        want("row, %s: (exit, FAIL, ends with --fix and the pointer)" % label,
+             (code, lines[0][:4], lines[0].endswith(fix + pointer) or lines[0]), (1, "FAIL", True))
 
 
 def no_file_cases(tmp):
@@ -968,7 +987,6 @@ def no_file_cases(tmp):
 
 def main():
     tmp = sandbox.mkdtemp("toolchain-test-")
-    restore = toy_settings(tmp)
     file_cases(FIXTURE, "the fixture's")
     if os.path.exists(REAL):
         file_cases(REAL, "this machine's")
@@ -979,7 +997,6 @@ def main():
     python_cases(tmp)
     row_cases(tmp)
     no_file_cases(tmp)
-    restore()
     for msg in failures:
         print("FAIL", msg)
     print("%d failure(s)" % len(failures))

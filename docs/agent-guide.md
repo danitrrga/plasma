@@ -243,6 +243,7 @@ is the probe the function asks. Nothing is installed: the person writes the outp
 
 ### plasma update
 `plasma update` moves the engine, the plugins, the stack and the tools to their newest version, writes the setup and checks it. It goes back by itself when the new version is broken.
+A tool, a pip library and an online skill move only to a version that has been out `minimum_release_age_days` days (`config/plasma.json`: 1 when absent, 0 at once). A younger one is held: its row says until when, and the rest goes on. Any other value is refused with one line and exit 1 before anything moves.
 
 | Form | Does |
 |---|---|
@@ -264,7 +265,7 @@ before has more FAILs than before. An old problem does not count. A row that is 
 its trial does not move, and what had moved goes back. The same happens when the stack stops half way because a program holds one of its files. Going back returns the engine, the plugins and the stack to the old version, and the FAIL lines that caused it are printed. When a held file keeps the engine from going
 back, the command prints what finishes it.
 
-**Exit codes.** 0: the setup is written and as good as before, also when nothing was new or the stack stayed where it is. 1: a run is open, a plugin did not answer, a project's file cannot be read, the update went back, a tool needs the person,
+**Exit codes.** 0: the setup is written and as good as before, also when nothing was new, a version was held or the stack stayed where it is. 1: `minimum_release_age_days` is no whole number from 0, a run is open, a plugin did not answer, a project's file cannot be read, the update went back, a tool needs the person,
 or `plasma skills --apply` or `plasma sync --apply --all` failed before the update and fails the same way after it: the update stays, and a line at the end names the command to repair and run again.
 
 **The stack** moves when it is a git repository with an upstream. The update writes pins into `config/toolchain.json` and `config/plasma.lock.json`, and the online skills they bring into their folders in `skills/`,
@@ -479,7 +480,7 @@ versions, a file counting as current when the list holds nothing for it. On Wind
 and the FAIL says so; only a tool pinned for mise needs it. A FAIL lists each failing entry; a WARN a pip library present at another version, a tool for which the person's own mise config asks another version,
 or an npm tool whose program a server of `config/mcp-registry.json` starts and no PATH folder has (`plasma toolchain` says where npm put it; fix: add mise's `shims` folder to PATH, `%LOCALAPPDATA%\mise\shims` on Windows);
 nothing here changes any of them. A SKIP when there is no list or it pins nothing. Fix for a FAIL: `plasma toolchain --fix` installs what is missing and never upgrades what is present. Fix for a pip library at
-another version: the `pip install NAME==VERSION` that the line names.
+another version: the `pip install NAME==VERSION` that the line names. Fix for a FAIL that names `minimum_release_age_days`: correct the key in `config/plasma.json` (a whole number of days from 0).
 On Linux and macOS a PASS for a library speaks of the Python mise names, not of the system's `python3`, which may lack it. The person's own mise config can change which Python that is: a version it asks for that is
 installed is the one looked at (`python` is then a WARN); with one that is not installed, or `system`, mise names none, so plain `python3` is looked at and `--fix` can end in pip's refusal. Fix for that: `mise install`
 the version that config asks for, or take the request out of it, then run `plasma toolchain --fix` again.
