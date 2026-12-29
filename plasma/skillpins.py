@@ -162,7 +162,19 @@ def tops(want):
 
 
 def write(dest, want, have, modes):
-    for rel, data in want.items():
+    # removals first: a rename of case alone is one file on Windows and macOS, and a file that became a folder is in the way
+    for rel in have.keys() - want.keys():
+        path = os.path.join(dest, rel)
+        lib.check_store_write(path)
+        os.remove(path)
+        lib.record("unlink", path)
+        folder = os.path.dirname(path)
+        while folder != dest and not os.listdir(folder):
+            os.rmdir(folder)
+            lib.record("unlink", folder)
+            folder = os.path.dirname(folder)
+    # then NOTICE.md: its folder line claims a new folder before the folder exists, or a cut-short run leaves one that looks the owner's
+    for rel, data in sorted(want.items(), key=lambda item: item[0] != "NOTICE.md"):
         if have.get(rel) != data:
             path = os.path.join(dest, rel)
             lib.check_store_write(path)
@@ -172,10 +184,6 @@ def write(dest, want, have, modes):
             if rel in modes:
                 os.chmod(path, modes[rel])
             lib.record("wrote", path)
-    for rel in have.keys() - want.keys():
-        lib.check_store_write(os.path.join(dest, rel))
-        os.remove(os.path.join(dest, rel))
-        lib.record("unlink", os.path.join(dest, rel))
 
 
 def main(argv):
