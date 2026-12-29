@@ -27,9 +27,8 @@ WHAT IT CHECKS, and why each one earns its place:
                     parse FAILs whatever `codex_harness` says: Codex loads none of its
                     hooks, and no next session fixes that.
   lite-*            A claude-mem-lite store: CLAUDE_MEM_DIR derived from the project name,
-                    the directory present and writable, rows written, no session stuck
-                    'active' (it breaks the next SessionStart), rows labelled for this
-                    project, and the plugin actually enabled.
+                    the directory present and writable, rows written, rows labelled for
+                    this project, and the plugin actually enabled.
 
   hindsight-*       A project whose `memory` field names hindsight, on a machine where its client is staged
                     (~/.hindsight/coding-agents/dist/claude-hook.js): the two hook rows in its settings.local.json by exact
@@ -108,6 +107,7 @@ warns: list[str] = []
 backlog: list[str] = []      # failures declared in config/memory-known-empty.json
 known_map: dict[str, dict] = {}
 known_still_failing: set[str] = set()
+known_passed: set[str] = set()   # the keys whose check ran and passed: a declared one among them is out of date
 not_armed: list[bool] = []   # check_one_backend found no project granting a backend: the run looked at no memory
 looked: list[str] = []       # the projects whose memory was really looked at (a Hindsight project with no client staged is not one)
 unstaged: list[str] = []     # the Hindsight projects that were NOT RUN for want of the client
@@ -124,6 +124,7 @@ def check(scope: str, name: str, ok: bool, detail: str = "", declarable: bool = 
     cannot excuse this failure (a project declared empty that has two backends)."""
     key = "%s/%s" % (scope, name)
     if ok:
+        known_passed.add(key)
         emit("PASS", name, detail)
         return True
     if key in known_map and declarable and not SHOW_ALL:
@@ -161,14 +162,20 @@ def load_toml(path: str) -> dict:
     try:
         with open(path, "rb") as f:
             return tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):  # main FAILs on an unreadable file through toml_fault; a missing one is no records
         return {}
 
 
-# Codex normalises the manifest's CamelCase event names into snake_case for its trust keys.
-CODEX_EVENT_KEY = {"SessionStart": "session_start", "UserPromptSubmit": "user_prompt_submit",
-                   "PreToolUse": "pre_tool_use", "PostToolUse": "post_tool_use",
-                   "Stop": "stop", "SessionEnd": "session_end", "PreCompact": "pre_compact"}
+def toml_fault(path: str) -> str | None:
+    """Why a Codex config cannot be read, or None. A missing file is no fault."""
+    try:
+        with open(path, "rb") as f:
+            tomllib.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:  # a TOMLDecodeError and a UnicodeDecodeError are ValueErrors
+        return "%s: %s" % (type(e).__name__, e)
+    return None
 
 
 def codex_untrusted_hooks(config_path: str, manifest_path: str) -> tuple[list[str], int, str | None]:
@@ -203,7 +210,8 @@ def codex_untrusted_hooks(config_path: str, manifest_path: str) -> tuple[list[st
         return [], 0, "%d entr%s of the wrong shape" % (malformed, "y" if malformed == 1 else "ies")
     out = []
     for event, gi, hi, hook in entries:
-        key = "%s:%s:%d:%d" % (manifest_path, CODEX_EVENT_KEY.get(event, event), gi, hi)
+        # Codex writes the manifest's CamelCase event name in snake_case into its trust keys
+        key = "%s:%s:%d:%d" % (manifest_path, re.sub(r"(?<!^)(?=[A-Z])", "_", event).lower(), gi, hi)
         if key not in state:
             cmd = hook.get("command")
             out.append("%s %s" % (event, (cmd if isinstance(cmd, str) else "")[:70]))
@@ -273,6 +281,7 @@ def check_one_backend(projects: list, unreadable: list, armed: bool) -> None:
     for name, prof in projects:
         have = backends_of(prof)
         if len(have) == 1:
+            known_passed.add("%s/memory-backend" % name)  # no check() of its own when it has one
             good += 1
             continue
         if have:  # two memories write the same session twice and answer from either: never declarable as known-empty
@@ -346,15 +355,9 @@ def check_project(name: str, prof: dict) -> None:
                       else "no claude-mem-lite.db yet — nothing has been written"
                       if rows is None else str(rows))
                 # And that those rows answer to the name the plugin will ask for. lite derives
-                # the label from the directory as `<parent>--<basename>`; claude-mem used its
-                # own project name. A store seeded from claude-mem therefore holds its history
-                # under one label while every new row arrives under another, and the
-                # project-scoped surfaces see only the new ones -- measured on plasma's store,
-                # `recent` answered "No recent observations (Projects--plasma)" with 1,901 rows
-                # in the file. Nothing errors, which is why it needs a check rather than a
-                # reader. Only a store seeded from claude-mem can trip it, and claude-mem was retired
-                # since; the repair, relabel_lite_project.py, was removed since
-                # and is in git history.
+                # the label from the folder's path as `<parent>--<basename>`, so rows written
+                # under another path are invisible to every project-scoped read. Nothing
+                # errors, which is why it needs a check rather than a reader.
                 # A shared store holds rows labelled for every project that writes to it, so a
                 # project that has not written yet has none under its own label: not a fault.
                 if isinstance(rows, int) and rows and not shared:
@@ -374,8 +377,7 @@ def check_project(name: str, prof: dict) -> None:
                     check(name, "lite-rows-are-labelled-for-this-project", mine > 0,
                           "%d of %d under %r" % (mine, rows, want_label) if mine
                           else "0 rows under %r — the store's rows say %r, so every "
-                               "project-scoped read returns nothing (repair: "
-                               "relabel_lite_project.py from git history: git log --all -- scripts/sync/relabel_lite_project.py)"
+                               "project-scoped read returns nothing (the label comes from the folder's path)"
                                % (want_label, top[0] if top else "?"))
         plug = (settings_local.get("enabledPlugins", {}) or {}).get(memory.LITE_PLUGIN)
         installed = lib.read_json(os.path.join(lib.HOME, ".claude", "plugins", "installed_plugins.json"), quiet=True)
@@ -451,6 +453,9 @@ def main() -> int:
         known = doc.get("known", {})
         if not isinstance(known, dict):
             raise lib.Unreadable(KNOWN, "`known` is %s, not an object" % type(known).__name__)
+        wrong = sorted(k for k, v in known.items() if not isinstance(v, dict))
+        if wrong:
+            raise lib.Unreadable(KNOWN, "`known` entr%s not an object: %s" % ("y" if len(wrong) == 1 else "ies", ", ".join(wrong)))
         known_map.update(known)
         outside = sorted(k for k in doc if "/" in k)
         if outside:
@@ -522,8 +527,12 @@ def main() -> int:
     # An integration that is off in config/plasma.json is not checked: its files are not written, so
     # their absence is not a finding. Said once, as the sync's NOT RUN, NOT ARMED lines say it.
     if lib.on("codex"):
+        fault = toml_fault(CODEX_USER_CONFIG)
         trusted = codex_trusted_hook_sources(CODEX_USER_CONFIG)
-        if not trusted:
+        if fault:
+            check("machine", "codex-trust", False, "config.toml unreadable (%s), so no trust record was read: %s"
+                  % (short(CODEX_USER_CONFIG), fault))
+        elif not trusted:
             if lib.codex_harness():  # plasma registers Codex hooks, and none is trusted yet
                 warn("machine", "codex-trust", "no hook trust records in " + CODEX_USER_CONFIG)
             else:  # normal: plasma registers no Codex hook, so this is a line and not a warning
@@ -540,6 +549,8 @@ def main() -> int:
             check("machine", "codex-untrusted", False,
                   "hooks.json unreadable (%s), so Codex loads none of its hooks: %s"
                   % (short(manifest), unreadable))
+        elif fault:
+            pass  # with no record read, neither trusted nor untrusted can be said; codex-trust has FAILed
         elif untrusted and lib.codex_harness():  # plasma registered them, and none fires until trusted
             warn("machine", "codex-untrusted",
                  "%d hook(s) registered with no trust record, so they do not fire until the next "
@@ -554,12 +565,12 @@ def main() -> int:
     else:
         note("codex checks -> NOT RUN, NOT ARMED: codex is off in config/plasma.json")
 
-    # A declared backlog entry that stopped failing is a stale declaration. Reporting it is
+    # A declared backlog entry whose check ran and passed, with none of its checks failing, is a stale declaration. Reporting it is
     # what stops config/memory-known-empty.json from outliving its reasons. Only meaningful
     # on a full sweep -- a --project run never visits the other entries.
     # --all deliberately routes every known entry through the FAIL path, so nothing is ever
     # recorded as still-failing and every entry would look stale. Skip the report there.
-    stale_known = [] if (args.project or SHOW_ALL) else sorted(set(known_map) - known_still_failing)
+    stale_known = [] if (args.project or SHOW_ALL) else sorted(set(known_map) & known_passed - known_still_failing)
 
     if fails or warns or stale_known or (backlog and not QUIET):
         if QUIET:

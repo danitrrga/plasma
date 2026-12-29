@@ -36,8 +36,8 @@ Cases (S = the session id the first run was started with):
      were given, in `--opt value` and `--opt=value` form and again at a second switch; the prompt is not repeated; any other
      flag is named on the launcher's line (`; not carried over: --agent, --odd`), and nothing is said when nothing was dropped.
   j  a session started with -p (or --print): `plasma switch` exits 2 with one line naming -p, no request, no relaunch.
-  l  whatever fails while a switch is honoured (here a registry server entry is no object: an AttributeError), claude comes back with the profile
-     it had, resumed, and one line says why; no traceback.
+  l  whatever fails while a switch is honoured (here a registry server's `env` is no object: an AttributeError), claude comes back with the
+     profile it had, resumed, and one line says why; no traceback.
   m  the profile asked for is looked up in the project file as it is now: one added since the start can be switched to.
   o  `plasma start NAME` (a named launcher) run inside a switchable session does not inherit PLASMA_SESSION and PLASMA_LAUNCHER_PID.
   p  `plasma start @A --resume UUID` (also `--resume=UUID`, `-r UUID`) is switchable, the record under that id and --resume not named as
@@ -186,7 +186,8 @@ class Ctx:
         self.w = tp.World(["multi", "none", "frozen-p", "insp"], skills=tp.SKILLS + ("toy-other",))
         w = self.w
         tp.write_json(os.path.join(w.stack, "config", "mcp-registry.json"),
-                      {"servers": {"toy-echo": {"type": "stdio", "command": "toy-echo", "args": [], "env": {}}}})
+                      # a program this machine has: a server whose program is not there is left out of a session
+                      {"servers": {"toy-echo": {"type": "stdio", "command": sys.executable, "args": [], "env": {}}}})
         tp.write_json(os.path.join(w.home, ".claude", "settings.json"),
                       {"enabledPlugins": {"p-def@m": True, "p-only-default@m": True, "toy-plugin@x": True, "p-other@m": True}})
         tp.write_json(os.path.join(w.home, ".claude.json"), {"projects": {}, "mcpServers": {}})
@@ -491,7 +492,7 @@ def scenario_i(c):
     out = []
     args = ("@toy-b", "--model", "haiku", "--permission-mode=acceptEdits", "--dangerously-skip-permissions", "--effort", "high",
             "--add-dir", "/x", "/y", "--disallowedTools", "Bash", "Edit", "--allowed-tools=Read", "--allowedTools", "Grep", "Glob",
-            "--agent", "reviewer", "--odd=1", "the prompt")
+            "--tools", "Read", "Grep", "--restricted", "--agent", "reviewer", "--odd=1", "the prompt")
     code, so, se, log, _ = c.run([{"do": [["switch", ["@list"]], ["sleep", 60]]}, {}], args=args)
     rs = runs(log)
     if len(rs) != 2:
@@ -508,6 +509,9 @@ def scenario_i(c):
     want("i: --allowed-tools=VALUE is kept as given", "--allowed-tools=Read" in second, True)
     want("i: --allowedTools keeps all its values", second[second.index("--allowedTools"):][:3] if "--allowedTools" in second else None,
          ["--allowedTools", "Grep", "Glob"])
+    # Red on ffd37099: "i: --tools keeps all its values: None, want ['--tools', 'Read', 'Grep']" and "i: --restricted is kept: False, want True".
+    want("i: --tools keeps all its values", second[second.index("--tools"):][:3] if "--tools" in second else None, ["--tools", "Read", "Grep"])
+    want("i: --restricted is kept", "--restricted" in second, True)
     want("i: the prompt is never repeated", "the prompt" in second, False)
     want("i: the profile's flags and --resume are there", (os.path.basename(flag(second, "--settings") or ""), flag(second, "--resume") == flag(rs[0]["argv"], "--session-id")),
          ("list.json", True))
@@ -575,13 +579,13 @@ REGISTRY = "config/mcp-registry.json"
 def scenario_l(c):
     """whatever fails while a switch is honoured, claude comes back with the profile it had, resumed, and one line says why."""
     out = []
-    # A registry server entry becomes something that is no object while claude runs (an edit gone wrong): resolve() sees the server name
-    # in `servers` and succeeds, then building the target's files calls mcp.resolved_server() on the non-object entry and raises an
+    # A registry server's `env` becomes something that is no object while claude runs (an edit gone wrong): resolve() sees the server name
+    # in `servers` and succeeds, then building the target's files calls mcp.resolved_server() on the entry and raises an
     # AttributeError, which is neither a ProfileError nor an OSError. (A server named in the project and missing from the registry is the
     # KeyError CodeRabbit found; resolve() checks every server of a profile against the registry first, so only an edit between its look and
     # the next one reaches it, and no case can place one there.)
     with restored(c, REGISTRY):
-        code, so, se, log, _ = c.run([{"do": [["edit", REGISTRY, {"=": {"servers": {"toy-echo": "not-an-object"}}}],
+        code, so, se, log, _ = c.run([{"do": [["edit", REGISTRY, {"=": {"servers": {"toy-echo": {"env": "not-an-object"}}}}],
                                               ["request", {"to": "toy-b", "pid": "ppid", "age": 1}],
                                               ["sleep", 60]]}, {}], args=("@list",))
     rs = runs(log)

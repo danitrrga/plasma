@@ -48,11 +48,11 @@ PROFILE_FLAGS = ("--settings", "--mcp-config", "--strict-mcp-config", "--append-
 # What a relaunch repeats of the arguments the session was started with: an allowlist, not a parser of claude's command line. A prompt,
 # -p and the session flags are never repeated; every other flag is named on the launcher's line. --add-dir takes every value up to
 # the next flag, as claude's own parser does, and so do the tool lists: dropping a restriction would fail open.
-VARIADIC = ("--add-dir", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools")
+VARIADIC = ("--add-dir", "--tools", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools")
 # The user's own system-prompt flags too: a relaunch rebuilds the prompt from its flags (--system-prompt-snapshot off), so one left
 # behind would be gone from what the model is told.
 CARRY_VALUE = ("--model", "--permission-mode", "--effort", "--append-system-prompt", "--system-prompt", "--system-prompt-file") + VARIADIC
-CARRY_BOOL = ("--dangerously-skip-permissions",)
+CARRY_BOOL = ("--dangerously-skip-permissions", "--restricted")
 PRINT_FLAGS = ("-p", "--print")
 RESUME_FLAGS = ("-r", "--resume")  # the relaunch has its own --resume: the one the user gave is neither repeated nor named as dropped
 POLL = 0.25  # seconds between two looks at the switch request while claude runs
@@ -178,10 +178,11 @@ def _secret(value, secrets, errors, what):
     return got, isinstance(value, str) and bool(mcp.VARRE.search(value))
 
 
-def session_files(project, prof, profile, lists):
+def session_files(project, prof, profile, lists, gone=None):
     """(the --settings document, the --mcp-config document, the env keys whose value is a secret, [(server, its missing secrets)] left
     out as sync does, mcp.armed) of a profile's `lists` (profiles.resolve), or raises profiles.ProfileError saying what could not be
-    resolved. Nothing is written."""
+    resolved. A server this machine cannot start is left out as sync does too (mcp.runnable), its (server, why) added to the list
+    `gone`. Nothing is written."""
     ppath = prof["project_path"]
     keep = set(lists["skills_keep"])
     on_machine = skills.global_skills() | skills.neighbour_skills(ppath)
@@ -201,7 +202,13 @@ def session_files(project, prof, profile, lists):
     secrets = mcp.load_secrets()
     errors, servers, env, from_secrets = [], {}, {}, set()
     # A store that failed to load says nothing about one secret: nothing is left out on it, and each secret is an error below.
-    wanted, left = mcp.armed(lists["servers"], registry, secrets) if mcp.secrets_loaded() else (lists["servers"], [])
+    here, cannot = mcp.runnable(lists["servers"], registry)
+    if gone is not None:
+        gone += cannot
+    # A broken entry is not a matter of this machine, so it is no server to leave out: the profile cannot be given what it names.
+    errors += ["server '%s': its entry in config/mcp-registry.json is not an object" % s
+               for s in lists["servers"] if s in registry and not isinstance(registry[s], dict)]
+    wanted, left = mcp.armed(here, registry, secrets) if mcp.secrets_loaded() else (here, [])
     for name in wanted:
         if name not in registry:
             errors.append("server '%s' is not in config/mcp-registry.json" % name)
@@ -214,7 +221,7 @@ def session_files(project, prof, profile, lists):
     if errors:
         raise profiles.ProfileError("profile '%s' of project '%s': %s" % (profile, project, "; ".join(errors)))
     doc = {"skillOverrides": overrides, "enabledPlugins": enabled}
-    perms = mcp.with_denied_tools({"permissions": lists["permissions"]}, lists["servers"], registry)["permissions"]
+    perms = mcp.with_denied_tools({"permissions": lists["permissions"]}, here, registry)["permissions"]
     if perms:
         doc["permissions"] = perms
     if env:
@@ -335,7 +342,10 @@ def _flags(project, prof, profile):
     if profile == prof["profiles"]["default"]:
         return [], None, None, None, None, None, None
     lists = profiles.resolve(project, prof, profile)
-    settings, mcp_file, from_secrets, left = session_files(project, prof, profile, lists)
+    gone = []
+    settings, mcp_file, from_secrets, left = session_files(project, prof, profile, lists, gone)
+    for s, why in gone:
+        print("plasma: server %s left out here: %s" % (s, why), file=sys.stderr)
     for s, names in left:
         print("plasma: server %s left out: %ssecret %s is EMPTY/missing in credentials/secrets.json" % (s, lib.NOT_ARMED, ", ".join(names)), file=sys.stderr)
     base = os.path.join(lib.STATE, "profile-settings", project)

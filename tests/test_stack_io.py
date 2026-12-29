@@ -403,12 +403,49 @@ def secrets_world():
         put(stack, "config/mcp-registry.json", registry({"leaky": definition}))
         code, out = plasma("export", "--server", "leaky", os.path.join(TOY, "out-secret-" + label.replace(" ", "").replace("=", "eq")))
         check("%s is refused on export, naming %s" % (label, field), code == 1 and field in out and not any(v in out for v in LEAKS), (code, out))
+        # plasma fills `${VAR}` in env and headers alone. Red on ffd37099, one per args and url case: "FAIL flag: the refusal says where
+        # ${VAR} works -- (1, '! plasma export: servers.leaky.args[1] holds a literal secret; write it as ${VAR} and keep the value ...')".
+        fills = field.startswith(("servers.leaky.env.", "servers.leaky.headers."))
+        hint = "write it as ${VAR}" if fills else "${VAR} works in `env` and `headers` alone, so move the secret there"
+        check("%s: the refusal says where ${VAR} works" % label, hint in out and (fills or "write it as" not in out), (code, out))
     for label, definition in good.items():
         src = os.path.join(TOY, "src-ok-" + label.replace(" ", "").replace("=", "eq").replace("$", "").replace("{", "").replace("}", ""))
         put(src, "config/mcp-registry.json", registry({"fine": definition}))
         stack = fresh_stack("plasma-secret-ok-" + os.path.basename(src))
         code, out = plasma("import", src, "--server", "fine", "--apply")
         check("%s is taken (control)" % label, code == 0 and json.loads(read(stack, "config/mcp-registry.json") or "{}").get("servers", {}).get("fine") == definition, (code, out))
+
+
+def broken_stack_world():
+    """An import writes the stack's mcp-registry.json and imports.json back whole, so one it cannot read, or of another shape, refuses
+    before anything is copied or written: exit 1, the file named, every file of the stack keeps its bytes.
+    Red on ffd37099: "FAIL a registry with a trailing comma: refused, exit 1, naming the file -- (0, 'added: skills/web/defuddle/SKILL.md
+    ... added: servers.exa ...')" and "FAIL a registry with a trailing comma: every file of the stack keeps its bytes -- ..."."""
+    src = make_source("src-broken")
+    for i, (label, name, text) in enumerate((
+            ("a registry with a trailing comma", "mcp-registry.json", '{"servers": {"mine": {"command": "x"}},}\n'),
+            ("a registry with a merge marker", "mcp-registry.json", '<<<<<<< HEAD\n{"servers": {}}\n'),
+            ("a registry whose servers is a list", "mcp-registry.json", '{"servers": []}\n'),
+            ("an imports.json that does not parse", "imports.json", "{\n"),
+            ("an imports.json that is a list", "imports.json", "[]\n"),
+            ("an imports.json whose imports is a list", "imports.json", '{"imports": []}\n'))):
+        stack = fresh_stack("plasma-broken-%d" % i)
+        put(stack, "config/" + name, text)
+        before = digest(stack, "")
+        try:
+            code, out = plasma("import", src, "--group", "web", "--server", "exa", "--apply")
+        except Exception as e:  # a traceback is a FAIL line of this case, not the end of the suite
+            code, out = "traceback", repr(e)
+        check("%s: refused, exit 1, naming the file" % label, code == 1 and name in out and "nothing imported" in out, (code, out))
+        check("%s: every file of the stack keeps its bytes" % label, digest(stack, "") == before, digest(stack, ""))
+    # An import of groups alone does not touch the registry, so a broken one does not stop it. Red on 320cad42: "FAIL a group alone is
+    # imported beside a broken registry -- (1, '! plasma import: ...mcp-registry.json unreadable (...) -- nothing imported')".
+    stack = fresh_stack("plasma-broken-groups")
+    broken = '{"servers": {"mine": {"command": "x"}},}\n'
+    put(stack, "config/mcp-registry.json", broken)
+    code, out = plasma("import", src, "--group", "web", "--apply")
+    check("a group alone is imported beside a broken registry", code == 0 and read(stack, "skills/web/search/SKILL.md") == "search v1\n"
+          and read(stack, "config/mcp-registry.json") == broken, (code, out))
 
 
 def no_literal_world():
@@ -553,6 +590,7 @@ def main():
     junction_world()
     source_world()
     secrets_world()
+    broken_stack_world()
     no_literal_world()
 
     sandbox.cleanup(failed=bool(failures))

@@ -78,7 +78,7 @@ HOOK = {"hooks": {"SessionStart": [{"hooks": [GOOD_HOOK]}]}}
 
 
 def write(p, text):
-    with open(p, "w") as f:
+    with open(p, "wb" if isinstance(text, bytes) else "w") as f:
         f.write(text)
 
 
@@ -86,7 +86,7 @@ def _invoke(hook=False):
     """main() once, with its state cleared and colour off. Returns (exit code or the traceback's last line, lines)."""
     md.COLOR = {k: "" for k in md.COLOR}
     md.DIM = md.OFF = ""
-    for state in (md.fails, md.warns, md.backlog, md.known_still_failing, md.not_armed, md.looked, md.unstaged):
+    for state in (md.fails, md.warns, md.backlog, md.known_passed, md.known_still_failing, md.not_armed, md.looked, md.unstaged):
         state.clear()
     sys.argv = ["memory_doctor.py"] + (["--hook"] if hook else [])
     out = io.StringIO()
@@ -98,7 +98,7 @@ def _invoke(hook=False):
     return rc, out.getvalue().splitlines()
 
 
-def run_full(manifest, trusted=False, known=None, hook=False, settings=None):
+def run_full(manifest, trusted=False, known=None, hook=False, settings=None, config_text=None):
     """main() against a fresh toy CODEX_HOME; manifest None means no hooks.json at all.
     known: raw text of the known-empty file, or None for none. settings: raw text of a toy project's
     settings.local.json (the project opts in to claude-mem-lite), or None for the one default project,
@@ -107,7 +107,8 @@ def run_full(manifest, trusted=False, known=None, hook=False, settings=None):
     home = sandbox.mkdtemp("memdoctor-test-")
     hooks = os.path.join(home, "hooks.json")
     config = os.path.join(home, "config.toml")
-    write(config, '[hooks.state]\n%s = "x"\n' % json.dumps("%s:session_start:0:0" % hooks) if trusted else "")
+    write(config, config_text if config_text is not None else
+          '[hooks.state]\n%s = "x"\n' % json.dumps("%s:session_start:0:0" % hooks) if trusted else "")
     if manifest is not None:
         write(hooks, manifest)
     knownf = os.path.join(home, "known.json")
@@ -215,12 +216,31 @@ def backend_cases(failures, cases):
         rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}}, raw={"_doc": "x", "bare/memory-backend": {"why": "none wanted", "since": "then"}})
         expect("a name outside `known`: a FAIL naming it and the shape", rc == 1 and has(lines, "FAIL", "known-empty", "bare/memory-backend")
                and has(lines, "FAIL", "known-empty", '{"known": {"NAME/memory-backend"'), rc, [ln for ln in lines if "known-empty" in ln] or lines)
+        # A declared entry that is no object is named with its file, like a `known` that is none. Red before: "a declared entry that
+        # is a str: exit \"AttributeError: 'str' object has no attribute 'get'\"".
+        for entry in ("on purpose", None, ["x"]):
+            rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}, "bare": {"project_path": "bare"}},
+                               known={"bare/memory-backend": entry})
+            expect("a declared entry that is a %s: a FAIL naming the file and the entry" % type(entry).__name__, rc == 1
+                   and has(lines, "FAIL", "known-empty", "known.json unreadable") and has(lines, "FAIL", "known-empty", "bare/memory-backend"),
+                   rc, [ln for ln in lines if "known" in ln])
         rc, lines = mb_run({"bare": {"project_path": "bare"}})
         expect("no project grants a backend: the row is NOT RUN, NOT ARMED", rc == 0 and has(lines, "", "memory-one-backend", "NOT RUN, NOT ARMED")
                and not has(lines, "FAIL", "memory-"), rc, lines)
         rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}}, skipped=[("broken.claude.json", "invalid JSON")])
         expect("an unreadable project file: the row FAILs", rc == 1 and has(
             lines, "FAIL", "memory-one-backend", "1 project file(s) could not be read: broken.claude.json"), rc, lines)
+        # A declared entry is out of date only when its check ran and passed. Red on ffd37099: "a check that did not run: no STALE:
+        # exit 0; ['STALE toy/lite-store-has-rows no longer fails ...']".
+        rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}}, known={"toy/lite-store-has-rows": {"why": "empty", "since": "then"}})
+        cases[0] += 1
+        stale = [ln for ln in lines if ln.startswith("STALE")]
+        if rc != 0 or stale:
+            failures.append("a check that did not run: no STALE: exit %r; %r" % (rc, [ln.split(" from ")[0] for ln in stale]))
+        rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}},
+                           known={"toy/memory-backend": {"why": "none", "since": "then"}, "machine/memory-one-backend": {"why": "x", "since": "then"}})
+        expect("a check that ran and passed: STALE (control)", has(lines, "STALE", "toy/memory-backend")
+               and has(lines, "STALE", "machine/memory-one-backend"), rc, [ln for ln in lines if "STALE" in ln] or lines)
     finally:
         md.KNOWN, md.CODEX_HOME, md.HOME, md.lib.projects = real
         integration("codex", True)
@@ -486,6 +506,18 @@ def main():
                           in l for l in lines):
         failures.append("one trusted hook: exit %s, output %r" % (rc, " | ".join(lines)))
 
+    # Codex keys a trust record by the event's name in snake_case, whatever the event. Red on ffd37099: "trusted hooks of every
+    # event: ['PermissionRequest echo toy', 'SubagentStart echo toy', 'SubagentStop echo toy', 'Interrupt echo toy']".
+    where = sandbox.mkdtemp("memdoctor-trust-")
+    events = {"PermissionRequest": "permission_request", "SubagentStart": "subagent_start", "SubagentStop": "subagent_stop",
+              "Interrupt": "interrupt", "UserPromptSubmit": "user_prompt_submit"}
+    hooks, config = os.path.join(where, "hooks.json"), os.path.join(where, "config.toml")
+    write(hooks, json.dumps({"hooks": {e: [{"hooks": [GOOD_HOOK]}] for e in events}}))
+    write(config, "[hooks.state]\n" + "".join('%s = "x"\n' % json.dumps("%s:%s:0:0" % (hooks, k)) for k in events.values()))
+    untrusted = md.codex_untrusted_hooks(config, hooks)[0]
+    if untrusted:
+        failures.append("trusted hooks of every event: %r" % untrusted)
+
     # With `codex_harness` true a hook in the manifest with no trust record WARNs (control: it is not "never
     # warn"; set explicitly here, the case used to lean on the harness(True) left by the block above).
     harness(True)
@@ -513,7 +545,23 @@ def main():
             failures.append("unreadable manifest, %s: exit %s, output %r" % (label, rc, " | ".join(lines)))
     harness(True)
 
-    cases = [6]
+    # A config.toml that cannot be read is a FAIL that names it, never a PASS over no records. Red on ffd37099: "config.toml that does
+    # not parse: exit 0, ['  PASS  codex-trust        no hook trust records in ... (0 examined)']" (codex_harness off). Nor is a hook
+    # called trusted or untrusted when no record was read; one that is not UTF-8 ended in "UnicodeDecodeError: 'utf-8' codec can't
+    # decode byte 0xff". A broken hooks.json beside it still FAILs (control).
+    harness(False)
+    for label, text in (("does not parse", "[hooks.state\n"), ("is not UTF-8", b"\xff")):
+        rc, lines = run_full(json.dumps(HOOK), config_text=text)
+        codex = [l for l in lines if "codex-" in l]
+        if rc != 1 or not has(lines, "FAIL", "codex-trust", "config.toml unreadable") or has(lines, "PASS", "codex-") \
+                or has(lines, "WARN", "codex-"):
+            failures.append("config.toml that %s: exit %s, %r" % (label, rc, codex))
+    rc, lines = run_full("{bad", config_text="[hooks.state\n")
+    if not has(lines, "FAIL", "codex-untrusted", "hooks.json unreadable"):
+        failures.append("config.toml and hooks.json both broken: %r" % [l for l in lines if "codex-" in l])
+    harness(True)
+
+    cases = [10]
 
     def both(label, fail_name, fail_text, **kw):
         """The same input twice. A normal run exits 1 with the FAIL line. --hook exits 0, never

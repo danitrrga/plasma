@@ -101,7 +101,8 @@ def cases():
 
     w = tp.World(["multi", "none", "frozen-p", "insp"], skills=tp.SKILLS + ("toy-other",))
     tp.write_json(os.path.join(w.stack, "config", "mcp-registry.json"),
-                  {"servers": {"toy-echo": {"type": "stdio", "command": "toy-echo", "args": [], "env": {}}}})
+                  # a program this machine has: a server whose program is not there is left out of a session
+                  {"servers": {"toy-echo": {"type": "stdio", "command": sys.executable, "args": [], "env": {}}}})
     home, multi = w.home, w.pp("multi")
     tp.write_json(os.path.join(home, ".claude", "settings.json"), {"enabledPlugins": {"p-def@m": True, "toy-plugin@x": True}})
     tp.write_json(os.path.join(home, ".claude.json"), {"projects": {}, "mcpServers": {}})

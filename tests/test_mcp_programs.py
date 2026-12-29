@@ -102,6 +102,42 @@ def put(path, text=""):
     return path
 
 
+def broken_entry_cases():
+    """A registry entry that is no object is left out with a `!` line: the sync writes the rest, of this project and of the next one,
+    and exits 1. Red on ffd37099: "a sync over a broken entry: exit, no traceback = (1, False), want (1, True)" (AttributeError: 'str'
+    object has no attribute 'get', and nothing of ~/.claude.json written)."""
+    top = sandbox.mkdtemp("mcp-broken-")
+    engine, home, tmp = (os.path.join(top, n) for n in ("plasma", "home", "tmp"))
+    for d in (engine, home, tmp):
+        os.makedirs(d)
+    sandbox.copy_engine(engine)
+    sandbox.seed(engine)
+    for name in os.listdir(os.path.join(engine, "config", "projects")):
+        os.remove(os.path.join(engine, "config", "projects", name))
+    for name, servers in (("app", ["broken", "fine"]), ("web", ["fine"])):
+        os.makedirs(os.path.join(top, name))
+        put(os.path.join(engine, "config", "projects", name + ".claude.json"),
+            json.dumps({"project": name, "project_path": os.path.join(top, name), "servers": servers}))
+    put(os.path.join(engine, "config", "mcp-registry.json"),
+        json.dumps({"servers": {"broken": "not-an-object", "fine": {"type": "http", "url": "https://h.example.test/mcp"}}}))
+    put(os.path.join(engine, "credentials", "secrets.json"), "{}\n")
+    stack, _ = sandbox.homes(engine, home)
+    sandbox.installed_settings(home, engine)
+    sandbox.git(engine, "init", "-q")
+    r = subprocess.run([sys.executable, os.path.join(engine, "bin", "plasma"), "sync", "--all", "--apply"], cwd=engine,
+                       env=sandbox.bare_env(home, tmp), capture_output=True, text=True, encoding="utf-8", timeout=300)
+    out = r.stdout + r.stderr
+    want("a sync over a broken entry: exit, no traceback", (r.returncode, "Traceback" not in out), (1, True))
+    want("... the entry is named on a '!' line", "! server broken left out here: its entry in config/mcp-registry.json is not an object" in out, True)
+    path = os.path.join(home, ".claude.json")
+    doc = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    want("... both projects get their good server", sorted((os.path.basename(k), sorted(v.get("mcpServers") or {}))
+                                                        for k, v in (doc.get("projects") or {}).items()), [("app", ["fine"]), ("web", ["fine"])])
+
+
 def main():
     top = sandbox.mkdtemp("mcp-programs-")
     for d in ("home", "tmp"):
@@ -165,6 +201,7 @@ def main():
         want("POSIX: agy unchanged", got["shim"]["agy"], ["toy-npx", hostile])
         want("POSIX: a bare name on no PATH folder is still written", got["nowhere"]["missing"], None)
         want("POSIX: a path that is no file is left out (control)", isinstance(got["nofile"]["missing"], str), True)
+    broken_entry_cases()
     sandbox.cleanup()
     for f in failures:
         print("FAIL", f)

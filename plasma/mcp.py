@@ -302,12 +302,16 @@ def off_integration(server):
 
 def runnable(sel, registry):
     """(the servers of `sel` this machine writes, [(server, why)] for each it leaves out): a server of an integration that is
-    off here (off_integration), or one whose program cannot start here (missing_program). The data stays one registry for
-    every machine; what one machine cannot run is left out of its generated files only."""
+    off here (off_integration), one whose program cannot start here (missing_program), or one whose registry entry is no object,
+    which no writer can write. The data stays one registry for every machine; what one machine cannot run is left out of its
+    generated files only."""
     kept, left = [], []
     for s in sel:
         gate = off_integration(s)
-        why = ("its integration %s is off here" % gate) if gate else missing_program(registry.get(s))
+        if s in registry and not isinstance(registry[s], dict):
+            why = "its entry in config/mcp-registry.json is not an object"
+        else:
+            why = ("its integration %s is off here" % gate) if gate else missing_program(registry.get(s))
         if why:
             left.append((s, why))
         else:
@@ -607,10 +611,7 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
         seen.add(name)
         regdef = registry.get(name)
         if not isinstance(regdef, dict):
-            if regdef is not None:
-                errors.append("codex mcp: registry entry '%s' is not an object (%r) -- skipped"
-                              % (name, type(regdef).__name__))
-            continue
+            continue  # not in the registry; runnable has named and left out an entry that is no object
         d = resolved_server(name, regdef, secrets, [] if held else errors)  # held: none is missing from the store
         if regdef.get("headers"):  # the entry's: held, the resolved ones are none
             skipped.append(name)
