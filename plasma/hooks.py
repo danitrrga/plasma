@@ -460,10 +460,6 @@ def prune(s, prev, now):
             del s["env"]
     if rules:
         deny[:] = [r for r in deny if r not in rules]
-        if not deny:
-            del s["permissions"]["deny"]
-            if not s["permissions"]:
-                del s["permissions"]
         notes.append("dropped %d permissions.deny rule(s) (plasma stopped declaring them)" % len(rules))
     return notes, warnings
 
