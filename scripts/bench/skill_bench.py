@@ -26,8 +26,8 @@ CLAUDE.md, .claude/settings.json, agents, ...) copied over it before the start c
 token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py, and a run without a usable key refuses to start; each job has a config
 dir of its own, and the transcript, the stderr and the result records the run stores have the token replaced by a placeholder, while files
 the agent wrote into its work dir are kept as they are) and
-inside bubblewrap (home hidden, only the work dir and that config dir writable), then the task oracle scores the tree and the
-final reply. Without bubblewrap the run stops; `--sandbox none` is how to ask for a run with no sandbox. Jobs are interleaved across arms, resumable (finished jobs are skipped), and a run whose oracle crashes is
+inside bubblewrap, the default `--sandbox` (home hidden, only the work dir and that config dir writable), then the task oracle scores
+the tree and the final reply inside the same. Without bubblewrap the run stops; `--sandbox none` is how to ask for a run with no sandbox. Jobs are interleaved across arms, resumable (finished jobs are skipped), and a run whose oracle crashes is
 INVALID: counted, never scored as a fail. Only tasks a model can still fail carry signal about a skill, so `calibrate` records the no-skill arm's pass rate per task and
 `--tasks hard` keeps those at or under 0.7; `report` prints how many tasks were saturated (baseline of 0.9 or more).
 Space: runs go to $XDG_DATA_HOME/plasma/skill-bench/runs/<timestamp> (durable, not /tmp); each finished run keeps result.json and a
@@ -543,9 +543,10 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     for ro in (os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"), os.path.dirname(os.path.realpath(claude_bin))):
         binds += ["--ro-bind-try", ro, ro]
     # no bind of any credentials file, and no --clearenv/--setenv: bwrap passes the caller's environment on, token variable included
-    # the session bus: a read-only mount does not stop a connection to a socket, and systemd there starts programs outside the sandbox
-    bus = ["--tmpfs", "/run/user"] if os.path.isdir("/run/user") else []
-    return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + bus
+    # a read-only mount does not stop a connection to a socket, and through these a program starts outside the sandbox: the session
+    # bus (systemd) and, under WSL, the interop sockets (Windows programs)
+    sockets = [x for d in ("/run/user", "/run/WSL") if os.path.isdir(d) for x in ("--tmpfs", d)]
+    return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + sockets
             + binds + ["--unshare-pid", "--die-with-parent", "--chdir", work, "--"] + cmd)
 
 
