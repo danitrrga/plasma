@@ -112,12 +112,14 @@ out = run("bare.claude.json", {"skills_keep": ["a"]}, sk={})
 want("empty table", out, {"skills_keep": ["a"]})
 
 # @SET: expansion, and an unknown set is an error that names the row
-want("expand", skills.expand_extras({"f": ["@web", "x"]}, {"web": ["w1"]}), {"f": ["w1", "x"]})
 try:
-    skills.expand_extras({"f": ["@nope"]}, {})
+    want("expand", skills.expand_extras(["@web", "x"], {"web": ["w1"]}, "f"), ["w1", "x"])
+    skills.expand_extras(["@nope"], {}, "f")
     failures.append("an unknown @SET did not raise")
 except ValueError as e:
     want("unknown set message", str(e), "config/plasma.json skill_keep.extras[f] names @nope, which is no group folder of skills/")
+except TypeError as e:  # a signature that is not one row is a red check, not a traceback
+    failures.append("expand_extras of one row raised %s" % e)
 
 # a skill_keep of None (config/plasma.json without the table) is an empty table
 try:
