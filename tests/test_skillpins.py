@@ -145,6 +145,14 @@ tool_run, toolchain.tool_run = toolchain.tool_run, lambda argv, timeout: (0, src
 code, out = run(apply=True)
 want("first apply over a name of the owner's: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
 want("first apply over a name of the owner's: the group as it was", tree(FDEST), OWNERS)
+# The folder line of a pin the manifest no longer lists (renamed or replaced) is a record all the same. Red on the base: "a renamed pin's
+# folder line: refused, naming it = (0, False)" (and the owner's beta was overwritten).
+STALE = b"From x\n\nUnchanged.\nFolders of the pin old-name: beta\n"
+put(os.path.join(FDEST, "NOTICE.md"), STALE)
+code, out = run(apply=True)
+want("a renamed pin's folder line: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
+want("a renamed pin's folder line: the group as it was", tree(FDEST), dict(OWNERS, **{"NOTICE.md": STALE}))
+os.remove(os.path.join(FDEST, "NOTICE.md"))
 # An entry with no `path` is the whole archive, in the copy, in the NOTICE.md and in what a refusal names.
 # Red on the base: "KeyError: 'path'".
 WHOLE = {"name": "whole", "source": TOOL, "repo": "https://github.com/o/toy-skills", "license": "MIT", "why": "toy"}
@@ -302,15 +310,14 @@ shutil.rmtree(os.path.join(src, "skills", "eng", "gamma"))
 code, out = run(apply=True)
 want("a skill upstream dropped leaves the group, the owner's own stays",
      (code, os.path.exists(os.path.join(GDEST, "gamma")), os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (0, False, True))
-# the harmless neighbours: a NOTICE.md with no folder line, or with another pin's line, claims nothing and refuses nothing
-for label, line in (("no folder line", ""), ("another pin's line", "Folders of the pin other: mine\n")):
-    notice = get(os.path.join(GDEST, "NOTICE.md")).decode()
-    put(os.path.join(GDEST, "NOTICE.md"), notice.replace("Folders of the pin marketing-suite: alpha, beta, tools\n", line).encode())
-    put(os.path.join(GDEST, "alpha", "SKILL.md"), "drifted\n")
-    code, out = run(apply=True)
-    want("a NOTICE.md with %s: the pin's copy is restored, nothing else goes" % label,
-         (code, get(os.path.join(GDEST, "alpha", "SKILL.md")) == get(os.path.join(src, "skills", "eng", "alpha", "SKILL.md")),
-          os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (0, True, True))
+# the harmless neighbour: a NOTICE.md with no folder line is an earlier copy, which refuses nothing
+notice = get(os.path.join(GDEST, "NOTICE.md")).decode()
+put(os.path.join(GDEST, "NOTICE.md"), notice.replace("Folders of the pin marketing-suite: alpha, beta, tools\n", "").encode())
+put(os.path.join(GDEST, "alpha", "SKILL.md"), "drifted\n")
+code, out = run(apply=True)
+want("a NOTICE.md with no folder line: the pin's copy is restored, nothing else goes",
+     (code, get(os.path.join(GDEST, "alpha", "SKILL.md")) == get(os.path.join(src, "skills", "eng", "alpha", "SKILL.md")),
+      os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (0, True, True))
 manifest([dict(GROUP, group="../outside")])
 want("a group that leaves skills/ is refused", "group" in (skillpins.entries()[1] or ""), True)
 manifest([dict(GROUP, **{"with": ["../outside"]})])
