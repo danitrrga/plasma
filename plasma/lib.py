@@ -1317,7 +1317,7 @@ def git_ignores(path, rel):
     """True when git in `path` ignores `rel` (any pattern, not just a literal line)."""
     try:
         r = subprocess.run(["git", "-C", path, "check-ignore", "-q", "--", rel],
-                           capture_output=True, text=True, timeout=20, env=git_env())
+                           capture_output=True, timeout=20, env=git_env(), **GIT_TEXT)
     except Exception:
         return False
     return r.returncode == 0
@@ -1329,7 +1329,7 @@ def git_tracks(path, sub):
     cannot answer, the answer is "tracked", and the caller touches nothing."""
     try:
         out = subprocess.run(["git", "-C", path, "ls-files", "--", sub],
-                             capture_output=True, text=True, timeout=20, env=git_env())
+                             capture_output=True, timeout=20, env=git_env(), **GIT_TEXT)
     except Exception:
         return True
     if out.returncode != 0:
@@ -1380,6 +1380,11 @@ _REPO_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "G
               "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_CEILING_DIRECTORIES")
 
 
+# How git's output is read: it prints a path as UTF-8 on every system, which the locale's encoding (cp1252 on Windows) garbles or
+# cannot decode at all. A name that is not UTF-8 keeps its bytes.
+GIT_TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
+
+
 def git_env(**extra):
     """The environment for a git that is asked about a project: the caller's, without the variables that choose the
     repository (_REPO_VARS), plus `extra`."""
@@ -1391,7 +1396,7 @@ def git_env(**extra):
 def _git_out(ppath, *args):
     """What `git -C ppath <args>` prints without its final newline, or None when git cannot answer."""
     try:
-        r = subprocess.run(["git", "-C", ppath] + list(args), capture_output=True, text=True, timeout=20, env=git_env())
+        r = subprocess.run(["git", "-C", ppath] + list(args), capture_output=True, timeout=20, env=git_env(), **GIT_TEXT)
     except Exception:
         return None
     return r.stdout.rstrip("\n") if r.returncode == 0 else None
@@ -1406,6 +1411,10 @@ def exclude_site(ppath, entry):
     common = _git_out(ppath, "rev-parse", "--path-format=absolute", "--git-common-dir")
     prefix = _git_out(ppath, "rev-parse", "--show-prefix")
     if not common or prefix is None:
+        return None
+    try:
+        prefix.encode("utf-8")  # a folder name that is not UTF-8 goes into no text file: as if git had not answered
+    except UnicodeEncodeError:
         return None
     # normpath: git prints a Windows path with `/`, and the file is claimed (owned.json) under the one spelling the OS uses
     return os.path.normpath(os.path.join(common, "info", "exclude")), "/" + prefix + entry

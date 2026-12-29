@@ -1559,7 +1559,7 @@ def long_paths_row():
         return lib.Result("PASS", "long paths", "%s has no %d-character path limit" % (sys.platform, MAX_PATH))
     looked, near = 0, []
     for root in long_path_roots():
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, **lib.GIT_TEXT)
         files = [f for f in r.stdout.split("\0") if f] if r.returncode == 0 else []
         if not files:
             continue
