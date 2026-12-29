@@ -1466,8 +1466,7 @@ def with_defaults(prof, skill_keep, team=None):
     if lib.is_bots(prof):
         return prof
     common, by_plugin = _defaults(skill_keep or {})
-    own = prof.get("plugins", common.get("plugins"))
-    listed = [n for names in (own, team) if isinstance(names, list) for n in names if isinstance(n, str)]
+    listed = [n for names in (prof.get("plugins"), team) if isinstance(names, list) for n in names if isinstance(n, str)]
     d = copy.deepcopy(prof)
     for row in [by_plugin[n] for n in dict.fromkeys(listed) if n in by_plugin] + [common]:
         for field, value in copy.deepcopy(row).items():

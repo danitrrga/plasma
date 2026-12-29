@@ -261,22 +261,20 @@ def create_profile(a):
         doc = json.loads(text)
     except (lib.Unreadable, ValueError, TypeError) as e:
         return refuse(1, "%s cannot be read (%s)" % (lib.short(project_file), e))
-    # What the file says and, under it, what skill_keep's defaults say: read here, the file alone is written.
-    seen = configure.Plan(project, None, {"plasma": lib.settings(), "project": doc}).view()
-    if seen.get("frozen"):
+    if doc.get("frozen"):
         return refuse(2, "project %s is frozen: plasma writes nothing for it, so a profile here would do nothing" % project)
     try:
         whole = configure.whole_note(project_file, text)
     except configure.Failure as e:
         return refuse(1, str(e))
-    given = seen.get("profiles") if isinstance(seen.get("profiles"), dict) else {"default": ask.DEFAULT_LABEL, "offered": {}}
+    given = doc.get("profiles") if isinstance(doc.get("profiles"), dict) else {"default": ask.DEFAULT_LABEL, "offered": {}}
     if name == given["default"]:
         return refuse(2, "%s is the label of project %s's own lists (profiles.default), so it cannot also be a profile" % (name, project))
     if name in given["offered"]:
         return refuse(2, "project %s already offers @%s: change it with plasma config %s @%s" % (project, name, project, name))
     lib.settings.cache_clear()
     plasma = copy.deepcopy(lib.settings())
-    ctx = ask.Context(project, plasma, seen)
+    ctx = ask.Context(project, plasma, doc)
     asker = ask.make_asker()
     try:
         target, bad = ask.gather(a, ctx, asker, name)
