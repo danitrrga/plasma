@@ -275,6 +275,24 @@ def test_toy_worlds_and_records_are_private():
             print("NOT RUN, NOT ARMED: file modes are not read on %s" % sys.platform)
 
 
+def test_token_from_the_secret_store():
+    """The login token is read where plasma keeps secrets, under the user's home and not in the checkout; PLASMA_SECRETS_FILE still
+    names another. Red before the change: "the default store = '<the checkout>/credentials/secrets.json', want
+    '<home>/.plasma/credentials/secrets.json'" and "the token of the default store: LoginError: no measurement login: the store
+    file does not exist"."""
+    with toy() as t:
+        want("control: PLASMA_SECRETS_FILE wins", measure_login.store_path(), os.path.join(t.tmp, "secrets.json"))
+        del os.environ["PLASMA_SECRETS_FILE"]
+        store = os.path.join(t.home, ".plasma", "credentials", "secrets.json")
+        want("the default store", measure_login.store_path(), store)
+        put(store, json.dumps({"PLASMA_MEASURE_OAUTH_TOKEN": TOKEN}))
+        try:
+            got = measure_login.token()
+        except measure_login.LoginError as e:
+            got = "LoginError: %s" % e
+        want("the token of the default store", got, TOKEN)
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
