@@ -4,10 +4,10 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `17-accents-and-line-ends`: pull request 623, critical, in its closing review; `plasma/publish.py` is repaired there as well.
-2. A gap between runs, in which the engine is installed.
-3. `19-hooks-read-the-shell`: pull request 625 at bb35c85c, built, critical. Next: `apex wave close`.
-4. Then the parts `18`, `21`, `14`, `22`, `23`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
+1. `17-accents-and-line-ends`: pull request 623 at 2a877195, critical. Its closing review is done; a fresh reviewer reads the last small round, then the record is posted.
+2. `19-hooks-read-the-shell`: pull request 625, critical, in its closing review. After it one small round for its light findings.
+3. `14`: pull request 626 at e98d6bcf, critical, built. Next: `apex wave close`.
+4. Then the parts `18`, `21`, `22`, `23`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
@@ -53,6 +53,8 @@ The texts of the findings stay in the machine's run files until a repair is merg
 - `apex wave close` needs the part's folder inside a repository from its fix step on, and says so only there, after the whole review. A run that failed there cannot be resumed.
 - Ending the shell of `apex wave run` does not end the run: its process and its worker go on.
 - The closing review repairs findings of medium weight and above by itself; a small regression the same change made stays behind and needs a round by hand.
+- A run that failed or was cut off cannot be resumed, and a lost connection to GitHub ends one.
+- When a Gemini reviewer is lost, the closing review fills its seat with Claude by itself, without asking.
 
 ## Blocked
 Nothing.
