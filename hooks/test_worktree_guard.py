@@ -386,6 +386,7 @@ WT_BLOCK = [
     bash("echo \"$(cd %s; touch f)\"" % MAIN) + ("outside this worktree",),
     bash("echo `cd %s && touch f`" % MAIN) + ("outside this worktree",),
     bash("{ cd %s; }; rm f" % MAIN) + ("outside this worktree",),
+    bash("{\tcd %s; }; rm f" % MAIN) + ("outside this worktree",),   # red before: "SHOULD BLOCK but rc=0"
     bash("(cd %s && ls) > %s/f" % (WT, MAIN)) + ("outside this worktree",),
     # The `)` behind a pattern of `case` ends no subshell (red before: "SHOULD BLOCK but rc=0").
     bash("(cd %s; case x in x) rm f;; esac)" % MAIN) + ("outside this worktree",),
@@ -657,6 +658,7 @@ WT_ALLOW = [
     bash("cd %s && cd -P %s && echo x > f" % (MAIN, WT)),
     bash("cd -- %s && echo x > f" % WT),
     bash("cd -- -dir && echo x > f"),   # red before: "SHOULD ALLOW but rc=2", read as a bare cd
+    bash("cd %s; {\tcd %s; }; rm f" % (MAIN, WT)),   # red before: "SHOULD ALLOW but rc=2"
     bash("cd - && echo x > f"),
     bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
     bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),

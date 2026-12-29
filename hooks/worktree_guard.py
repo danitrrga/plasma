@@ -967,7 +967,7 @@ def walk(cmd, base, env, visit):
         return unread(body, env) if v is None else v
     for seg in split_unquoted(code, SEGMENT_SPLIT):
         seg = seg.lstrip()
-        while seg.startswith(("(", "{ ")):   # a `(` opens a subshell; a `{` group keeps the folder
+        while seg.startswith("(") or re.match(r"\{\s", seg):   # a `(` opens a subshell; a `{` group keeps the folder
             if seg[0] == "(":
                 outer.append((base, dict(env)))
             seg = seg[1:].lstrip()
