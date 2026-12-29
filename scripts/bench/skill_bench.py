@@ -23,11 +23,11 @@ It is for Linux and does not run on Windows, where the temp copies would stay be
 `run` plays each task as an arm x trial job: a throwaway git copy of repo/, the arm's config overlays (a dir without a SKILL.md:
 CLAUDE.md, .claude/settings.json, agents, ...) copied over it before the start commit, the arm's skill directories mounted under
 .claude/skills/, `claude -p` in an isolated config dir (no user hooks, skills, CLAUDE.md or credentials file; the login is the long-lived
-token stored as PLASMA_MEASURE_OAUTH_TOKEN, see measure_login.py, and a run without a usable key refuses to start; each job has a config
+token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py, and a run without a usable key refuses to start; each job has a config
 dir of its own, and the transcript, the stderr and the result records the run stores have the token replaced by a placeholder, while files
 the agent wrote into its work dir are kept as they are) and
-inside bubblewrap when available (home hidden, only the work dir writable), then the task oracle scores the tree and the
-final reply. Jobs are interleaved across arms, resumable (finished jobs are skipped), and a run whose oracle crashes is
+inside bubblewrap, the default `--sandbox` (home hidden, only the work dir and that config dir writable), then the task oracle scores
+the tree and the final reply inside the same. Without bubblewrap the run stops; `--sandbox none` is how to ask for a run with no sandbox. Jobs are interleaved across arms, resumable (finished jobs are skipped), and a run whose oracle crashes is
 INVALID: counted, never scored as a fail. Only tasks a model can still fail carry signal about a skill, so `calibrate` records the no-skill arm's pass rate per task and
 `--tasks hard` keeps those at or under 0.7; `report` prints how many tasks were saturated (baseline of 0.9 or more).
 Space: runs go to $XDG_DATA_HOME/plasma/skill-bench/runs/<timestamp> (durable, not /tmp); each finished run keeps result.json and a
@@ -62,6 +62,8 @@ ns = runpy.run_path(oracle)
 print("\\n" + json.dumps(ns["check"](repo, open(msg).read())))
 """
 KEYS = ("id", "field", "concept", "difficulty", "prompt", "source", "message_required")
+# as the session is started: with no terminal, so nothing run while grading can type into the one the bench runs in
+NO_TERMINAL = {"start_new_session": True, "stdin": subprocess.DEVNULL}
 
 
 def data_dir():
@@ -83,20 +85,24 @@ def read_json(path):
         return json.load(fh)
 
 
-def run_oracle(task_dir, repo, message, timeout, env=None):
+def run_oracle(task_dir, repo, message, timeout, env=None, sandbox=None):
     """(results, error): the oracle's list of {id, passed, evidence} on a repo copy, or why it gave none. `env` is the
-    environment of what runs (None: this process's)."""
+    environment of what runs (None: this process's). `sandbox` (cmd, read_only_paths) -> cmd wraps what runs, because an oracle
+    executes the tree an agent edited; None only where that tree holds nothing but the bench's own patches (validate)."""
     meta = project_meta(task_dir)
     if meta is not None:
-        return run_checks(meta, repo, timeout, task_dir, env)
+        return run_checks(meta, repo, timeout, task_dir, env, sandbox)
     with tempfile.TemporaryDirectory() as t:
         runner, msg = os.path.join(t, "runner.py"), os.path.join(t, "message.txt")
         for p, text in ((runner, RUNNER), (msg, message)):
             with open(p, "w") as fh:
                 fh.write(text)
+        cmd = [sys.executable, "-I", runner, os.path.join(task_dir, "oracle.py"), repo, msg]
+        kw = {}
+        if sandbox:
+            cmd, kw = sandbox(cmd, [task_dir, t]), NO_TERMINAL
         try:
-            r = subprocess.run([sys.executable, "-I", runner, os.path.join(task_dir, "oracle.py"), repo, msg],
-                               cwd=repo, capture_output=True, text=True, timeout=timeout, env=env)
+            r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=timeout, env=env, **kw)
         except subprocess.TimeoutExpired:
             return None, "oracle timeout after %ss" % timeout
     if r.returncode:
@@ -118,10 +124,13 @@ def project_meta(task_dir):
     return meta if (meta.get("source") or {}).get("kind") == "project" else None
 
 
-def sh(cmd, cwd, timeout, env=None):
+def sh(cmd, cwd, timeout, env=None, sandbox=None):
     """(returncode, output tail) of a shell command; a timeout is returncode 124."""
+    kw = {"shell": True}
+    if sandbox:
+        cmd, kw = sandbox(["/bin/sh", "-c", cmd]), NO_TERMINAL
     try:
-        r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env, **kw)
     except subprocess.TimeoutExpired:
         return 124, "timeout after %ss" % timeout
     return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()[-300:]
@@ -160,15 +169,27 @@ def _q(x):
     return shlex.quote(x)
 
 
-def run_checks(meta, repo, timeout, task_dir=None, env=None):
+def drop_links_out(overlay, repo):
+    """Removes each link of the tree that stands where the overlay is about to be copied and leads out of the tree: the copy runs
+    in this process, outside any sandbox, and would write through it."""
+    inside = os.path.join(os.path.realpath(repo), "")
+    for root, dirs, files in os.walk(overlay, followlinks=True):   # as copytree does; top down: a linked folder is gone before what would be under it is looked at
+        for name in dirs + files:
+            dst = os.path.join(repo, os.path.relpath(os.path.join(root, name), overlay))
+            if os.path.islink(dst) and not os.path.realpath(dst).startswith(inside):
+                os.remove(dst)
+
+
+def run_checks(meta, repo, timeout, task_dir=None, env=None, sandbox=None):
     """(results, None) for a project task: each check's shell command run in repo, exit status 0 = passed. Files in the task's
     overlay/ directory are copied over the tree first: the hidden tests that came with the merged fix, which the ideal diff leaves
     out (a correct answer that did not add that very test would fail otherwise) and the agent never sees."""
     if task_dir and os.path.isdir(os.path.join(task_dir, "overlay")):
+        drop_links_out(os.path.join(task_dir, "overlay"), repo)
         shutil.copytree(os.path.join(task_dir, "overlay"), repo, dirs_exist_ok=True)
     res = []
     for c in meta.get("checks") or []:
-        rc, out = sh(c["cmd"], repo, c.get("timeout", timeout), env)
+        rc, out = sh(c["cmd"], repo, c.get("timeout", timeout), env, sandbox)
         res.append({"id": c["id"], "passed": rc == 0, "evidence": out[-160:]})
     return res, None
 
@@ -503,16 +524,29 @@ def agent_home(out):
     return d
 
 
-def wrap(cmd, sandbox, work, home, claude_bin):
+def interpreter_dirs():
+    """Where this Python lives, for the oracle to start when that is under the hidden home; never a folder that holds the home."""
+    home = os.path.join(os.path.expanduser("~"), "")
+    dirs = {sys.prefix, sys.base_prefix, os.path.dirname(os.path.realpath(sys.executable))}
+    return sorted(d for d in dirs if not home.startswith(os.path.join(d, "")))
+
+
+def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     """`cmd` inside bubblewrap: the real home hidden by a tmpfs, only the work dir and the agent home writable."""
-    if sandbox == "none" or (sandbox == "auto" and not shutil.which("bwrap")):
+    if sandbox == "none":
         return cmd
     h = os.path.expanduser("~")
-    binds = ["--bind", work, work, "--bind", home, home]
+    binds = []
+    for ro in read_only:   # before the writable ones: one that holds the work dir must not turn it read-only
+        binds += ["--ro-bind-try", ro, ro]
+    binds += ["--bind", work, work, "--bind", home, home]
     for ro in (os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"), os.path.dirname(os.path.realpath(claude_bin))):
         binds += ["--ro-bind-try", ro, ro]
     # no bind of any credentials file, and no --clearenv/--setenv: bwrap passes the caller's environment on, token variable included
-    return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h]
+    # a read-only mount does not stop a connection to a socket, and through these a program starts outside the sandbox: the session
+    # bus (systemd) and, under WSL, the interop sockets (Windows programs)
+    sockets = [x for d in ("/run/user", "/run/WSL") if os.path.isdir(d) for x in ("--tmpfs", d)]
+    return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + sockets
             + binds + ["--unshare-pid", "--die-with-parent", "--chdir", work, "--"] + cmd)
 
 
@@ -594,8 +628,9 @@ def _do_job(job, a):
     td = os.path.join(a.bench, "tasks", task)
     err = materialize(td, work)
     if err:
+        os.makedirs(base, exist_ok=True)   # materialize can fail before it has made anything there
         res = {"task": task, "arm": arm, "trial": trial, "invalid": True, "passed": None, "invalid_reason": err, "started": time.time(),
-               "field": None, "concept": None, "skill_called": False, "tokens": 0, "cost_usd": None, "duration_s": 0, "checks": []}
+               "not_run": True, "field": None, "concept": None, "skill_called": False, "tokens": 0, "cost_usd": None, "duration_s": 0, "checks": []}
         return measure_login.store_json(os.path.join(base, "result.json"), res, a.login_env.get("CLAUDE_CODE_OAUTH_TOKEN"))
     skills = [d for d in paths if is_skill_dir(d)]
     overlays = [d for d in paths if not is_skill_dir(d)]
@@ -649,7 +684,11 @@ def _do_job(job, a):
     if not_run:   # nothing was attempted: a fail here would be a false fail (a hook, a dead CLI), so it is invalid and a re-run redoes it
         res.update(invalid=True, passed=None, invalid_reason=not_run, not_run=True)
     else:
-        checks, why = run_oracle(td, work, msg, a.oracle_timeout)
+        graded = {}
+        if a.sandbox != "none":   # where the session ran: the oracle executes what the agent wrote
+            graded = {"env": {k: v for k, v in env.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"},
+                      "sandbox": lambda cmd, ro=(): wrap(cmd, a.sandbox, work, home, a.claude_bin, interpreter_dirs() + list(ro))}
+        checks, why = run_oracle(td, work, msg, a.oracle_timeout, **graded)
         if why:
             res.update(invalid=True, passed=None, invalid_reason=why)
         else:
@@ -672,12 +711,15 @@ def finished(result_path):
 
 
 def cmd_run(a):
+    if a.sandbox == "bwrap" and not shutil.which("bwrap"):
+        print("! bwrap not found on PATH: install bubblewrap, or pass --sandbox none to run the agent with no sandbox", file=sys.stderr)
+        return 2
+    # a bare word has no folder: wrap() would mount the current one back over the hidden home
+    a.claude_bin = shutil.which(a.claude_bin) or a.claude_bin
     try:
         a.login_env = measure_login.child_env()   # before anything starts, `claude --version` included: no key, no run
     except measure_login.LoginError as e:
         sys.exit("! " + str(e))
-    if a.sandbox == "bwrap" and not shutil.which("bwrap"):   # `auto` falls back to no sandbox (wrap); `bwrap` must fail closed
-        sys.exit("bwrap not found on PATH: --sandbox bwrap refuses to run the agent unsandboxed (bypassPermissions). Install bubblewrap.")
     if not a.out:
         a.out = os.path.join(data_dir(), "runs", time.strftime("%Y%m%d-%H%M%S"))
         print("results go to %s" % a.out)
@@ -713,9 +755,11 @@ def cmd_run(a):
 
 def load_results(out):
     res = []
-    for root, _, files in os.walk(out):
-        if "result.json" in files:
-            res.append(read_json(os.path.join(root, "result.json")))
+    for root, dirs, files in os.walk(out):
+        if len(os.path.relpath(root, out).split(os.sep)) == 3:   # <task>/<arm>/<trial>: what is deeper, a session wrote
+            dirs.clear()
+            if "result.json" in files:
+                res.append(read_json(os.path.join(root, "result.json")))
     return res
 
 
@@ -809,7 +853,7 @@ def cmd_report(a):
             rlo, rhi = bootstrap_ci(ratios, random.Random(20261029), a.bootstrap)
             print("  cost ratio %s/%s %.2f (95%% CI [%.2f, %.2f]) | costlier on %d of %d tasks"
                   % (x, a.base, mean(ratios), rlo, rhi, sum(r > 1 + 1e-9 for r in ratios), len(ratios)))
-        fields = sorted({r["field"] for r in res})
+        fields = sorted({r["field"] for r in res if r.get("field")})   # a job that never reached its task's metadata has none
         row = []
         for f in fields:
             fd = [mean(score[(t, x)]) - mean(score[(t, a.base)]) for t in tasks if any(r["task"] == t and r["field"] == f for r in res)]
@@ -922,7 +966,7 @@ def main():
     r.add_argument("--timeout", type=int, default=900)
     r.add_argument("--oracle-timeout", type=int, default=120)
     r.add_argument("--claude-bin", default="claude")
-    r.add_argument("--sandbox", choices=("auto", "bwrap", "none"), default="auto")
+    r.add_argument("--sandbox", choices=("bwrap", "none"), default="bwrap")
     r.add_argument("--force-skill", action="store_true", help="tell the agent to use the arm's first skill (default: let it decide)")
     r.add_argument("--seed", type=int, default=1)
     r.set_defaults(fn=cmd_run)

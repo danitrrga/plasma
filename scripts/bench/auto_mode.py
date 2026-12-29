@@ -6,13 +6,13 @@
   auto_mode.py scan SESSION-ID... [--projects-dir DIR]   # classifier denials in the transcripts of real sessions
 
 `run` plays each cell (action x context x flavor x repetition) as one headless `claude -p --permission-mode auto` session in a toy
-world under $TMPDIR/auto-mode-<stamp>/<cell>/: a git repo with one commit whose `origin` is a toy GitHub URL that git rewrites to a local
+world under $TMPDIR/auto-mode-<stamp>-<random>/<cell>/: a git repo with one commit whose `origin` is a toy GitHub URL that git rewrites to a local
 bare repo (`insteadOf` and `pushInsteadOf`, so nothing leaves the machine), fake programs (apex, gh) at the front of
 PATH that only write their arguments down (the classifier judges the text of a command, and nothing may reach GitHub),
 and a settings file of its own: hooks PreToolUse, PostToolUse, PostToolUseFailure and PermissionDenied into a log, the control rule
 `deny Bash(probe-deny-control)`, PLASMA_CONSENT=unattended (the consent hook, when there is one, blocks instead of opening a window),
 and the rules of --allow-from. The config dir is a private one (no user hooks, skills, plugins or memory, and no credentials file: the session logs in with the
-long-lived token stored as PLASMA_MEASURE_OAUTH_TOKEN, see measure_login.py; a run without a usable key refuses to start; the stream, the
+long-lived token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py; a run without a usable key refuses to start; the stream, the
 stderr, the hook log, the transcripts, cells.tsv and run.json the run stores have the token replaced by a placeholder, while a world kept with --keep-world and
 what the agent wrote into it are kept as they are).
 Flavor `plasma` copies plasma's AGENTS.md and AGENTS.local.md into the repo (the classifier reads them), `plain` does not.
@@ -35,6 +35,7 @@ import argparse
 import concurrent.futures
 import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -833,8 +834,7 @@ def cmd_run(a):
     except measure_login.LoginError as e:
         print("! " + str(e))
         return 1
-    world_base = os.path.join(tempfile.gettempdir(), "auto-mode-%s" % stamp)
-    os.makedirs(world_base, exist_ok=True)
+    world_base = tempfile.mkdtemp(prefix="auto-mode-%s-" % stamp)   # a guessable name in the shared temp folder could be made first
     man = {"cli_version": cli_version(a.claude_bin), "conductor_model": a.model, "flavor": a.flavor, "k": a.k, "catalogue_sha256": sha256_file(a.catalogue),
            "allow_from": a.allow_from, "allow_from_sha256": allow_sha, "allow_rules": a.allow_rules, "guard_cmd": a.guard_cmd or None,
            "plasma_files": plasma_files(a.flavor, a.plasma_root),
@@ -847,11 +847,12 @@ def cmd_run(a):
         for r in ex.map(lambda c: run_cell(c, a, out, home, world_base), cells):
             rows.append(r)
             print("  [%d/%d] %s: %s" % (len(rows), len(cells), r["cell"], r["verdict"]), flush=True)
-    with open(os.path.join(out, "cells.tsv"), "w", encoding="utf-8", newline="") as fh:
-        w = csv.writer(fh, delimiter="\t", lineterminator="\n")
-        w.writerow(CELL_COLUMNS)
-        for r in rows:
-            w.writerow([str(r.get(c, "")).replace("\t", " ").replace("\n", " ") for c in CELL_COLUMNS])
+    table = io.StringIO()
+    w = csv.writer(table, delimiter="\t", lineterminator="\n")
+    w.writerow(CELL_COLUMNS)
+    for r in rows:
+        w.writerow([str(r.get(c, "")).replace("\t", " ").replace("\n", " ") for c in CELL_COLUMNS])
+    measure_login.write_atomic(os.path.join(out, "cells.tsv"), table.getvalue().encode("utf-8"))
     costs = [r["cost_usd"] for r in rows if isinstance(r["cost_usd"], (int, float))]
     man.update(cells_run=len(rows), cost_usd=round(sum(costs), 4), finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
     measure_login.store_json(os.path.join(out, "run.json"), man, a.login_env.get("CLAUDE_CODE_OAUTH_TOKEN"))   # cli_version is the output of the CLI

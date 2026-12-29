@@ -6,7 +6,7 @@ rename, which replaces a symlink with a regular file, so a refresh in the throwa
 logged the real login out for every session on the machine. The token is static: nothing rotates, nothing is written.
 
 Lives next to its two callers, so each reaches it as a sibling import with no path setup and no new dependency. The store is
-`credentials/secrets.json` of the checkout, the file every generator resolves its `${VAR}` from; PLASMA_SECRETS_FILE names another file (a
+`~/.plasma/credentials/secrets.json`, the file every generator resolves its `${VAR}` from; PLASMA_SECRETS_FILE names another file (a
 toy store in tests) and a run says so on stderr. It is read here, not with plasma's `lib.read_json`, because that reader turns every
 failure into an empty store and the error must say which one it was.
 
@@ -23,7 +23,6 @@ import stat
 import sys
 import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KEY = "PLASMA_MEASURE_OAUTH_TOKEN"
 STORE_ENV = "PLASMA_SECRETS_FILE"
 PLACEHOLDER = "[REDACTED: measurement token]"
@@ -55,7 +54,7 @@ class LoginError(Exception):
 
 
 def store_path():
-    return os.environ.get(STORE_ENV) or os.path.join(ROOT, "credentials", "secrets.json")
+    return os.environ.get(STORE_ENV) or os.path.join(os.path.expanduser("~"), ".plasma", "credentials", "secrets.json")
 
 
 def _fail(why, path):
@@ -154,14 +153,13 @@ def redact_text(text, tok):
 
 
 def write_atomic(path, data):
-    """Writes `data` (bytes) as a new file: to a temp name in the same directory, then renamed over `path`. Never an in-place edit; if
+    """Writes `data` (bytes) as a new file, the user's alone (mkstemp's mode): to a temp name in the same directory, then renamed over `path`. Never an in-place edit; if
     anything fails, or the process dies before the rename, nothing is under `path` that was not there before, and the temp file is
     removed when the process lives to do it."""
     fd, tmp = tempfile.mkstemp(prefix="." + os.path.basename(path) + ".", dir=os.path.dirname(path) or ".")
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         try:
