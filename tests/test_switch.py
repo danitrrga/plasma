@@ -186,7 +186,8 @@ class Ctx:
         self.w = tp.World(["multi", "none", "frozen-p", "insp"], skills=tp.SKILLS + ("toy-other",))
         w = self.w
         tp.write_json(os.path.join(w.stack, "config", "mcp-registry.json"),
-                      {"servers": {"toy-echo": {"type": "stdio", "command": "toy-echo", "args": [], "env": {}}}})
+                      # a program this machine has: a server whose program is not there is left out of a session
+                      {"servers": {"toy-echo": {"type": "stdio", "command": sys.executable, "args": [], "env": {}}}})
         tp.write_json(os.path.join(w.home, ".claude", "settings.json"),
                       {"enabledPlugins": {"p-def@m": True, "p-only-default@m": True, "toy-plugin@x": True, "p-other@m": True}})
         tp.write_json(os.path.join(w.home, ".claude.json"), {"projects": {}, "mcpServers": {}})

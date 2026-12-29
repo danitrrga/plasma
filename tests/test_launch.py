@@ -107,6 +107,7 @@ with open(os.environ["FAKE_OUT"], "w") as fh:
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
 SECRET = "fake-secret-value-123"
+PROGRAM = sys.executable  # the toy servers' command: one this machine has, since a server whose program is not there is left out
 # Windows faked on a POSIX host: the child runs the command with sysutil.WINDOWS set and every POSIX way of ending or replacing a process
 # watched, and writes down each use of one by plasma/launch.py or plasma/run.py themselves (a call from sysutil is the platform module's
 # own, which the Windows job of CI runs for real): the file named by argv[2] holds the list, empty when the code is clean.
@@ -187,11 +188,14 @@ def profile_cases():
     tp.PROJECTS["multi"]["profiles"]["offered"]["toy-srv"] = {"servers": {"vault": "toy-sec"}}
     tp.DEFS["toy-ins"] = {"description": "has instructions", "skills": ["toy-a"], "instructions": ["- Line one.", "Tools are in ~/toy-tools."]}
     tp.PROJECTS["multi"]["profiles"]["offered"]["toy-ins"] = {}
+    tp.DEFS["toy-gone"] = {"description": "a server of another machine", "skills": ["toy-a"], "server_kinds": ["vault"]}
+    tp.PROJECTS["multi"]["profiles"]["offered"]["toy-gone"] = {"servers": {"vault": "toy-gone"}}
     w = tp.World(["multi", "errs", "none", "frozen-p"], skills=tp.SKILLS + ("toy-other",))
     cfg = os.path.join(w.stack, "config")
     tp.write_json(os.path.join(cfg, "mcp-registry.json"), {"servers": {
-        "toy-echo": {"type": "stdio", "command": "toy-echo", "args": [], "env": {}},
-        "toy-sec": {"type": "stdio", "command": "toy-sec", "args": [], "env": {"TOY_TOKEN": "${TOY_TOKEN}"}, "deny_tools": ["danger"]}}})
+        "toy-echo": {"type": "stdio", "command": PROGRAM, "args": [], "env": {}},
+        "toy-gone": {"type": "stdio", "command": os.path.join(w.root, "no-such-program"), "args": []},
+        "toy-sec": {"type": "stdio", "command": PROGRAM, "args": [], "env": {"TOY_TOKEN": "${TOY_TOKEN}"}, "deny_tools": ["danger"]}}})
     secrets = os.path.join(w.machine, "credentials", "secrets.json")
     tp.write_json(secrets, {"TOY_TOKEN": SECRET})
     home = w.home
@@ -279,7 +283,7 @@ def profile_cases():
     env_s = settings.get("env") or {}
     want("1: --settings: env (the definition's wins over the common layer's)", (env_s.get("TOY_B"), env_s.get("TOY_ENV")), ("1", "from-def"))
     want("1: the servers file holds the profile's server and nothing else",
-         d and json.loads(d["mcp"]) if d and d["mcp"] else None, {"mcpServers": {"toy-echo": {"type": "stdio", "command": "toy-echo", "args": []}}})
+         d and json.loads(d["mcp"]) if d and d["mcp"] else None, {"mcpServers": {"toy-echo": {"type": "stdio", "command": PROGRAM, "args": []}}})
     want("1: PLASMA_PROFILE and PLASMA_PROJECT reach claude", d and (d["env"].get("PLASMA_PROFILE"), d["env"].get("PLASMA_PROJECT")), ("toy-b", "multi"))
     want("1: claude runs in the directory the command ran in", d and d["cwd"], os.path.realpath(multi))
     under_state = [x for x in (flag(argv, "--settings"), flag(argv, "--mcp-config")) if x]
@@ -387,6 +391,11 @@ def profile_cases():
     code, so, se, d, _ = start(["@toy-srv"])
     want("1: a server without its secret: the start goes on without it, and stderr names both",
          (code, json.loads(d["mcp"]).get("mcpServers") if d and d["mcp"] else None, "toy-sec" in se and "TOY_TOKEN" in se), (0, {}, True))
+    # A server whose program is not on this machine is left out and named, as sync does. Red on ffd37099: "1: a server whose program
+    # is not here: left out and named: (0, {'toy-gone': {...}}, False), want (0, {}, True)".
+    code, so, se, d, _ = start(["@toy-gone"])
+    want("1: a server whose program is not here: left out and named",
+         (code, json.loads(d["mcp"]).get("mcpServers") if d and d["mcp"] else None, "server toy-gone left out here" in se), (0, {}, True))
     # Non-object JSON in secrets.json or mcp-registry.json never crashes session_files with AttributeError/TypeError.
     # Red on 502ab18:
     #   FAIL 1: non-object secrets.json ([]): clean exit 2 refusal, no traceback, claude not run, nothing written: (1, False, None, True), want (2, True, None, True)
