@@ -46,7 +46,7 @@ Changed, each on purpose:
     rm, touch, truncate, mkdir, sed -i, dd of=, a nested `sh -c '...'`, downloads and unpacks
     (curl -o/-O/--output-dir, wget -O/-P/-o and a bare wget, tar -x into -C or the cwd and
     tar -c into -f, unzip -d or the cwd), commands inside $(...), backticks, <(...) and >(...),
-    quoted or not, and an interpreter's inline code or heredoc (python, node, perl, ruby, deno,
+    in double quotes too, and an interpreter's inline code or heredoc (python, node, perl, ruby, deno,
     bun, php) that writes a literal absolute or ~ path (see interpreter_writes).
   * GSD compares `git rev-parse --show-toplevel` of the file and the worktree, two git
     spawns a call. Here the worktree is read from its `.git` file and the target is
@@ -82,11 +82,12 @@ Changed, each on purpose:
   * Folders outside the worktree are writable only when the project's write_roots names
     them. Claude's memory folder stays blocked.
 
-The Bash reading mirrors the shell parser of guard_tool_use.py (quote-aware segment cut, pipes,
-prefix words, nested shells, `cd` and `NAME=` followed within one command; wrappers with their
-options such as `timeout 5`, `nice -n 5`, `command -p`, `stdbuf -oL`, `env -i`, `sudo -u root`).
-It is self-contained rather than imported so this hook stands alone. Like the command guard,
-it is a pattern check and does not close every shape.
+The Bash reading is one scan for quotes, comments, here-strings, heredocs and substitutions
+(read_shell), then a quote-aware segment cut, pipes, prefix words and wrappers with their options
+(`timeout 5`, `nice -n 5`, `command -p`, `stdbuf -oL`, `env -i`, `sudo -u root`), and one walk that
+follows `cd` and `NAME=` as far as the shell keeps them: a subshell, a substitution and a nested
+shell have their own (walk). It is self-contained rather than imported so this hook stands alone.
+Like the command guard, it is a pattern check and does not close every shape.
 
 Where the line is. This hook stops an agent's mistakes, not an adversary: the case it exists
 for is a path copied from the main checkout into a write. So it reads every shape an agent
@@ -100,13 +101,18 @@ Known limits:
   * Not seen, so allowed: an interpreter writing a path it computes (`open(base + '/x', 'w')`,
     a variable, an argv) or a script file it runs (`python3 tool.py`, `node x.mjs`); a path
     method on an expression (`Path(a).rename('/x')`); other archivers and downloaders (7z,
-    rsync's remote form, scp, git clone into a path); a `cd` inside a command substitution;
-    git acting on the main checkout (`git -C <main> reset --hard`, and `checkout`, `commit` or
-    `stash` there; `git --work-tree=`); a target that starts with a variable set outside the
-    command; `find -exec`; and a `cd` in an earlier Bash call when the harness keeps the
-    shell's directory. Claude Code resets a subagent's directory between calls, and refuses
-    git commands aimed outside an isolated worktree on its own. A text guard cannot close
-    these: real containment requires an OS sandbox.
+    rsync's remote form, scp, git clone into a path); `patch`, `sort -o` and a redirect in an
+    awk program; the body of a heredoc, so what a shell reads from one (`bash <<'EOF'`) and a
+    substitution in one; the folder `env -C` or `sudo -D` moves to; a `cd` behind a shell
+    keyword (`then cd x`); git acting on the main checkout (`git -C <main> reset --hard`, and
+    `checkout`, `commit` or `stash` there; `git --work-tree=`); a target that starts with a
+    variable set outside the command; where a command's output points (other than pwd, mktemp and
+    the path words of find, ls, dirname, echo, printf, realpath, readlink and a grep that lists
+    files: the output of `git ls-files`, `cat` or any other is a name in the folder it is run from);
+    `find -exec`; and a `cd` in an earlier Bash call when the harness keeps the shell's
+    directory. Claude Code resets a subagent's directory between calls, and refuses git commands
+    aimed outside an isolated worktree on its own. A text guard cannot close these: real
+    containment requires an OS sandbox.
   * Refused, though it may be meant: a `node_modules` (or any folder) symlinked into the
     worktree from the main checkout. The target is compared by realpath, so a write
     through the link lands in the main checkout and is blocked, as the `link-to-main`
@@ -124,7 +130,6 @@ import re
 import posixpath
 import shlex
 import sys
-import tempfile
 
 WINDOWS = os.name == "nt"
 SHELL_TOOLS = {"Bash", "run_shell_command", "shell"}
@@ -171,6 +176,7 @@ def native(p, windows=None):
     if m:
         return m.group(1).upper() + ":" + (p[m.end():] or "/")
     if MSYS_TMP.match(p):
+        import tempfile   # here: at the top, every call's start would load it, with shutil, random and lzma
         return tempfile.gettempdir() + p[4:]
     return p
 
@@ -417,14 +423,109 @@ def outside_reason(raw, base, wt):
 # ------------------------------------------------------------------ shell reading
 # Standalone mirror of guard_tool_use.py's shell parser; see the module docstring for why.
 
-SEGMENT_SPLIT = re.compile(r"&&|\|\||;|(?<![>&])&(?![>&])|\n")
+# What cuts one command from the next outside quotes, a pipe into a subshell included. Unlike the command guard, this
+# hook does not also cut quote-blind: that turns an awk program (`'/x/{p=0}'`) or an arrow function in `node -e "..."`
+# into redirects, and a false block here stops a worktree agent.
+SEGMENT_SPLIT = re.compile(r"&&|\|\||;|(?<![>&])&(?![>&])|\n|(?<![|>])\|(?=\s*\()")
+SUBSTITUTION = re.compile("\0(\\d+)\0")   # where read_shell took a substitution out
 PIPE = re.compile(r"(?<!\|)\|(?!\|)")
 RELOCATE_COMMANDS = {"mv", "cp", "ln", "rsync", "install"}
 NESTING_SHELLS = ("bash", "sh", "zsh", "dash", "eval", "xargs")
 GIT_VALUE_OPTS = ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--config-env")
 # A redirect operator; the target is read from the original text after it.
 REDIRECT_OP = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>>?|>\|)\s*")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n")
+# A token of shell text: a continued line, an escape, a quoted string, what opens a substitution, a test or an
+# expansion, a heredoc opener (never the `<<<` of a here-string) with its whole delimiter word, plain text, or one character.
+TOKEN = re.compile(r"\\\r?\n|\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|`(?:\\.|[^`\\])*`|[$<>]\(|\$\{|\[\[|\]\]|"
+                   r"(?<!<)<<(?!<)(-?)[ \t]*((?:[^\s;&|<>()'\"\\]|\\.|'[^'\n]*'|\"[^\"\n]*\")+)|"
+                   r"[^\\'\"`$<>()\[\]{}#\s;&|]+|.", re.S)
+# The same inside double quotes, where ', # and << are plain text.
+QUOTED_TOKEN = re.compile(r"\\\r?\n|\\.|`(?:\\.|[^`\\])*`|\$[({]|[^\\\"`$}]+|.", re.S)
+DELIM_QUOTING = re.compile(r"\\(.)|'([^']*)'|\"([^\"]*)\"")
+# A line a heredoc may end on: its leading tabs, then its text up to its end or to the `)` that closes a substitution.
+CLOSING_LINE = re.compile(r"^(\t*)([^\n)]*?)(?:(?=\r?$)|(?=\)))", re.M)
+
+
+def closing_lines(text):
+    """(whether the opener is <<-, a line's text, whether a `)` follows it) -> the spans of the lines that read so."""
+    rows = collections.defaultdict(list)
+    for m in CLOSING_LINE.finditer(text):
+        paren = text[m.end():m.end() + 1] == ")"
+        for key in ((False, m.group(1) + m.group(2), paren), (True, m.group(2), paren)):
+            rows[key].append(m.span())
+    return rows
+
+
+# referent: read_shell of hooks/consent_guard.py. Differs: the closing lines are indexed once, so that openers with no
+# closing line do not each search the rest of the command, and a substitution's text is read by the caller.
+def read_shell(text):
+    """(text without what the shell does not run, its outermost substitutions as (`$`, `` ` ``, `<` or `>`, what is
+    inside)). Continued lines, comments and heredoc bodies go; the line that opens a heredoc stays (`cat > f <<EOF`
+    writes f), and so does a body with no closing line. Each substitution becomes a SUBSTITUTION mark, so nothing
+    inside one cuts the command around it. It is one scan from left to right, since what a quote, a # or a << means
+    depends on what is open around it."""
+    out, heredocs, ends = [], [], None
+    subs, sub = [], None   # sub: the outermost open substitution, (its depth, where it opens in out, its kind)
+
+    def take(kind, start, body):
+        out[start:] = ["\0%d\0" % len(subs)]
+        subs.append((kind, body))
+    # What is open: (what closes it, whether it reads as inside double quotes, whether # and << are plain text in it,
+    # whether what closes it is part of a word, behind which no comment starts).
+    stack, i, fresh = [], 0, True   # fresh: a word may start here
+    while i < len(text):
+        closer, quoted, plain, _ = stack[-1] if stack else ("", False, False, False)
+        m = (QUOTED_TOKEN if quoted else TOKEN).match(text, i)
+        t, i, starts, fresh = m.group(), m.end(), fresh, False
+        if t in ("\\\n", "\\\r\n"):
+            fresh = starts
+            continue
+        if t == "#" and starts and not plain:
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        joined = False
+        if t[0] == "`" and len(t) > 1 and not sub:
+            take("`", len(out), t[1:-1])
+            continue
+        if t == closer:
+            joined = stack.pop()[3]
+            if sub and len(stack) < sub[0]:
+                take(sub[2], sub[1], "".join(out[sub[1] + 1:]))
+                sub = None
+                continue
+        elif t in ("$(", "<(", ">("):
+            stack.append((")", False, False, True))
+            if not sub and not (t == "$(" and text[i:i + 1] == "("):   # $((...)) is arithmetic, not a command
+                sub = (len(stack), len(out), t[0])
+        elif t in ("${", '"'):
+            stack.append(("}" if t == "${" else '"', quoted or t == '"', True, True))
+        elif t == "(" and not quoted and closer != "}":
+            # No comment in `((`, an arithmetic one, nor in a `(` stuck to a word (a pattern group), `x=(` excepted.
+            stuck = not starts
+            inner = plain or text[i - 2:i - 1] == "(" or stuck and text[i - 2:i - 1] != "="
+            stack.append((")", False, inner, stuck))
+        elif t == "[[" and starts and not plain:
+            stack.append(("]]", False, True, False))
+        elif m.lastindex and not plain:
+            heredocs.append(m.group(1, 2))
+        out.append(t)
+        fresh = t[0] != "\\" and t[-1] in " \t\n;&|()" and not joined
+        if t == "\n" and heredocs and not quoted:
+            ends = ends or closing_lines(text)
+            for dash, word in heredocs:
+                delim = DELIM_QUOTING.sub(lambda q: next(g for g in q.groups() if g is not None), word)
+                found = []
+                for paren in (False, True) if sub else (False,):   # `EOF)` closes only inside a substitution
+                    rows = ends.get((bool(dash), delim, paren), [])
+                    k = bisect.bisect_left(rows, (i,))
+                    found += rows[k:k + 1]
+                if found:
+                    i = min(found)[1]
+            heredocs = []
+    if sub:
+        take(sub[2], sub[1], "".join(out[sub[1] + 1:]))
+    return "".join(out), subs
 
 
 def _quoted_spans(seg):
@@ -436,8 +537,9 @@ def _quoted_spans(seg):
             continue
         if c in "'\"":
             j = i + 1
+            escapes = c == '"' or seg[i - 1:i] == "$"   # $'...' reads \' as a quote of its text
             while j < n and seg[j] != c:
-                j += 2 if (c == '"' and seg[j] == "\\") else 1
+                j += 2 if (escapes and seg[j] == "\\") else 1
             spans.append((i, min(j, n - 1) + 1))
             i = j + 1
             continue
@@ -455,19 +557,6 @@ def split_unquoted(text, pattern):
         out.append(text[last:m.start()])
         last = m.end()
     return out + [text[last:]]
-
-
-def drop_heredoc_bodies(cmd):
-    """A heredoc body is data, not commands: a `> quoted line` in a commit message is not
-    a redirect. The line that opens it stays, so `cat > f <<EOF` is still a write to f."""
-    out, pos = [], 0
-    for m in HEREDOC.finditer(cmd):
-        if m.start() < pos:
-            continue
-        end = re.compile(r"^\s*" + re.escape(m.group(2)) + r"\s*$", re.M).search(cmd, m.end())
-        out.append(cmd[pos:m.end()])
-        pos = end.end() if end else len(cmd)
-    return "".join(out) + cmd[pos:]
 
 
 def split_words(seg):
@@ -491,65 +580,45 @@ WRAPPER_LONG_VALUE = {"--user", "--group", "--host", "--prompt", "--chdir", "--c
                       "--signal", "--kill-after", "--input", "--output", "--error", "--split-string"}
 
 
-def command_words(words):
-    """(NAME=value assignments, the command words, the wrappers passed, the directory a wrapper
-    moves to) of a command: shell keywords, assignments (`LEFTHOOK=0 git ...`) and wrappers (sudo,
-    env, command, nohup, time, exec, nice, timeout, stdbuf, ionice, setsid) are stepped over, each
-    with its options. What env sets is the environment of the command after it."""
-    assigns, wrappers, chdir = [], [], ""
+def strip_prefix(words):
+    """words without what runs a command without being it: shell keywords, assignments (`LEFTHOOK=0 git ...`) and
+    wrappers (sudo, env, command, nohup, time, exec, nice, timeout, stdbuf, ionice, setsid), each with its options.
+    The value of env's -S or --split-string is the command itself."""
     while words:
         w = words[0]
         name = prog(w)
-        if w in SHELL_KEYWORDS:
-            words = words[1:]
-            continue
-        if ASSIGNMENT.match(w):
-            assigns.append(tuple(w.split("=", 1)))
+        if w in SHELL_KEYWORDS or ASSIGNMENT.match(w):
             words = words[1:]
             continue
         if name not in WRAPPER_VALUE_OPTS:
             break
-        wrappers.append(name)
-        takes, i, options = WRAPPER_VALUE_OPTS[name], 1, True
-        spliced = []
+        takes, i, options, spliced = WRAPPER_VALUE_OPTS[name], 1, True, []
         while i < len(words):
             a = words[i]
             if a == "--" and options:
                 options = False
                 i += 1
             elif name == "env" and ASSIGNMENT.match(a):
-                assigns.append(tuple(a.split("=", 1)))
                 i += 1
             elif not options or not a.startswith("-") or a == "-":
                 break
             elif a.startswith("--"):
-                value = a.split("=", 1)[1] if "=" in a else (words[i + 1] if a in WRAPPER_LONG_VALUE and i + 1 < len(words) else "")
-                if a.split("=", 1)[0] == "--chdir":
-                    chdir = value
-                elif a.split("=", 1)[0] == "--split-string":
+                if a.split("=", 1)[0] == "--split-string":
+                    value = a.split("=", 1)[1] if "=" in a else (words[i + 1] if i + 1 < len(words) else "")
                     spliced = split_words(value) or []
-                i += 2 if "=" not in a and a in WRAPPER_LONG_VALUE else 1
+                i += 2 if a in WRAPPER_LONG_VALUE else 1
             else:
                 step = 1
                 for j, c in enumerate(a[1:], 1):
                     if c in takes:
-                        value = a[j + 1:] or (words[i + 1] if i + 1 < len(words) else "")
                         step = 1 if a[j + 1:] else 2
-                        if (name, c) in (("env", "C"), ("sudo", "D")):
-                            chdir = value
-                        elif (name, c) == ("env", "S"):
-                            spliced = split_words(value) or []
+                        if (name, c) == ("env", "S"):
+                            spliced = split_words(a[j + 1:] or (words[i + 1] if i + 1 < len(words) else "")) or []
                         break
                 i += step
         i += 1 if name == "timeout" and i < len(words) else 0  # timeout's DURATION
         words = spliced + words[i:]
-    return assigns, words, wrappers, chdir
-
-
-def strip_prefix(words):
-    """Drop what runs a command without being it: shell keywords, assignments, and the wrappers of
-    command_words."""
-    return command_words(words)[1]
+    return words
 
 
 def git_subcommand(args):
@@ -568,30 +637,6 @@ def nested_bodies(words):
     if words and prog(words[0]) in NESTING_SHELLS:
         return [a for a in words[1:] if re.search(r"\s", a)]
     return []
-
-
-def drop_comments(text):
-    """A `#` that starts a word outside quotes comments out the rest of its line. Its
-    apostrophes (`# don't`) would otherwise open a quote that swallows the next lines."""
-    spans, out, i, k = _quoted_spans(text), [], 0, 0
-    for m in re.finditer(r"(?:^|(?<=[\s;&|(]))#[^\n]*", text):
-        # The spans and the matches both run left to right, so one pointer walks the spans
-        # (`any()` over all of them for every match took 13 s at 10,000 commented lines).
-        while k < len(spans) and spans[k][1] <= m.start():
-            k += 1
-        if k < len(spans) and spans[k][0] <= m.start():
-            continue
-        out.append(text[i:m.start()])
-        i = m.end()
-    return "".join(out) + text[i:]
-
-
-def segments(text):
-    """The commands of text, cut at ; && || & and newlines outside quotes. Unlike the
-    command guard, this hook does not also use the quote-blind cut: that cut turns an awk
-    program (`'/x/{p=0}'`) or an arrow function in `node -e "..."` into redirects, and a false
-    block here stops a worktree agent. Heredoc bodies and comments are removed first."""
-    return split_unquoted(text, SEGMENT_SPLIT)
 
 
 REDIRECT_WORD = re.compile(r"^(?:\d*|&)(?:>>?|<<?<?|>\||>&|<&|&>>?)")
@@ -696,9 +741,6 @@ def sed_files(args):
 def write_targets(seg):
     """Paths one shell command writes, removes or moves, as far as its text shows."""
     out = redirect_targets(seg)
-    for body in substitution_bodies(seg):
-        for part in pieces(body):
-            out += write_targets(part)
     # The command's own words are those of its first stage: the -i of `sed -n 5p f | grep -iE x` is
     # grep's. The later stages of a pipe are commands of their own (walk() and pieces() visit each).
     words = strip_prefix(split_words(split_unquoted(seg, PIPE)[0]) or [])
@@ -729,12 +771,7 @@ def write_targets(seg):
     elif cmd == "dd":
         out += [a[3:] for a in args if a.startswith("of=")]
     elif cmd in FETCHERS:
-        # The whole segment is read too, pipes and all: `tar -cf - src | tar -xf -` is two commands.
-        cut = next((k for k, a in enumerate(args) if a in ("|", "|&", "||", "&&", ";")), len(args))
-        out += fetch_targets(cmd, args[:cut])
-    for body in nested_bodies(words):
-        for part in pieces(body):
-            out += write_targets(part)
+        out += fetch_targets(cmd, args)
     if cmd == "xargs":
         rest = xargs_command(args)
         if rest:
@@ -812,53 +849,33 @@ def fetch_targets(cmd, args):
     return []
 
 
-def substitution_bodies(seg):
-    """The commands inside $(...), `...`, <(...) and >(...) of seg, outside single quotes and
-    inside double quotes alike: `x=$(cp a /main/f)` and `echo "$(echo x > /main/f)"` write."""
-    return [body for _, _, _, body in substitution_spans(seg)]
-
-
-def substitution_spans(seg):
-    """(kind, start, end, body) of each substitution of seg: kind is `$`, `` ` ``, `<` or `>`.
-    $((...)) is arithmetic, not a command. An unclosed one runs to the end of seg."""
-    out, i, n, dq = [], 0, len(seg), False
-    while i < n:
-        c = seg[i]
-        if c == "\\":
-            i += 2
-            continue
-        if c == "'" and not dq:
-            j = seg.find("'", i + 1)
-            i = n if j < 0 else j + 1
-            continue
-        if c == '"':
-            dq = not dq
-        elif c == "`":
-            j = seg.find("`", i + 1)
-            out.append(("`", i, n if j < 0 else j + 1, seg[i + 1:j if j > 0 else n]))
-            i = n if j < 0 else j + 1
-            continue
-        elif c in "$<>" and seg[i + 1:i + 2] == "(" and seg[i + 2:i + 3] != "(":
-            depth, j = 1, i + 2
-            while j < n and depth:
-                depth += {"(": 1, ")": -1}.get(seg[j], 0)
-                j += 1
-            out.append((c, i, j, seg[i + 2:j - 1 if not depth else n]))
-            i = j
-            continue
-        i += 1
-    return out
-
-
-def pieces(text):
-    return [p for s in segments(text) for p in [s] + split_unquoted(s, PIPE)[1:]]
-
-
 VAR = re.compile(r"\$\{(\w+)\}|\$(\w+)")
 
 
-# What a command substitution the guard cannot read stands for: a variable that is never known.
-UNREAD = "$__wtguard_unread__"
+# What a command substitution the guard cannot read stands for: a variable that is never known, its name carrying in hex
+# the path words that say where the output points (unread).
+UNREAD = "$__wtguard_unread_"
+UNREAD_MARK = re.compile(r"\$__wtguard_unread_([0-9a-f]*)__")
+
+
+def unread(body, env):
+    """The stand-in for `$(body)`, carrying the path words of a command that prints paths: what it prints lies there."""
+    words = strip_prefix(split_words(split_unquoted(body.strip(), PIPE)[0]) or [])
+    name, args = prog(words[0]) if words else "", strip_redirect_words(words[1:])
+    if name == "find":
+        args = args[next((i for i, a in enumerate(args) if not re.match(r"-([HLP]|O\d*)$", a)), 0):]
+        args = args[:next((i for i, a in enumerate(args) if a[:1] in ("-", "(", "!")), len(args))]
+    elif name in ("ls", "dirname", "echo", "printf", "realpath", "readlink"):
+        args = [a for a in args if not a.startswith("-")]
+    elif name == "grep":   # paths only when it lists files; the first operand is the pattern unless -e or -f gave it
+        seen = {k for k, _ in options(args, "efmABCdD")}
+        rest = operands(args, "efmABCdD", {"--regexp", "--file", "--include", "--exclude", "--exclude-dir"})
+        rest = rest[0 if seen & {"e", "f", "--regexp", "--file"} else 1:]
+        args = rest if seen & {"l", "L", "--files-with-matches", "--files-without-match"} else []
+    else:
+        args = []
+    paths = "\0".join(p for p in (expand(a, env) for a in args) if p)
+    return UNREAD + paths.encode("utf-8", "surrogatepass").hex() + "__"
 
 
 def _var(name, env):
@@ -921,58 +938,69 @@ def substitution_value(body, base, env):
     return forward(os.path.join(tmp if in_tmp else base, native(template)))
 
 
-def substitute(seg, base, env):
-    """seg with each $(...) and `...` replaced by what it prints (substitution_value), or by
-    UNREAD when the guard cannot tell."""
-    out, last = [], 0
-    for kind, a, b, body in substitution_spans(seg):
-        if kind in "$`":
-            v = substitution_value(body, base, env)
-            out += [seg[last:a], UNREAD if v is None else v]
-            last = b
-    return "".join(out) + seg[last:]
+def subshells(seg):
+    """(seg cut at each `)` that closes a subshell opened before it, how many `(` it leaves open)."""
+    depth, parts, last = 0, [], 0
+    for at, c in enumerate(re.sub(r"\\.", "xx", _masked(seg))):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if depth < 0:
+            parts.append(seg[last:at])
+            last, depth = at + 1, 0
+    return parts + [seg[last:]], depth
 
 
-ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
+def walk(cmd, base, env, visit):
+    """Calls visit(piece_text, base, env) for every command of cmd, following `cd`, `pushd` and `NAME=value` (also
+    after export, local, declare, readonly) as the shell does: what a subshell, a substitution or a nested shell changes
+    ends with it. In piece_text a substitution is what it prints (substitution_value), or its stand-in (unread). $PWD is
+    the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude Code spawned it, which is
+    the main checkout for a subagent in a worktree."""
+    code, subs = read_shell(cmd)
+    outer, cases = [], []   # (base, env) as each open subshell found them; how many were open at each open `case`
 
-
-def walk(cmd, start, visit):
-    """Calls visit(piece_text, base, env) for every command of cmd, following `cd`,
-    `pushd` and `NAME=value` (also after export, local, declare, readonly) within it. $PWD is
-    the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude
-    Code spawned it, which is the main checkout for a subagent in a worktree."""
-    text = drop_heredoc_bodies(re.sub(r"\\\r?\n", " ", cmd))
-    text = drop_comments(text)
-    for segs in (segments(text),):
-        base = start
-        env = {"HOME": HOME, "PWD": start}
-        for seg in segs:
-            # A subshell or group opener: `(cd /x && echo > f)`, `{ cd /x; echo > f; }`.
-            s = seg.lstrip()
-            opened = len(s) - len(s.lstrip("("))
-            seg = s.lstrip("(").lstrip()
-            if seg.startswith("{ "):
-                seg = seg[2:]
-            if opened:
-                seg = seg.rstrip()
-                while opened and seg.endswith(")"):
-                    seg, opened = seg[:-1], opened - 1
+    def value(m):
+        kind, body = subs[int(m.group(1))]
+        walk(body, base, dict(env), visit)
+        if kind in "<>":
+            return "/dev/fd/63"   # what the shell puts there: a pipe, no file
+        v = substitution_value(body, base, env)
+        return unread(body, env) if v is None else v
+    for seg in split_unquoted(code, SEGMENT_SPLIT):
+        seg = seg.lstrip()
+        while seg.startswith("(") or re.match(r"\{\s", seg):   # a `(` opens a subshell; a `{` group keeps the folder
+            if seg[0] == "(":
+                outer.append((base, dict(env)))
+            seg = seg[1:].lstrip()
+        parts, left_open = subshells(seg)
+        outer += [(base, dict(env)) for _ in range(left_open)]
+        for k, part in enumerate(parts):
+            # A `)` with no subshell opened since its `case` is a pattern's and ends none.
+            if k and len(outer) - left_open > (cases[-1] if cases else 0):
+                base, env = outer.pop()
             # Read with its substitutions replaced, so `wt=$(mktemp -d)` (two words to shlex before
             # substitution) is recorded as a single assignment of a known folder.
-            words = split_words(substitute(seg, base, env)) or []
-            assigns = words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
+            part = SUBSTITUTION.sub(value, part)
+            words = split_words(part) or []
+            head = strip_prefix(words)[:1]
+            cases = cases + [len(outer) - left_open] if head == ["case"] else cases[:-1] if head == ["esac"] else cases
+            assigns =words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
                 words if len(words) == 1 else []
             for w in assigns:
-                if ASSIGN.match(w):
+                if ASSIGNMENT.match(w):
                     k, v = w.split("=", 1)
                     env[k] = expand(v, env)
             if words and words[0] in ("cd", "pushd"):
-                d = expand(words[1], env) if len(words) >= 2 else HOME
+                args = operands(strip_redirect_words(words[1:]), "", ())   # behind `--` every word is the folder
+                d = expand(args[0], env) if args else HOME
                 if d is not None and d != "-":
                     base = os.path.join(base, native(d))
                     env["PWD"] = base
-            for part in [seg] + split_unquoted(seg, PIPE)[1:]:
-                visit(part, base, env)
+            stages = split_unquoted(part, PIPE)
+            for stage in stages:
+                for body in nested_bodies(strip_prefix(split_words(stage) or [])):
+                    walk(body, base, dict(env), visit)
+            for stage in [part] + stages[1:]:
+                visit(stage, base, env)
 
 
 # ------------------------------------------------------------------ interpreter code
@@ -1103,21 +1131,19 @@ def _written(code, masked, start, end, hops=0):
     return False
 
 
-def interpreter_pieces(cmd):
+def interpreter_pieces(cmd, cwd):
     """The commands of cmd whose own word is an interpreter, nested shells and substitutions
     included. Inline code is read from these only: the same text quoted as prose, in a commit
     message heredoc or an echo, is not run. A nested shell's body is read as the shell unquotes
     it: in `sh -c "python3 -c \\"...\\""` the inner code starts after an escaped quote, which
     INLINE_CODE does not take for one."""
-    todo = [drop_comments(drop_heredoc_bodies(re.sub(r"\\\r?\n", " ", cmd)))]
-    out, budget = [], 64
-    while todo and budget:
-        for p in pieces(todo.pop()):
-            budget = max(budget - 1, 0)
-            words = strip_prefix(split_words(p) or [])
-            if words and re.match(_INTERP + r"[\d.]*$", prog(words[0])):
-                out.append(p)
-            todo += nested_bodies(words) + substitution_bodies(p)
+    out = []
+
+    def visit(piece, base, env):
+        words = strip_prefix(split_words(piece) or [])
+        if words and re.match(_INTERP + r"[\d.]*$", prog(words[0])):
+            out.append(piece)
+    walk(cmd, cwd, {"HOME": HOME, "PWD": cwd}, visit)
     return out
 
 
@@ -1142,11 +1168,11 @@ def heredoc_code(cmd):
         pos = cmd.find("\n", starts[k]) + 1 or len(cmd)
 
 
-def interpreter_writes(cmd):
+def interpreter_writes(cmd, cwd):
     """The literal absolute or ~ paths an interpreter's inline code or heredoc writes."""
     out = []
     codes = [m.group(2).replace('\\"', '"') if m.group(1) == '"' else m.group(2)
-             for p in interpreter_pieces(cmd) for m in INLINE_CODE.finditer(p)] + list(heredoc_code(cmd))
+             for p in interpreter_pieces(cmd, cwd) for m in INLINE_CODE.finditer(p)] + list(heredoc_code(cmd))
     for code in codes:
         masked = _masked(code)
         for lit in PATH_LITERAL.finditer(code):
@@ -1167,28 +1193,25 @@ def check_shell(cmd, cwd, wt):
     def visit(part, base, env):
         # Containment only inside a worktree; placement everywhere, for this repo only.
         for t in write_targets(part) if wt else []:
-            t2 = expand(t, env)
-            why = outside_reason(t2, base, wt) if t2 is not None else None
-            if why:
-                deny("shell write: " + why)
+            m, named = UNREAD_MARK.match(t), [t]
+            if m:   # a command's output: where its path words point, else a name in the folder it is written from
+                paths = bytes.fromhex(m.group(1)).decode("utf-8", "surrogatepass").split("\0")
+                named = [(p or "./<output>") + t[m.end():] for p in paths]
+            for t2 in (expand(n, env) for n in named):
+                why = outside_reason(t2, base, wt) if t2 is not None else None
+                if why:
+                    deny("shell write: " + why)
         check_worktree_location(part, base, env)
-    walk(cmd, cwd, visit)
+    walk(cmd, cwd, {"HOME": HOME, "PWD": cwd}, visit)
     if wt and re.search(_INTERP, cmd, _RE):
-        for t in interpreter_writes(cmd):
+        for t in interpreter_writes(cmd, cwd):
             why = outside_reason(t, cwd, wt)
             if why:
                 deny("interpreter write: " + why)
 
 
 def check_worktree_location(piece, base, env):
-    # What a substitution runs is a command like any other: `echo $(git worktree add /x)`.
-    for body in substitution_bodies(piece):
-        for p in pieces(body):
-            check_worktree_location(p, base, env)
-    words = strip_prefix(split_words(substitute(piece, base, env)) or [])
-    for body in nested_bodies(words):
-        for p in pieces(body):
-            check_worktree_location(p, base, env)
+    words = strip_prefix(split_words(piece) or [])
     if not words or prog(words[0]) != "git":
         return
     where, sub = git_subcommand(words[1:])
@@ -1230,7 +1253,7 @@ def check_worktree_location(piece, base, env):
     if t2 is None or "$" in os.path.dirname(t2) or UNREAD in t2:
         deny("git worktree %s: cannot tell where %s lands (a variable set outside this command, or "
              "a command's output this guard does not read). Spell the path, or set it in the same "
-             "command; worktrees of this project live only %s." % (sub[1], target, where_ok))
+             "command; worktrees of this project live only %s." % (sub[1], UNREAD_MARK.sub("$(...)", target), where_ok))
     real = resolve(t2, at)
     # A direct child only: a worktree nested inside another worktree's .claude/worktrees/
     # is also under this folder, and belongs to no one. A prefix names the worktree itself.
@@ -1244,7 +1267,7 @@ def check_worktree_location(piece, base, env):
 def main(argv=None):
     global CFG
     argv = sys.argv[1:] if argv is None else argv
-    raw = sys.stdin.read()
+    raw = sys.stdin.buffer.read().decode("utf-8", "replace")   # stdin's own decoding is the code page on Windows
     try:
         payload = json.loads(raw) if raw else None
     except ValueError:

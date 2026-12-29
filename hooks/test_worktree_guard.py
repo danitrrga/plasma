@@ -77,6 +77,7 @@ OPT = ROOTD + "opt"   # /opt as the hook resolves it: on the drive of its workin
 MAIN = J(BASE, "main")
 WT = J(MAIN, ".claude", "worktrees", "agent-a")
 WT_B = J(MAIN, ".claude", "worktrees", "agent-b")
+WT_ACCENT = J(MAIN, ".claude", "worktrees", "agent-\u00e9")   # a folder name outside ASCII
 STRAY = J(BASE, "stray-wt")          # a worktree made outside .claude/worktrees
 SCRATCH = J(BASE, "scratch")        # stands for /tmp
 ELSEWHERE = J(BASE, "home")         # a folder in no repository, like ~/notes
@@ -169,6 +170,7 @@ def build_fixture():
     git("commit", "-qm", "init")
     git("worktree", "add", "-q", "-b", "agent-a", WT)
     git("worktree", "add", "-q", "-b", "agent-b", WT_B)
+    git("worktree", "add", "-q", "-b", "accent", WT_ACCENT)
     # A renamed branch: GSD Core's guard would ignore it because it is not agent-*.
     git("branch", "-m", "agent-a", "system/renamed", cwd=WT)
     git("worktree", "add", "-q", "-b", "stray", STRAY)
@@ -192,10 +194,11 @@ def run(tool, ti, cwd, env_extra=None, raw=None, args=("--project", "toy")):
     for k, v in list(env.items()):
         if v is None:
             del env[k]
-    payload = raw if raw is not None else json.dumps({"tool_name": tool, "tool_input": ti, "cwd": cwd})
+    # As Claude Code sends it: UTF-8, nothing escaped to ASCII.
+    payload = raw if raw is not None else json.dumps({"tool_name": tool, "tool_input": ti, "cwd": cwd}, ensure_ascii=False)
     try:
-        r = subprocess.run([sys.executable, TOY_HOOK, *args], input=payload, capture_output=True, text=True,
-                           env=env, timeout=20, cwd=BASE if WIN else None)
+        r = subprocess.run([sys.executable, TOY_HOOK, *args], input=payload, capture_output=True, encoding="utf-8",
+                           errors="replace", env=env, timeout=20, cwd=BASE if WIN else None)
     except subprocess.TimeoutExpired:
         return 124, "timed out after 20 s"
     return r.returncode, r.stderr.replace("\\", "/") if WIN else r.stderr   # the hook prints resolved paths the system's way
@@ -358,6 +361,75 @@ WT_BLOCK = [
     write(J(REAL_HOME, ".cache", "wtguard-ci", "..", "other", "x.log")) + ("outside this worktree",),
     write(J(REAL_HOME, ".cache", "wtguardx", "x.log")) + ("outside this worktree",),
     write(J(REAL_HOME, ".cache", "wtguard-", "x.log")) + ("outside this worktree",),
+    # What looks like a comment or a heredoc and is none, so the command after it is read: a here-string, a shift, a quoted
+    # `<<`, a delimiter with a dash or a backslash, a heredoc with no closing line, a `#` in a pattern group, a quote
+    # or a final backslash in a comment, and the apostrophe of $'...'.
+    bash("grep x <<< foo\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo $((1 << 2))\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("(( n = 1 << x ))\nrm %s/AGENTS.md\nx" % MAIN) + ("outside this worktree",),
+    bash("echo 'a << b'\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("cat > note <<EOF-X\nhi\nEOF-X\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("cat > note <<\\EOF\nit's\nEOF\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("cat > note <<EOF\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo x # it's\necho 'a # b'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo x # note \\\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("[[ $x =~ (#[0-9]) ]] && rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo $'it\\'s'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    # In a plain subshell `EOF)` is text of the heredoc, its apostrophe with it (red before: "SHOULD BLOCK but rc=0").
+    bash("(cat > note <<EOF\nEOF)\nit's\nEOF\n)\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    # A cd ends with the subshell, substitution or nested shell it is in, counts inside it, and braces keep it.
+    bash("cd %s; (cd %s && ls); rm f" % (MAIN, WT)) + ("outside this worktree",),
+    bash("(cd apps && ls); rm ../f") + ("outside this worktree",),
+    bash("true | (cd %s; rm f)" % MAIN) + ("outside this worktree",),
+    bash("bash -c 'cd %s && touch f'" % MAIN) + ("outside this worktree",),
+    bash("echo $(cd %s && touch f)" % MAIN) + ("outside this worktree",),
+    bash("echo \"$(cd %s; touch f)\"" % MAIN) + ("outside this worktree",),
+    bash("echo `cd %s && touch f`" % MAIN) + ("outside this worktree",),
+    bash("{ cd %s; }; rm f" % MAIN) + ("outside this worktree",),
+    bash("{\tcd %s; }; rm f" % MAIN) + ("outside this worktree",),   # red before: "SHOULD BLOCK but rc=0"
+    bash("(cd %s && ls) > %s/f" % (WT, MAIN)) + ("outside this worktree",),
+    # The `)` behind a pattern of `case` ends no subshell (red before: "SHOULD BLOCK but rc=0").
+    bash("(cd %s; case x in x) rm f;; esac)" % MAIN) + ("outside this worktree",),
+    bash("(cd %s\ncase $x in\n a) ls ;;\n b) rm f ;;\nesac)" % MAIN) + ("outside this worktree",),
+    # An option of cd is not its folder.
+    bash("cd -P %s && echo x > f" % MAIN) + ("outside this worktree",),
+    bash("cd -- %s && echo x > f" % MAIN) + ("outside this worktree",),
+    # Behind `--` a folder may start with a dash (red before: "SHOULD BLOCK but rc=0").
+    bash("cd -- -x/../.. && echo x > main/.claude/worktrees/agent-a/f") + ("outside this worktree",),
+    # A quoted operator is an argument of the download: the output option after it counts.
+    bash("curl -d ';' -o %s/x https://x" % MAIN) + ("outside this worktree",),
+    bash("curl -d '|' -o %s/x https://x" % MAIN) + ("outside this worktree",),
+    # A wrapper's option that takes a value steps over it, and --split-string's value is the command.
+    bash("env -C apps -u A rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("env --chdir apps rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("sudo -D apps tee %s/f" % MAIN) + ("outside this worktree",),
+    bash("env -S 'rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
+    bash("env --split-string='rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
+    # $(pwd) in inline code follows a tracked cd: the twin of the $(pwd) rows in WT_ALLOW.
+    bash("cd %s && python3 -c \"open('$(pwd)/x','w')\"" % MAIN) + ("interpreter write: %s/x " % MAIN,),
+    # A command's output as a target is a name in the folder it is written from (red before: "SHOULD BLOCK but rc=0").
+    bash("cd %s && touch $(date +%%F).log" % MAIN) + ("outside this worktree",),
+    bash("cd %s && echo x > $(date +%%F).log" % MAIN) + ("outside this worktree",),
+    bash("cd %s && rm $(git ls-files x)" % MAIN) + ("outside this worktree",),
+    # The path words of find, ls, dirname, echo and printf say where what they print points (red before: "SHOULD BLOCK
+    # but rc=0").
+    bash("rm -f $(find %s -name x.pyc 2>/dev/null)" % MAIN) + ("outside this worktree",),
+    bash("rm -rf $(ls -d %s/apps/old)" % MAIN) + ("outside this worktree",),
+    bash("rm -rf `ls -d %s/apps/old`" % MAIN) + ("outside this worktree",),
+    bash("mv $(ls %s/a.log) logs/" % MAIN) + ("outside this worktree",),
+    bash("cp a $(dirname %s/x)" % MAIN) + ("outside this worktree",),
+    bash("cp a \"$(echo %s/x)\"" % MAIN) + ("outside this worktree",),
+    bash("echo x > $(printf '%%s' %s/f)" % MAIN) + ("outside this worktree",),
+    bash("tee $(ls -d %s/logs)/x" % MAIN) + ("outside this worktree",),
+    bash("cat list | xargs rm $(find -L %s -name x)" % MAIN) + ("outside this worktree",),
+    # So do those of realpath, readlink and a grep that lists files, and find's -O level is no starting point (red
+    # before: "SHOULD BLOCK but rc=0").
+    bash("sed -i 's/a/b/' $(grep -rl a %s/docs)" % MAIN) + ("outside this worktree",),
+    bash("rm $(grep -L --include '*.md' a %s/docs)" % MAIN) + ("outside this worktree",),
+    bash("rm $(grep --files-with-matches -e a %s/docs)" % MAIN) + ("outside this worktree",),
+    bash("rm $(realpath %s/x)" % MAIN) + ("outside this worktree",),
+    bash("rm $(readlink -f %s/x)" % MAIN) + ("outside this worktree",),
+    bash("rm -f $(find -O3 %s -name x)" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -427,6 +499,9 @@ LOCATION_ALLOW = [
     ("D=%s; git worktree add \"$D/agent-e\" -b e" % J(MAIN, ".claude", "worktrees"), False),
     # Unknown in the last name only: the folder is known, and judged.
     ("git worktree add \"%s/agent-$WTGUARD_NEVER_SET\"" % J(MAIN, ".claude", "worktrees"), False),
+    # A relative target is read from the cd of its own nested shell or subshell.
+    ("sh -c 'cd %s; git worktree add .claude/worktrees/agent-s -b s'" % MAIN, False),
+    ("(cd %s; git worktree add .claude/worktrees/agent-s -b s)" % MAIN, False),
 ]
 
 # worktree_dirs: project `toy` adds PARKED, so a worktree may go directly under it, never deeper.
@@ -556,6 +631,52 @@ WT_ALLOW = [
     bash("sed -n 150,354p %s/AGENTS.md | grep -iE 'a|b' | head -40" % MAIN),
     bash("sed -n 1,5p a.txt | grep -ic x"),
     bash("cat a.txt | sed -n '/x/p' | grep -in y"),
+    # The twins of the rows above: a heredoc body is data however its delimiter is spelled, a comment is not read, and
+    # a `#` inside a word or a quote starts none.
+    bash("cat > note <<'EOF-X'\nrm %s/AGENTS.md\nEOF-X" % MAIN),
+    bash("cat > note <<\\EOF\nrm %s/AGENTS.md\nEOF" % MAIN),
+    bash("cat <<-EOF > note\n\trm %s/AGENTS.md\n\tEOF" % MAIN),
+    bash("cat <<< 'rm %s/AGENTS.md'" % MAIN),
+    bash("(cat > note <<EOF\nEOF)\nrm %s/AGENTS.md\nEOF\n)" % MAIN),   # red before: "SHOULD ALLOW but rc=2"
+    bash("echo x # it's; rm %s/AGENTS.md" % MAIN),
+    bash("echo 'a # b' ${#x} $# a#b > out # > %s/f" % MAIN),
+    bash("git commit -m \"$(cat <<'EOF'\nfix: x > %s/y\nEOF)\"" % MAIN),
+    # The same shapes writing inside the worktree: after the subshell, and in the redirect of the group itself.
+    bash("(cd %s && git log -1); echo x > out.txt" % MAIN),
+    bash("(cd %s); echo x > f" % MAIN),
+    bash("(cd %s && ls) > out.txt" % MAIN),
+    # The `esac)` still closes its subshell, and so does the `)` of one opened behind a pattern (red before the second:
+    # "SHOULD ALLOW but rc=2").
+    bash("(cd %s; case x in x) ls;; esac); rm f" % MAIN),
+    bash("case x in x) (\ncd %s && ls);; esac; rm f" % MAIN),
+    bash("cd apps; (cd .. && ls); touch ../f"),
+    bash("cd %s && x=$(cd %s && echo y > f)" % (MAIN, WT)),
+    bash("cd %s && bash -c 'cd %s && echo x > f'" % (MAIN, WT)),
+    bash("bash -c 'cd %s && ls' && echo x > f" % MAIN),
+    bash("echo $(cd %s && ls) `cd %s`; echo x > f" % (MAIN, MAIN)),
+    # Options skipped, the folder after them is inside the worktree; `cd -` is taken for no move.
+    bash("cd %s && cd -P %s && echo x > f" % (MAIN, WT)),
+    bash("cd -- %s && echo x > f" % WT),
+    bash("cd -- -dir && echo x > f"),   # red before: "SHOULD ALLOW but rc=2", read as a bare cd
+    bash("cd %s; {\tcd %s; }; rm f" % (MAIN, WT)),   # red before: "SHOULD ALLOW but rc=2"
+    bash("cd - && echo x > f"),
+    bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
+    bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),
+    bash("env -S 'cat %s/AGENTS.md' && sudo -D apps tee f" % MAIN),
+    # $(pwd) in inline code is the folder the command runs in (red before: "SHOULD ALLOW but rc=2 (... interpreter
+    # write: /out.txt resolves to ...").
+    bash("python3 -c \"open('$(pwd)/out.txt','w').write('x')\""),
+    bash("node -e \"require('fs').writeFileSync('`pwd`/o','x')\""),
+    # A command's output written from inside the worktree, and a process substitution, which is a pipe and no file.
+    bash("touch $(date +%%F).log && echo x > `date +%%F`.log && rm $(cat %s/list)" % MAIN),
+    bash("cd %s && git log | tee >(head -1) && make > >(cat)" % MAIN),
+    # The twins of the find, ls, dirname, echo and printf blocks: paths inside, an operand of find's test that is not a
+    # starting point, a substitution that is only read, and one that leads back into the worktree.
+    bash("rm $(find . -name '*.pyc') && rm -f $(ls build/*.o) && cp a $(dirname out/x)"),
+    bash("rm $(find . -newer %s/AGENTS.md) && cp $(ls %s/AGENTS.md) ." % (MAIN, MAIN)),
+    bash("cd %s && rm $(echo %s/f)" % (MAIN, WT)),
+    # A grep's pattern and pattern file are only read, and so is every operand of one that lists no files.
+    bash("rm $(grep -rl %s/x .) $(grep -l -f %s/pats .) $(grep -c a %s/x)" % (MAIN, MAIN, MAIN)),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
@@ -653,6 +774,10 @@ def cases():
                      ("git -C %s worktree add %s/x" % (OTHER, SCRATCH), MAIN),
                      ("git -C %s worktree add /opt/y" % OTHER, NOREPO)):
         out.append(("allow", "Bash", {"command": cmd}, cwd, None, None, toy))
+    # The payload is UTF-8 whatever code page stdin has: a worktree with such a name is still the worktree.
+    code_page = {"PYTHONIOENCODING": "cp1252"}
+    out.append(("block", "Write", {"file_path": J(MAIN, "x"), "content": "x"}, WT_ACCENT, "outside this worktree", code_page, toy))
+    out.append(("allow", "Write", {"file_path": J(WT_ACCENT, "x"), "content": "x"}, WT_ACCENT, None, code_page, toy))
     # The worktree made outside .claude/worktrees is still a worktree: it is contained.
     out.append(("block", "Write", {"file_path": J(MAIN, "x")}, STRAY, "outside this worktree", None, toy))
     # The subdirectory of a worktree is the worktree.
@@ -891,8 +1016,8 @@ def latency(n):
 
 
 # ------------------------------------------------------------------ scans that were quadratic
-# Three scans previously cost time quadratic in the command, so one ~100 KB command
-# outran the hook's 10 s timeout. Before the fix, at 10,000 lines or words: drop_comments 13 s,
+# Scans that cost time quadratic in the command make one ~100 KB command outrun the hook's
+# 10 s timeout. At 10,000 lines or words: a comment scan over every quoted span took 13 s,
 # `python ` x N through INLINE_CODE/HEREDOC_CODE 14 s, `python <<A` x N 11 s, a 40,000-letter name
 # before `(` in inline code (_call_around) 17 s. What is checked here does not depend on the
 # machine's speed, except the wall-time cases, whose limit is far above what the fixed code takes.
@@ -910,30 +1035,6 @@ FRAGMENTS = ["python", "python3", "node", "perl", " ", " ", " -c ", " -e ", " -p
              "\n", "\n", "A\n", "B", "E\n", "x", "open('/x','w')", ";", "&&", "|", "(", "/", " -u ", "\\", "\\\"", "pythonx", "# c"]
 
 
-def old_drop_comments(mod, text):
-    spans, out, i = mod._quoted_spans(text), [], 0
-    for m in re.finditer(r"(?:^|(?<=[\s;&|(]))#[^\n]*", text):
-        if any(a <= m.start() < b for a, b in spans):
-            continue
-        out.append(text[i:m.start()])
-        i = m.end()
-    return "".join(out) + text[i:]
-
-
-class Counting(list):
-    """A list that counts the items read from it, by index or by iteration."""
-    reads = 0
-
-    def __getitem__(self, i):
-        Counting.reads += 1
-        return list.__getitem__(self, i)
-
-    def __iter__(self):
-        for x in list.__iter__(self):
-            Counting.reads += 1
-            yield x
-
-
 # The fixed scans take 0.1 to 0.3 s on an idle core; the quadratic ones took 11 to 17 s. The limit sits between, and wide on the
 # slow side: `plasma test --jobs 4` runs this file at nice 19 beside three more CPU-bound files, and under that load a 1 s limit
 # failed one case in two (8 of 10 runs on 4 cores with six busy loops, "rc=0 after 1.02 s .. 1.47 s, wanted rc 0 under 1 s").
@@ -941,25 +1042,12 @@ WALL_LIMIT_S = 5.0
 
 
 def scaling_checks():
-    """Failure strings for the three scans: steps counted, the new scan equal to the old on a
-    seeded corpus, then one generous wall-time case each through the hook itself."""
+    """Failure strings for the scans: the new interpreter scans equal to the old on a seeded
+    corpus, then one generous wall-time case for each shape through the hook itself."""
     spec = importlib.util.spec_from_file_location("wtguard_under_test", TOY_HOOK)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     fails = []
-    # drop_comments reads each quoted span a bounded number of times, not once per comment.
-    n = 2000
-    text = "# c\necho 'x'\n" * n
-    real_spans = mod._quoted_spans
-    mod._quoted_spans = lambda t: Counting(real_spans(t))
-    Counting.reads = 0
-    got = mod.drop_comments(text)
-    mod._quoted_spans = real_spans
-    if got != "\necho 'x'\n" * n:
-        fails.append("drop_comments changed its output on %d commented lines" % n)
-    if Counting.reads > 8 * n:
-        fails.append("drop_comments read the quoted spans %d times for %d comments and %d spans (limit %d): quadratic"
-                     % (Counting.reads, n, n, 8 * n))
     # The new scans give what the old ones gave.
     rng = random.Random(10)
     corpus = ["".join(rng.choice(FRAGMENTS) for _ in range(rng.randint(2, 14))) for _ in range(6000)]
@@ -973,7 +1061,7 @@ def scaling_checks():
         if all(line.count("<<") <= 1 for line in t.split("\n")):
             old_h = [m.group(2).strip() for m in OLD_HEREDOC.finditer(t)]
             new_h = [b.strip() for b in mod.heredoc_code(t)]
-        if old_i != new_i or old_h != new_h or old_drop_comments(mod, t) != mod.drop_comments(t):
+        if old_i != new_i or old_h != new_h:
             fails.append("a scan disagrees with its old form on %r: inline %r vs %r, heredoc %r vs %r"
                          % (t, old_i, new_i, old_h, new_h))
             break
@@ -981,6 +1069,8 @@ def scaling_checks():
     shapes = {
         "20000 lines, half of them comments, with quotes": "# c\necho 'x'\n" * 10000,
         "20000 interpreter heredoc openers": "python <<A\n" * 20000,
+        "20000 heredocs, each closed": "cat <<A\nx\nA\n" * 20000,
+        "20000 openers of delimiters with no closing line": "".join("cat <<A%d\n" % n for n in range(20000)),
         "20000 interpreter words on one line": "python " * 20000,
         "a 60000-letter name before a call paren in inline code": "python3 -c '" + "a" * 60000 + " (\"/x\")'",
     }
@@ -994,6 +1084,18 @@ def scaling_checks():
         else:
             fails.append("%s: rc=%s after %.2f s, wanted rc 0 under %g s %s" % (name, rc, took, WALL_LIMIT_S, err.strip()[:100]))
     return fails
+
+
+def import_checks():
+    """A call that reads no /tmp spelling loads no tempfile, which brings shutil, random and lzma with it on every call.
+    -S keeps a site hook of this machine from loading it first."""
+    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": J(WT, "x")}, "cwd": WT})
+    r = subprocess.run([sys.executable, "-S", "-X", "importtime", TOY_HOOK, "--project", "toy"], input=payload,
+                       capture_output=True, text=True, env=dict(os.environ, WORKTREE_GUARD_SCRATCH=SCRATCH))
+    loaded = re.findall(r"\| +([\w.]+)$", r.stderr, re.M)
+    if r.returncode or "json" not in loaded:
+        return ["the import check saw no run of the hook: rc=%s %s" % (r.returncode, r.stderr.strip()[-200:])]
+    return ["an allowed Write imports tempfile"] if "tempfile" in loaded else []
 
 
 # ------------------------------------------------------------------ the normalisers, as tables
@@ -1106,7 +1208,8 @@ def _mutants():
         # E7, probed on every system: each expansion of a project value, and the refusal of one that cannot be expanded.
         ("project_path `<ROOT>` is not expanded", '    if p == "<ROOT>" or p.startswith(("<ROOT>/", "<ROOT>\\\\")):', "    if False:", [
             ("allow", "Write", {"file_path": J(WT, "apps", "x.ts"), "content": "x"}, WT, None, None, ("--project", "rootproj"))], True),
-        ("project_path `~` is not expanded", "        q = tilde(p)\n        if q == p:\n            return p", "        return p", [
+        ("project_path `~` is not expanded",
+         '        q = tilde(p) if p == "~" or p.startswith(("~/", "~\\\\")) else p\n        if q == p:\n            return p', "        return p", [
             ("allow", "Write", {"file_path": J(WT, "apps", "x.ts"), "content": "x"}, WT, None, HOME_BASE, ("--project", "homeproj"))], True),
         ("an unexpandable project_path is read as absolute", '    if not isinstance(pp, str) or not os.path.isabs(pp):', '    if not isinstance(pp, str):', [
             ("block", "Write", {"file_path": J(MAIN, "apps", "x.ts"), "content": "x"}, WT, "no absolute project_path", None, ("--project", "rootx"))], True),
@@ -1159,6 +1262,7 @@ def main():
         with ThreadPoolExecutor(max_workers=8) as pool:
             fails = [f for f in pool.map(check, all_cases) if f]
         fails += scaling_checks()
+        fails += import_checks()
         with open(TOY_HOOK, encoding="utf-8") as fh:
             fails += normaliser_checks(load_hook(fh.read()))
         n_block = sum(1 for c in all_cases if c[0] == "block")
