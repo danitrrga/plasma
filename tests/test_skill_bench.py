@@ -213,6 +213,20 @@ def test_overlay_stays_in_the_tree():
              (os.path.islink(os.path.join(repo, "kept")), os.path.isfile(os.path.join(repo, "real", "test_y.py"))), (True, True))
 
 
+def test_claude_bin_is_looked_up():
+    """The folder mounted back for a bare `claude` is that of the program PATH gives, not the current folder. Red before the
+    change: "the current folder is mounted = True, want False" and "the program's folder is mounted = False, want True"."""
+    with toy() as t:
+        program = os.path.join(t.tmp, "native", "claude")
+        for extra in ((), ("--claude-bin", "claude")):
+            _, _, sessions, _ = bench_run(t, "plain", {"claude": program, "bwrap": "/usr/bin/bwrap"}, *extra)
+            argv = sessions[0][0]
+            ro = binds(argv, "--ro-bind-try")
+            want("%s the current folder is mounted" % (extra,), os.getcwd() in ro, False)
+            want("%s the program's folder is mounted" % (extra,), os.path.dirname(os.path.realpath(program)) in ro, True)
+            want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
