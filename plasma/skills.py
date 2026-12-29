@@ -23,9 +23,15 @@ def skill_dirs(path):
            if os.path.isdir(path) else []
 
 
-def _walk(base, rel=(), seen=()):
-    """[(group folders, name, path)] of every skill leaf under `base`: a folder (or a link to one) that holds a SKILL.md is a leaf and
-    is not entered; one without is a group and is. `_` and `.` folders are left out. The flat layout is the same walk with no group."""
+def _walk(base):
+    """((group folders, name, path), ...) of every skill leaf under `base`: a folder (or a link to one) that holds a SKILL.md is a leaf
+    and is not entered; one without is a group and is. `_` and `.` folders are left out. The flat layout is the same walk with no group.
+    Walked once in a run (plugins.one_run)."""
+    from plasma import plugins  # here, not at the top: as in unknown_names
+    return plugins.kept(("walk", base), lambda: tuple(_scan(base)))
+
+
+def _scan(base, rel=(), seen=()):
     out = []
     try:
         names = sorted(os.listdir(base))
@@ -40,7 +46,7 @@ def _walk(base, rel=(), seen=()):
             continue
         real = os.path.realpath(path)
         if real not in seen and len(rel) < 4:
-            out += _walk(path, rel + (d,), seen + (real,))
+            out += _scan(path, rel + (d,), seen + (real,))
     return out
 
 

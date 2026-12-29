@@ -164,7 +164,7 @@ def session(gsd_exit=0, gsd_out="", row=lib.Result("PASS", "toolchain", "all pre
         held.append(locked[0])
         return subprocess.CompletedProcess(args, gsd_exit, gsd_out, "")
     lib.run, lib.on, lib.lock = run, (lambda name: gsd_on and name == "gsd"), (lambda timeout=20: Lock())
-    lib.resolve_project, lib.projects = (lambda path: "p"), (lambda skipped=None: {"p": {}})
+    lib.resolve_project, lib.projects = (lambda path, profs=None: "p"), (lambda skipped=None: {"p": {}})
     toolchain.row, cli.SYNC = (lambda: row), []
     out = io.StringIO()
     try:

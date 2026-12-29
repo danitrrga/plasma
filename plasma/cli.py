@@ -50,7 +50,7 @@ import tempfile
 import time
 import traceback
 
-from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
+from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, plugins, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
 from plasma import world as worlds
 from plasma import new as new_cmd
 
@@ -705,19 +705,36 @@ def command_guard_smoke(only=None):
 WT_SCRIPT, WT_MATCHER = next(row[:2] for row in skills.GUARDS if row[0] == "worktree_guard.py")
 
 
-def worktree_probe(command):
-    """None when `command` refuses a Write from a toy linked worktree into its main checkout, with
-    the hook's own BLOCKED line, and allows one inside the worktree; else why not. The toy lives in
-    the temp dir, which the hook takes for scratch unless WORKTREE_GUARD_SCRATCH is set empty."""
-    tmp = tempfile.mkdtemp(prefix="plasma-wtguard-")
+@contextlib.contextmanager
+def toy_worktree():
+    """A call that gives (main checkout, linked worktree) of one toy repository, built at its first call and removed on exit."""
+    tmp, built = tempfile.mkdtemp(prefix="plasma-wtguard-"), []
+
+    def paths():
+        if not built:
+            main, wt = os.path.join(tmp, "main"), os.path.join(tmp, "main", ".claude", "worktrees", "probe")
+            os.makedirs(main)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            git_env = dict(env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "probe"], ["worktree", "add", "-q", "-b", "probe", wt]):
+                subprocess.run(["git", "-c", "user.name=plasma", "-c", "user.email=plasma@localhost"] + args, cwd=main,
+                               env=git_env, capture_output=True, check=True)
+            built.append((main, wt))
+        return built[0]
     try:
-        main, wt = os.path.join(tmp, "main"), os.path.join(tmp, "main", ".claude", "worktrees", "probe")
-        os.makedirs(main)
+        yield paths
+    finally:
+        sysutil.rmtree(tmp, ignore_errors=True)
+
+
+def worktree_probe(command, toy=None):
+    """None when `command` refuses a Write from a toy linked worktree into its main checkout, with
+    the hook's own BLOCKED line, and allows one inside the worktree; else why not. The toy (`toy`, a toy_worktree
+    the caller shares among its probes) lives in the temp dir, which the hook takes for scratch unless
+    WORKTREE_GUARD_SCRATCH is set empty."""
+    with contextlib.nullcontext(toy) if toy else toy_worktree() as toy:
+        main, wt = toy()
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        git_env = dict(env, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
-        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "probe"], ["worktree", "add", "-q", "-b", "probe", wt]):
-            subprocess.run(["git", "-c", "user.name=plasma", "-c", "user.email=plasma@localhost"] + args, cwd=main,
-                           env=git_env, capture_output=True, check=True)
         for target, code in ((os.path.join(main, "guard-probe.txt"), 2), (os.path.join(wt, "guard-probe.txt"), 0)):
             payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": target, "content": "x"}, "cwd": wt})
             where = "into the main checkout" if code else "inside the worktree"
@@ -733,11 +750,9 @@ def worktree_probe(command):
                     where, r.returncode, code, " with the hook's BLOCKED line" if code else "",
                     (": " + last) if last else "")
         return None
-    finally:
-        sysutil.rmtree(tmp, ignore_errors=True)
 
 
-def worktree_guard_problem(name, prof):
+def worktree_guard_problem(name, prof, toy=None):
     """Why this project's worktree guard would not hold in a session, or None."""
     if not prof.get("project_path"):
         return "the project has no project_path"
@@ -749,7 +764,7 @@ def worktree_guard_problem(name, prof):
         return "%s holds %d worktree guard entr%s %s, want exactly one, behind matcher %s: %s%s" % (
             slp, len(found), "y" if len(found) == 1 else "ies", found or "", WT_MATCHER, skills.canonical_hook(command),
             NOT_CANONICAL if [(m, lib.hook_line(h)) for m, h in found] == [(WT_MATCHER, command)] else "")
-    return worktree_probe(command)
+    return worktree_probe(command, toy)
 
 
 def worktree_guard_smoke(only=None):
@@ -758,14 +773,15 @@ def worktree_guard_smoke(only=None):
     `only`, that project alone, and a PASS when it does not turn the guard on."""
     guarded = [(n, p) for n, p in sorted(lib.projects().items()) if lib.worktree_guard_on(p) and not p.get("frozen")]
     rows = []
-    for name, prof in guarded:
-        if only in (None, name) and lib.not_here(prof):
-            rows.append(lib.not_here_result("worktree guard " + name, name))
-        elif only in (None, name):
-            why = worktree_guard_problem(name, prof)
-            rows.append(lib.Result("FAIL", "worktree guard " + name, GUARD_FIX % ("%s (%d guarded)" % (why, len(guarded)), name, WT_SCRIPT)) if why
-                        else lib.Result("PASS", "worktree guard " + name, "one canonical entry; from a toy worktree a Write "
-                                        "into its main checkout refused, one inside allowed (%d guarded)" % len(guarded)))
+    with toy_worktree() as toy:
+        for name, prof in guarded:
+            if only in (None, name) and lib.not_here(prof):
+                rows.append(lib.not_here_result("worktree guard " + name, name))
+            elif only in (None, name):
+                why = worktree_guard_problem(name, prof, toy)
+                rows.append(lib.Result("FAIL", "worktree guard " + name, GUARD_FIX % ("%s (%d guarded)" % (why, len(guarded)), name, WT_SCRIPT)) if why
+                            else lib.Result("PASS", "worktree guard " + name, "one canonical entry; from a toy worktree a Write "
+                                            "into its main checkout refused, one inside allowed (%d guarded)" % len(guarded)))
     rows += [lib.Result("FAIL", "worktree guard " + n, "%s -- fix config/projects/%s.claude.json" % (why, n)) for n, why in guard_project_errors("worktree_guard", only)]
     if rows:
         return rows
@@ -849,9 +865,13 @@ def ponytail_row(only=None):
     away = [n for n, p, _ in wired if lib.not_here(p)]  # no folder here: the hook is not written here, so there is nothing to probe
     wired = [w for w in wired if w[0] not in away]
     rows = [lib.not_here_result("ponytail " + n, n) for n in away if only in (None, n)]  # each absent project, named
+    probed = {}  # the same hook entries answer the same in every project: the probe runs them once
     for name, prof, entries in wired:
         if only in (None, name):
-            why = ponytail_problem(prof, entries)
+            key = (bool(prof.get("frozen")), tuple(entries))  # all that ponytail_problem reads
+            if key not in probed:
+                probed[key] = ponytail_problem(prof, entries)
+            why = probed[key]
             rows.append(lib.Result("FAIL", "ponytail " + name, "%s (%d wired)" % (why, len(wired))) if why
                         else lib.Result("PASS", "ponytail " + name, "apex:reviewer gets the ruleset, apex:executor "
                                         "nothing (%d wired)" % len(wired)))
@@ -1400,19 +1420,16 @@ def doctor_extra_row():
 
 def framework_ignore_row(only=None):
     """The `framework ignore` row: plasma/plugins.py ignore_row, for every plugin a project lists whose manifest has an ignore block."""
-    from plasma import plugins
     return plugins.ignore_row(only)
 
 
 def framework_fields_row(only=None):
     """The `framework fields` row: plasma/plugins.py fields_row, for every plugin a project lists whose manifest has a settings file."""
-    from plasma import plugins
     return plugins.fields_row(only)
 
 
 def framework_tags_row(only=None):
     """The `framework tags` row: plasma/plugins.py tags_row, for every plugin a project lists whose manifest has a catalogue."""
-    from plasma import plugins
     return plugins.tags_row(only)
 
 
@@ -1426,15 +1443,20 @@ def pr_guard_row(only=None, projects=None, plugins_root=None, gh=None, eng=None)
     projects = lib.projects() if projects is None else projects
     plugins_root = plugins_root or os.path.join(lib.MACHINE, "plugins")
     eng = eng or guard.Engine()
-    dead = []
+    dead, answers = [], {}
 
-    def ask(method, path, body=None):
-        try:
-            return (gh or guard.gh_api)(method, path, body)
-        except guard.GhError as e:
-            if e.status in (0, 401):  # no gh, no login or no network: nothing GitHub says about a repository
-                dead.append(str(e))
-            raise
+    def ask(method, path, body=None):  # the row only reads: each question to GitHub is asked once in it, its error too
+        if (method, path) not in answers:
+            try:
+                answers[method, path] = (gh or guard.gh_api)(method, path, body), None
+            except guard.GhError as e:
+                if e.status in (0, 401):  # no gh, no login or no network: nothing GitHub says about a repository
+                    dead.append(str(e))
+                answers[method, path] = None, e
+        got, error = answers[method, path]
+        if error:
+            raise error
+        return copy.deepcopy(got)
 
     try:
         found = guard.find(projects, plugins_root, ask, only)
@@ -1517,7 +1539,6 @@ def _guard_pr_problems(guard, r, ask, eng):
 def local_plugins_row():
     """The `local plugins` row: a FAIL while config/plasma.json still has a non-empty `local_plugins`, which nothing reads any more
     (plugins.local_refusal); a SKIP, NOT RUN, NOT ARMED, with the key empty or missing."""
-    from plasma import plugins
     if not plugins.local_refusal():
         return lib.Result("SKIP", "local plugins", NOT_ARMED + "local_plugins in config/plasma.json is empty or missing, so no local plugin was looked at")
     return lib.Result("FAIL", "local plugins", "local_plugins in config/plasma.json is not read any more -- `plasma plugin add NAME --edit PATH` links a "
@@ -1713,7 +1734,6 @@ def plugin_cli_row():
     Claude Code carries it. PASS says how many entries of how many plugins it looked at; FAIL names each entry with the fix (an entry refused
     because its name already resolves elsewhere, or because its .cmd cannot be a shim, with it); SKIP (NOT RUN, NOT ARMED) when no installed
     plugin has a bin/ entry."""
-    from plasma import plugins
     if not plugins.bin_wanted():
         return lib.Result("SKIP", "plugin cli", NOT_ARMED + "neither agy nor codex is on, so no plugin command was looked at (Claude Code carries a plugin's bin/ itself)")
     plan = plugins.bin_plan()
@@ -1757,7 +1777,6 @@ def plugins_row(only=None):
     """The `plugins` row: each plasma plugin a project (just `only`, when given) lists (`plugins` in its own file, plasma/plugins.py) is a folder of `<root>/plugins/`
     whose plasma-plugin.json the reader takes. PASS names each with how many projects list it; FAIL names a missing one with where to
     clone it, or the reason a file is refused; SKIP (NOT RUN, NOT ARMED) when no project lists a plugin."""
-    from plasma import plugins
     listed, overlaps = {}, []
     for pname, prof in lib.projects().items():  # not raw: a plugin a shared file lists counts
         for n in () if only not in (None, pname) else prof.get("plugins") or []:
@@ -1832,20 +1851,22 @@ def _temp_prefixes():
     return sorted({f for t in dirs for f in (t, t.replace("\\", "/"), t.replace("\\", "\\\\"))}, key=len, reverse=True)
 
 
-def _absolute_homes(where, value, out):
+def _absolute_homes(where, value, out, temps=None):
     """Each string of the JSON `value` (keys starting with `_` are notes, never read) holding an absolute home path, appended to
-    `out` as (where, the string, its portable form). `where` is the `file:key` path so far."""
+    `out` as (where, the string, its portable form). `where` is the `file:key` path so far, `temps` what _temp_prefixes gave a caller
+    that asks about many values."""
     from plasma import publish
+    temps = _temp_prefixes() if temps is None else temps
     if isinstance(value, dict):
         for k, v in value.items():
             if not str(k).startswith("_"):
-                _absolute_homes("%s%s%s" % (where, "" if where.endswith(":") else ".", k), v, out)
+                _absolute_homes("%s%s%s" % (where, "" if where.endswith(":") else ".", k), v, out, temps)
     elif isinstance(value, list):
         for i, v in enumerate(value):
-            _absolute_homes("%s[%d]" % (where, i), v, out)
+            _absolute_homes("%s[%d]" % (where, i), v, out, temps)
     elif isinstance(value, str):
         bare = value
-        for t in _temp_prefixes():  # this machine's temp folder only (a toy world's path), never another user's Temp
+        for t in temps:  # this machine's temp folder only (a toy world's path), never another user's Temp
             bare = re.sub(re.escape(t) + r"(?![^/\\\s)'\":*])", "<temp>", bare, flags=re.IGNORECASE if sysutil.WINDOWS else 0)
         if publish.WIN_HOME_RE.search(bare) or publish.HOME_RE.search(bare):
             out.append((where, value, _portable_form(value)))
@@ -1873,7 +1894,7 @@ def portable_config_row():
     and `<ROOT>/...`. It reads the non-`_` values of PORTABLE_FILES and the `allowed-tools` frontmatter of skills/*/SKILL.md,
     and FAILs on each value with an absolute home path (publish.HOME_RE, publish.WIN_HOME_RE, the patterns plasma lint uses),
     naming `file:key`, the value and its portable form. The detail says how many files it read; zero is a FAIL."""
-    hits, read, bad = [], 0, []
+    hits, read, bad, temps = [], 0, [], _temp_prefixes()
     for pattern in PORTABLE_FILES:
         for path in sorted(glob.glob(os.path.join(lib.STACK, *pattern.split("/")))):
             rel = os.path.relpath(path, lib.STACK).replace("\\", "/")
@@ -1884,13 +1905,13 @@ def portable_config_row():
                 bad.append("%s (%s)" % (rel, type(e).__name__))
                 continue
             read += 1
-            _absolute_homes(rel + ":", doc, hits)
+            _absolute_homes(rel + ":", doc, hits, temps)
     leaves = skills.leaves(os.path.join(lib.STACK, "skills"))[0]
     for path in sorted(os.path.join(p, "SKILL.md") for p in leaves.values()):
         read += 1
         tools = _allowed_tools(path)
         if tools is not None:
-            _absolute_homes(os.path.relpath(path, lib.STACK).replace("\\", "/") + ":allowed-tools", tools, hits)
+            _absolute_homes(os.path.relpath(path, lib.STACK).replace("\\", "/") + ":allowed-tools", tools, hits, temps)
     if bad:
         return lib.Result("FAIL", "portable config", "could not read %s, so it was not looked at; read %d file(s) -- fix the file"
                           % (", ".join(bad), read))
@@ -2236,6 +2257,7 @@ def run_steps(command, steps, apply, scope):
     return 1 if failed else 0
 
 
+@plugins.one_run()
 def cmd_sync(a):
     """plasma sync [NAME | --all] [--apply]. A NAME no project has is refused here, before any generator runs: only some
     generators refuse a name they do not know, so without this a misspelling would run the others for nothing.
@@ -2318,6 +2340,7 @@ def check_and_tell():
     return notes
 
 
+@plugins.one_run()
 def cmd_session_start(a):
     """Bring this session's own project up to date (lib.context scopes each generator by CLAUDE_PROJECT_DIR),
     then say what is wrong with the machine without fixing it (check_and_tell). It says only what changed or
@@ -2331,7 +2354,7 @@ def cmd_session_start(a):
         skipped = []
         profs = lib.projects(skipped)  # a project nobody can read: this session may be its project
         notes += ["! config/projects/%s unreadable (%s) -- left out of every sync" % s for s in skipped]
-        name = lib.resolve_project(session)
+        name = lib.resolve_project(session, profs)
         if name and not profs[name].get("frozen"):
             fd, log = tempfile.mkstemp(prefix="plasma-writes-")
             os.close(fd)
@@ -2407,6 +2430,7 @@ def pointed(row, results):
     return [r._replace(detail=r.detail + guide_pointer(row)) if r.level == "FAIL" else r for r in results]
 
 
+@plugins.one_run()
 def cmd_doctor(a):
     rows, project = CHECKS, getattr(a, "project", None)
     if project is not None:
@@ -2919,7 +2943,6 @@ def examples(*lines):
 
 
 def plugins_cmd(a, parser):
-    from plasma import plugins
     if a.verb != "list" and not a.target:
         parser.error("%s needs %s" % (a.verb, "a repository or a name" if a.verb == "add" else "a plugin name"))
     return plugins.cmd(a)
