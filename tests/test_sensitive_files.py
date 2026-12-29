@@ -249,6 +249,10 @@ REFUSED += [(B, c) for c in (
 REFUSED += [(B, "aws configure get " + c) for c in (
     "aws_session_token", "default.aws_secret_access_key", "profile.dev.aws_session_token", "--profile dev aws_secret_access_key")]
 RUNS += [(B, "aws configure get --profile dev region"), (B, "aws configure get default.region")]
+# A shell reads one digit before `>` as a descriptor; a longer number is a word of the command. Negative control, the hook that took
+# every number for one: "FAIL Bash `K=$(grep KEY .env); echo $K 3000 >> out.txt` runs .env".
+RUNS += [(B, "K=$(grep KEY .env); echo $K 3000 >> out.txt")]
+REFUSED += [(B, "K=$(grep KEY .env); echo $K 2>> out.txt")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
