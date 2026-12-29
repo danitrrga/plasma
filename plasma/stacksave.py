@@ -466,13 +466,13 @@ def _commit(cmd, branch, remote, theirs, paths, say):
             _stage({p: was.get(p) for p in frozen})
         raise
     if ours:
-        _git("update-ref", REF, "HEAD")
-    done = "saved  %s (committed" % _names(frozen)
+        _git("update-ref", REF, commit)
+    done ="saved  %s (committed" % _names(frozen)
     if not upstream:
         return done + ", not pushed: the branch has no upstream)"
     if not ours:
         return done + ", not pushed: the branch had local commits before)"
-    r = _try("push", "-q", remote, "HEAD:" + theirs)
+    r = _try("push", "-q", remote, "%s:%s" % (commit, theirs))
     return done + (", not pushed: %s)" % _said(r) if r.returncode else " and pushed)")
 
 

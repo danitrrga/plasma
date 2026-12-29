@@ -862,6 +862,24 @@ code, out = run({"config/b.json": "2\n"})
 stacksave._try = real_try
 check("F1: the branch did not move, the index is as before", status(w.stack), [" M config/b.json"])
 
+# F6: what is pushed, and what REF gets, is the commit plasma made, not whatever HEAD is by then. Before: "F6: a commit made meanwhile
+# is not pushed: got ('person', False), want ('plasma config: config/b.json', True)".
+w = World()
+
+
+def after_the_move(*args, **kw):
+    r = real_try(*args, **kw)
+    if args[0] == "update-ref" and args[1] == "-m":  # the move of the branch
+        git(w.stack, "commit", "-q", "--allow-empty", "-m", "person")
+    return r
+
+
+stacksave._try = after_the_move
+run({"config/b.json": "2\n"})
+stacksave._try = real_try
+check("F6: a commit made meanwhile is not pushed", (git(w.remote, "log", "-1", "--format=%s", "master"),
+      git(w.stack, "rev-parse", stacksave.REF) == git(w.stack, "rev-parse", "HEAD~1")), ("plasma config: config/b.json", True))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
