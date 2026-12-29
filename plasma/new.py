@@ -184,7 +184,7 @@ def end_note(made, complete):
 
 def target_error(target):
     """Why `target` cannot be the project's folder, or None (also when it is an empty folder that is already there)."""
-    if os.path.islink(target):
+    if sysutil.canonical(os.path.realpath(target)) != sysutil.canonical(target):  # the parent is resolved: a link or a junction is left
         return "%s is a link, and plasma project add does not write through one" % target
     if os.path.lexists(target):
         if not os.path.isdir(target):
