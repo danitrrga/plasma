@@ -243,7 +243,7 @@ def stage(words, cwd, values, windows, depth):
         return line
     if INTERPRETER.match(verb):
         loops = verb in ("perl", "ruby") and any(map(LOOPS.match, args)) and not any(map(IN_PLACE.match, args))
-        printed = [a for was, a in zip([""] + args, args) if not CODE.match(was)] + reads if loops else args if "json.tool" in args else []
+        printed = [a for was, a in zip([""] + args, args) if a[:1] != "-" and not CODE.match(was)] + reads if loops else args if "json.tool" in args else []
         return next((a for a in printed if bad(a)), None) or opened(" ".join(args), cwd)
     if verb in SHELLS and depth < 3:
         inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"(-|//?)(\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]

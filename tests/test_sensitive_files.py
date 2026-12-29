@@ -179,6 +179,10 @@ RUNS += [(B, c) for c in (
     "perl -ne 'print if /\\.env/' README.md", "perl -ne 'print if /.env/' src/app.py", "perl -pe 's/\\.env/.env.local/' README.md",
     "ruby -ne 'puts $_ if /\\.env/' README.md")]
 REFUSED += [(B, c) for c in ("perl -n -e 'print' .env", "ruby -rtime -ne 'puts $_' .env")]
+# Code written onto its switch is a switch word, and the word after it is a file again.
+# Negative control, the hook that judged the switch words: "FAIL Bash `perl -ne'print if /\.env/' README.md` runs -neprint if /\.env/".
+RUNS += [(B, "perl -ne'print if /\\.env/' README.md"), (B, "ruby -ne'puts $_ if /\\.env/' README.md")]
+REFUSED += [(B, "perl -ne'print' .env"), (B, "perl -ne 'print' -- .env")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
