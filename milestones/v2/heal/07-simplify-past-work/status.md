@@ -1,19 +1,13 @@
 # Status: 07-simplify-past-work
+Closed: 2026-12-29
+Nine areas reviewed, 23 pull requests merged, the real faults repaired. The report is `report.md`; what was left out is issue 640.
 
 ## Now
-All nine areas are reviewed and verified. On 2026-12-29 the owner decided: the clean-up stops after the real faults, and up to two parts run at once.
-
-Next steps, in this order:
-1. `32-servers-answer-right`: being built. It holds the faults of `27` that give a person a wrong answer.
-2. `33-plugins-answer-right`: being built. The same for `28`.
-3. When both builds have ended, a gap: this computer installs the new master before any other run starts. Then the two closing reviews.
-4. The final report, and the end of this heal.
-
-Not built: `24`, `29`, and what only made `27` and `28` shorter. It is kept in issue 640.
-
-The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
+Nothing runs and nothing is open. On 2026-12-29 the owner decided that the clean-up stops after the real faults, so `24`, `29` and what only made `27` and `28` shorter were not built. Whoever takes that up starts from issue 640. The decisions for the owner are in a private list.
 
 ## Done
+- `33-plugins-answer-right`: pull request 643, merged as 37e06ebf. A command about plugins or online skills says what is so and does its whole job.
+- `32-servers-answer-right`: pull request 642, merged as 8c3aa1c5. A command about servers, sessions or the memory says what is so and loses nothing.
 - `21-user-settings-go-again`: pull request 639, merged as b03b9a0f. What is taken out of `user_settings` leaves the settings file too.
 - `14-worktree-guard-follows-the-shell`: pull request 626, merged as 2bff7a7b. The worktree guard follows the folder the shell stands in.
 - `31`: pull request 629, merged as c936f965. The Codex guard keeps its place in every Codex home of Orca.
@@ -53,21 +47,8 @@ The repairs of weaknesses keep their findings off this branch until they are mer
 
 The texts of the findings stay in the machine's run files until a repair is merged.
 
-## Friction with Apex, for the report
-- `premortem` and `execute` find phases only; a heal has no way into them, although the wave commands take any folder with a plan.
-- `apex wave review` writes briefs for the diff of a run only, so the briefs for present code were written by hand.
-- The model table of the review record is code at a pinned commit: a new model name needs a change in Apex and a critical pull request here.
-- An agent started while the session's folder is the documents worktree cannot write its report into the run files: it gives it in its reply.
-- `apex worktree phase` refuses the folder of a heal, so Orca makes the worktree by hand in the same shape.
-- `apex wave close` with a pull request's number also arms GitHub's auto-merge; where somebody else merges, the review runs without the number and the record is posted by hand.
-- A worker that `apex agent start` started takes no second message from this session, so each fix round is a fresh worker.
-- A worker that pauses in the middle of its work counts as failed for `apex wave run`, which starts a second one from scratch although the first goes on and finishes. Its report is then refused; `apex wave merge` with its branch takes the work up.
-- A worker started with `apex agent start` can ask a question that nobody hears until `apex agent wait` runs.
-- `apex wave close` needs the part's folder inside a repository from its fix step on, and says so only there, after the whole review. A run that failed there cannot be resumed.
-- Ending the shell of `apex wave run` does not end the run: its process and its worker go on.
-- The closing review repairs findings of medium weight and above by itself; a small regression the same change made stays behind and needs a round by hand.
-- A run that failed or was cut off cannot be resumed, and a lost connection to GitHub ends one.
-- When a Gemini reviewer is lost, the closing review fills its seat with Claude by itself, without asking.
+## Friction with Apex
+In `report.md`.
 
 ## Blocked
 Nothing.

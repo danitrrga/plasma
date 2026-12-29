@@ -4,7 +4,7 @@ The task of 2026-12-28: read what past pull requests left in the engine, and mak
 
 ## In short
 - Nine areas, 290 findings, 238 of them confirmed by a second reader.
-- @@N@@ pull requests are merged. They repaired far more than they shortened: the code of the engine is about as long as before (2016 lines added, 1883 taken away), and the tests are 3970 lines longer. The aim "less code" was reached in a few places only, such as 611, 612, 624 and 628.
+- 23 pull requests came out of it, and two more in the setup's own repository. They repaired far more than they shortened: the code of the engine is about as long as before (2206 lines added, 2027 taken away), and the tests are 4329 lines longer. The aim "less code" was reached in a few places only, such as 611, 612, 624 and 628.
 - One project syncs in 0.6 s in place of 1.9 s, all projects in 2.8 s in place of 7 s.
 - What was left out is in issue 640, and the decisions for the owner are in a private list.
 
@@ -30,7 +30,7 @@ What was wrong about the findings:
 - **Many findings were read and not shown.** Each repaired one has a case now that failed before.
 
 ## What Gemini said about the approach
-Gemini 4 Neon read each of the larger pull requests once, whole, near its end, and also the list of decisions. In most of them it found nothing that had to change. It found three faults in the bench's sandbox (627). About the decisions it agreed with 17 of 25 and changed eight: among others it asked first where agents that work alone will run, it showed that `plasma switch` also works in a chat of Orca, and that `two_copies.py` is not a script for one use. Its limit ran out for a while, so in 635 Sonnet took the seat first and Gemini read it later.
+Gemini 4 Neon read each of the larger pull requests once, whole, near its end, and also the list of decisions. In most of them it found nothing that had to change. It found three faults in the bench's sandbox (627), and in 642 and 643 the same real gaps as the Claude reviewer. About the decisions it agreed with 17 of 25 and changed eight: among others it asked first where agents that work alone will run, it showed that `plasma switch` also works in a chat of Orca, and that `two_copies.py` is not a script for one use. Its limit ran out for a while, so in 635 Sonnet took the seat first and Gemini read it later.
 
 ## The pull requests
 "Code" is without tests, as added and taken away.
@@ -58,6 +58,8 @@ Gemini 4 Neon read each of the larger pull requests once, whole, near its end, a
 | 634 | 097219e6 | Commands that write stop at links that lead out of a project. Code +74 -42 |
 | 635 | c4523aa6 | The benches and tools are 29 lines shorter and say what is missing. Code +130 -159 |
 | 639 | fb6c7939 | What is taken out of `user_settings` leaves the settings file. Code +109 -95 |
+| 642 | 08329a17 | A command about servers, sessions or the memory says what is so and loses nothing. Code +97 -51 |
+| 643 | b5768090 | A command about plugins or online skills says what is so and does its whole job. Code +97 -96 |
 
 ## Speed, before and after
 | What | Before | After |
@@ -99,3 +101,4 @@ They are in `research/context-language.md`, with no proposal. The shortest form:
 - A plan's words such as a letter with a number are taken for the ids of its criteria, so the ids of findings had to be written in another form.
 - A failure of the network ends a run, and TaskStop leaves processes behind.
 - Marking a pull request ready starts all checks once more, while "All checks" still shows the green of the draft.
+- `apex wave run --resume` counts the time without internet against a builder's limit of 90 minutes: after five hours offline it stopped both builders at once, and their work had to be taken over by hand.
