@@ -29,8 +29,8 @@ each put back):
   The review fixes (G1, G2, G5) were written first and run against the code before them (22 FAIL), then each broken once more (6 mutations):
   G1 pip step in the old python    "python 3.15 -> 3.16: exit 0 = (1, '... No matching distribution found for PyYAML==6.0.1 native==2.0.0 ...stopped at `pip install ...", and
                                    "python 3.16: the installs ran in the new python = ['python3.15.2 -m pip install ...'], want ['python3.16.0 -m pip install ...']"
-  G1 no check when python alone moves  "a patch bump of python alone, the new python lacks the pinned libraries: (exit, stopped at a pip step, lock not run) = (0, False, True), want (1, True, False)"
-  G1 missing python dir ignored    "the new python's directory not found: exit 1 naming mise where, lock not run = (0, False, True), want (1, True, False)"
+  G1 the new python never looked at "python, the new python lacks the pinned libraries: (exit, stopped at toolchain --fix, lock not run) = (0, False, True),
+                                   want (1, True, False)" (the fake mise without its `which`)
   G2 requires_python ignored       "requires_python '>=3.9,<3.15' on python 3.15.3: (held with the spec named, moved) = (False, True), want (True, False)"
   G5 any string is a version       "a bad mise latest: exit 1, a `!` line, the rest answered = (0, False, True), want (1, True, True)"
   G5 latest accepted               "mise latest printing 'latest': (exit, a `!` line, manifest untouched) = (0, False, True), want (1, True, True)"; before the fix a PyPI version of
@@ -40,6 +40,7 @@ import contextlib
 import datetime
 import functools
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -86,10 +87,18 @@ if a[:1] == ["ls-remote"] and a[2:] == ["--json"]:
     dates = json.loads(os.environ.get("FAKE_DATES", "{}")).get(a[1], {}) if age == "0" else {}  # mise filters this list by the age too
     print(json.dumps([{"version": v, "created_at": d, "prerelease": False} for v, d in dates.items()]))
     sys.exit(0)
-if a[:1] == ["where"] and len(a) == 2:
-    where = json.loads(os.environ.get("FAKE_WHERE", "{}")).get(a[1]) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    print(where)
-    sys.exit(0)
+base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def python(version):  # an installed python of World.install_pythons
+    return os.path.join(base, "installs", "python", version)
+if a == ["which", "python3"]:  # the python of the pin in plasma's mise file, once it is installed
+    with open(os.path.join(os.environ["MISE_CONFIG_DIR"], "conf.d", "plasma.toml")) as fh:
+        pin = next((l.split('"')[3] for l in fh if l.startswith('"python" = ')), None)
+    named = pin and os.path.join(python(pin), "bin", "python3")
+    if named and os.path.isfile(named) and {"name": "python", "version": pin} in json.load(open(state)):
+        print(named)
+        sys.exit(0)
+    sys.stderr.write("mise ERROR python3 is not a mise bin\\n")
+    sys.exit(1)
 if a == ["ls", "--json"]:
     out = {}
     for h in json.load(open(state)):
@@ -105,6 +114,12 @@ if a[:1] == ["install"] and len(a) > 1 and all("@" in x for x in a[1:]):
     for spec in a[1:]:
         name, ver = spec.rsplit("@", 1)
         have.append({"name": name, "version": ver})
+        libs = os.path.join(base, "pip-%%s.json" %% ver)
+        if name == "python" and os.path.isfile(libs) and not os.environ.get("FAKE_NO_DEFAULTS"):  # mise puts the default packages in
+            with open(os.environ["MISE_PYTHON_DEFAULT_PACKAGES_FILE"]) as fh:
+                pins = dict(l.strip().split("==") for l in fh if "==" in l and not l.startswith("#"))
+            kept = [h for h in json.load(open(libs)) if h["name"] not in pins]
+            json.dump(kept + [{"name": n, "version": v} for n, v in pins.items()], open(libs, "w"))
     json.dump(have, open(state, "w"))
     sys.exit(0)
 sys.stderr.write("fake mise: unexpected argv %%r\\n" %% (a,))
@@ -306,7 +321,6 @@ class World:
             os.chmod(os.path.join(d, "python3"), 0o755)
             if i == 0:
                 self.env["PATH"] = d + os.pathsep + os.path.join(self.base, "bin")
-        self.env["FAKE_WHERE"] = json.dumps({"python@%s" % v: os.path.join(self.base, "installs", "python", v) for v in held})
         return states
 
     def set_age(self, days):
@@ -421,6 +435,60 @@ def line(out, label):
     return next((l for l in out.splitlines() if l.lstrip("! ").startswith(label + " ")), "")
 
 
+def installed_pips(w):
+    """{name: version} of what the fake python3 holds."""
+    with open(w.pip_state) as fh:
+        return {h["name"]: h["version"] for h in json.load(fh)}
+
+
+def cut_off_cases():
+    """A download that is cut off is the `!` row of that one entry, and not the end of the run.
+
+    Seen failing on the code without it: "a dropped body, pip = 'raised IncompleteRead', want ('error', True)", the same for the archive, and
+    "a short archive = 'raised EOFError', want ('error', True)"."""
+    class Dropped(io.BytesIO):
+        def read(self, *a):
+            raise http.client.IncompleteRead(b"x")
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    lib_entry, skill_entry = tool("PyYAML", "6.0.0"), tool("http:toy-skills", OLD, options={"url": TOY_URL})
+    url = TOY_URL.replace("{{ version }}", NEW)
+    keep = urllib.request.urlopen, toolchain.tool_run
+    toolchain.tool_run = lambda *a, **k: (0, NEW + "\tHEAD\n", "")
+    try:
+        for label, body, resolve, named in (
+                ("a dropped body, pip", Dropped, lambda: update.resolve_pip(lib_entry, (3, 15, 2), 0, now), update.PYPI % "PyYAML"),
+                ("a dropped body, archive", Dropped, lambda: update.resolve_archive(skill_entry, [], 0, now), url),
+                ("a short archive", lambda: io.BytesIO(archive(NEW)[:len(archive(NEW)) // 2]), lambda: update.resolve_archive(skill_entry, [], 0, now), url)):
+            urllib.request.urlopen = lambda *a, **k: body()
+            try:
+                row = resolve()
+                got = (row.status, named in row.note)
+            except Exception as ex:
+                got = "raised %s" % type(ex).__name__
+            want(label, got, ("error", True))
+    finally:
+        urllib.request.urlopen, toolchain.tool_run = keep
+
+
+def refused_stack_case(tmp):
+    """A stack that git cannot read is one `!` line: no advice about the upstream of a branch nobody could look at.
+
+    Seen failing on the code without it: "a stack git cannot read: (exit, lines) = (0, ['! stack: ', '  a branc', '    git -']), want (0, ['! stack: '])"."""
+    stack = os.path.join(tmp, "refused-stack")
+    os.makedirs(stack)
+    with open(os.path.join(stack, ".git"), "w") as fh:
+        fh.write("gitdir: /nonexistent\n")
+    keep, lib.STACK = lib.STACK, stack
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            code = update.stack_step(True, update.stack_found(False))
+    finally:
+        lib.STACK = keep
+    want("a stack git cannot read: (exit, lines)", (code, [l[:9] for l in out.getvalue().splitlines()]), (0, ["! stack: "]))
+
+
 def wheel_cases():
     ok = update.wheel_ok
     arch = "x86_64"
@@ -531,9 +599,73 @@ def cases(tmp):
     want("a failing toolchain --fix: says where it stopped and what to run from there",
          ("stopped at `plasma toolchain --fix`" in out, "plasma skills --apply; plasma lock --apply" in out, "already holds the new pins" in out), (True, True, True))
     want("a failing toolchain --fix: the manifest holds the new pins", json.loads(w.read(w.manifest))["tools"][0]["version"], "26.1.0")
+    # the next run finishes it: the pins are written, so nothing "moves", and the library is still older than its pin.
+    # Red before: "the run after one that stopped at the tools: (exit, PyYAML, lock written) = (0, '6.0.0', False), want (0, '6.0.1', True)"
+    code, out, _ = w.run("update", *w.entries(), "--apply")
+    want("the run after one that stopped at the tools: (exit, PyYAML, lock written)", (code, installed_pips(w)["PyYAML"], os.path.exists(w.lock_file)), (0, "6.0.1", True))
+
+    # ... and with no library behind: only an online skill moved. The `plasma skills --apply` of the next run's check (a recorder here, so the
+    # case writes the NOTICE.md) has brought the skill, and the lock still holds the old commit.
+    # Red before: "the run after one that stopped with only a skill moved: (exit, locked commit) = (0, 'aaaa...'), want (0, 'bbbb...')"
+    w = World(tmp, "stoplock")
+    notice = os.path.join(w.root, "skills", "alpha", "NOTICE.md")
+    os.makedirs(os.path.dirname(notice))
+
+    def came(text):
+        with open(notice, "w") as fh:
+            fh.write(text)
+
+    def locked():
+        return json.loads(w.read(w.lock_file))["skills"]["alpha"]["commit"]
+    came("From https://github.com/o/toy-skills at commit %s\n" % OLD)
+    w.run("lock", "--apply")
+    code, out, _ = w.run("update", "http:toy-skills", "--apply", FAKE_MISE_INSTALL_FAIL="1")
+    want("only a skill moved and the tools failed: (exit, locked commit)", (code, locked()), (1, OLD))
+    came("From https://github.com/o/toy-skills at commit %s\n" % NEW)
+    code, out, _ = w.run("update", "http:toy-skills", "--apply")
+    want("the run after one that stopped with only a skill moved: (exit, locked commit)", (code, locked()), (0, NEW))
+    # a NOTICE.md with no pin fails every lock, so it must not fail a run with nothing to move; and such a run starts no lock of its own
+    came("a copy of something\n")
+    code, out, _ = w.run("update", "http:toy-skills", "--apply")
+    want("nothing to move and a NOTICE.md with no pin: (exit, locked commit)", (code, locked()), (0, NEW))
+    came("From https://github.com/o/toy-skills at commit %s\n" % NEW)
+    os.remove(w.lock_file)
+    code, out, _ = w.run("update", "http:toy-skills", "--apply")
+    want("nothing to move and no lock: (exit, lock written)", (code, os.path.exists(w.lock_file)), (0, False))
+
     w = World(tmp, "pipstuck")
     code, out, seen = w.run("update", "pip:PyYAML", "--apply", FAKE_NOOP="1")
-    want("a pip install that exits 0 and changes nothing is a failure, not a pass", (code, "stopped at `pip install PyYAML==6.0.1`" in out, os.path.exists(w.lock_file)), (1, True, False))
+    want("a pip install that exits 0 and changes nothing is a failure, not a pass", (code, "stopped at `python3 -m pip install PyYAML==6.0.1`" in out, os.path.exists(w.lock_file)), (1, True, False))
+    # ... and the command it names starts with the python that was asked, not whatever `pip` is first on PATH.
+    # Red before: "a failing pip step names the python that was asked: (exit, named) = (1, False), want (1, True)"
+    w = World(tmp, "pipnamed")
+    w.install_pythons(OLD_PY, reject=("PyYAML==6.0.1",))
+    named = os.path.join(w.base, "installs", "python", "3.15.2", "bin", "python3")
+    keep, toolchain.python_exe = toolchain.python_exe, lambda: named
+    try:
+        code, out, _ = w.run("update", "pip:PyYAML", "--apply")
+    finally:
+        toolchain.python_exe = keep
+    want("a failing pip step names the python that was asked: (exit, named)", (code, "stopped at `%s -m pip install PyYAML==6.0.1`" % named in out), (1, True))
+
+    # pins that arrived with the stack: a library older than its pin moves to it, one that is newer stays, and so does a frozen one.
+    # Red before: "a pin that came with the stack: (exit, installed) = (0, {'PyYAML': '6.0.0', 'native': '0.9.0', 'requests': '3.0.0'}), want (0, {'PyYAML': '6.0.1', ...})"
+    doc = doc_base()
+    doc["pip"][0]["version"] = "6.0.1"
+    doc["pip"][1]["track"] = "frozen"
+    w = World(tmp, "behind", doc)
+    with open(w.pip_state, "w") as fh:
+        json.dump([{"name": "PyYAML", "version": "6.0.0"}, {"name": "native", "version": "0.9.0"}, {"name": "requests", "version": "3.0.0"}], fh)
+    code, out, _ = w.run("update", "pip:PyYAML", "pip:native", "pip:requests", "--apply")
+    want("a pin that came with the stack: (exit, installed)", (code, installed_pips(w)), (0, {"PyYAML": "6.0.1", "native": "0.9.0", "requests": "3.0.0"}))
+    want("a pin that came with the stack: only that library is installed", [l for l in w.calls() if "pip install" in l],
+         ["python3 -m pip install --disable-pip-version-check PyYAML==6.0.1"])
+    # a pip that cannot be asked is not "nothing is behind". Red before: "... = (0, False), want (1, True)"
+    w = World(tmp, "nopip")
+    with open(w.pip_state, "w") as fh:
+        fh.write("not JSON")
+    code, out, _ = w.run("update", "pip:requests", "--apply")
+    want("pip cannot be asked what is behind: (exit, says so)", (code, "-m pip list" in out), (1, True))
     w = World(tmp, "skillsfail")
     code, out, seen = w.run("update", *w.entries(), "--apply", skills_exit=1)
     want("a failing plasma skills: exit 1, lock not run, named", (code, os.path.exists(w.lock_file), "stopped at `plasma skills --apply`" in out), (1, False, True))
@@ -647,23 +779,18 @@ def cases(tmp):
     want("python 3.16: the new python holds the pinned libraries",
          sorted((h["name"], h["version"]) for h in json.load(open(states["3.16.0"]))), [("PyYAML", "6.0.1"), ("native", "2.0.0"), ("requests", "2.0.0")])
     want("python 3.16: skills and lock still ran after it", (len(seen["skills"]), os.path.exists(w.lock_file)), (1, True))
-    for label, argv in (("a patch bump, the new python lacks the pinned libraries, a library updates", ("python", "pip:PyYAML")),
-                        ("a patch bump of python alone, the new python lacks the pinned libraries", ("python",))):
+    # toolchain --fix's own check is the one that looks at the new python: one that did not get the libraries stops there
+    for argv in (("python", "pip:PyYAML"), ("python",)):
         w = World(tmp, "pypatch")
         w.install_pythons(dict(OLD_PY, **{"3.15.3": []}))
-        code, out, seen = w.run("update", *argv, "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
-        stopped = out.split("stopped at `")[-1].split("`")[0] if "stopped at `" in out else ""
-        want("%s: (exit, stopped at a pip step, lock not run)" % label, (code, "pip" in stopped, os.path.exists(w.lock_file)), (1, True, False))
+        code, out, seen = w.run("update", *argv, "--apply", FAKE_NO_DEFAULTS="1", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
+        want("%s, the new python lacks the pinned libraries: (exit, stopped at toolchain --fix, lock not run)" % " ".join(argv),
+             (code, "stopped at `plasma toolchain --fix`" in out, os.path.exists(w.lock_file)), (1, True, False))
     w = World(tmp, "pyok")
-    w.install_pythons(dict(OLD_PY, **{"3.15.3": OLD_PY["3.15.2"]}))
-    code, out, _ = w.run("update", "python", "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
-    want("a patch bump of python alone, the new python holds the pins: exit 0 and the check ran in it",
-         (code, any(l.startswith("python3.15.3 -m pip list") for l in w.calls())), (0, True))
-    w = World(tmp, "pymissing")
     w.install_pythons(dict(OLD_PY, **{"3.15.3": []}))
-    code, out, seen = w.run("update", "python", "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")),
-                            FAKE_WHERE=json.dumps({"python@3.15.3": "/nonexistent/python"}))
-    want("the new python's directory not found: exit 1 naming mise where, lock not run", (code, "mise where" in out, os.path.exists(w.lock_file)), (1, True, False))
+    code, out, _ = w.run("update", "python", "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
+    want("a patch bump of python alone, mise puts the pins in: exit 0 and the check ran in it",
+         (code, any(l.startswith("python3.15.3 -m pip list") for l in w.calls())), (0, True))
 
     # a python minor bump decides which wheels a library needs
     doc = doc_base()
@@ -1015,6 +1142,8 @@ def age_cases(tmp):
 def main():
     tmp = sandbox.mkdtemp("update-test-")
     wheel_cases()
+    cut_off_cases()
+    refused_stack_case(tmp)
     cases(tmp)
     plugin_cases(tmp)
     age_cases(tmp)

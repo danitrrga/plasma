@@ -178,10 +178,12 @@ check("importing plasma.update does not ask platform.machine", r.returncode == 0
 # 7. the toolchain check looks each program up once
 installs = {"npm:%s" % n: [("1.0.0", False, os.path.join(TOY, "install-" + n))] for n in ("a", "b")}
 write(toolchain.MANIFEST, json.dumps({"tools": [{"name": n, "version": "1.0.0", "why": "toy"} for n in installs], "pip": []}))
+for rows in installs.values():  # only a program that npm put there is searched for on PATH, and on none this one is a WARN
+    write(os.path.join(rows[0][2], "no-such-program"), "")
 with patched(toolchain, "mise_state", lambda: (installs, None)), \
         counted(shutil, "which", lambda cmd, *a: cmd if cmd == "no-such-program" else None) as looked:
     results = toolchain.check()[0]
-check("both npm tools were looked at", [r.level for r in results if r.name in installs] == ["PASS", "PASS"], results)
+check("both npm tools were looked at", [r.level for r in results if r.name in installs] == ["WARN", "WARN"], results)
 check("a check looks each program up once", len(looked) == 1, "%d searches" % len(looked))
 
 # 8. the portable config row works out the temporary folders once

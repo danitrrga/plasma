@@ -1,11 +1,9 @@
 """config/plasma.lock.json of the stack (~/stack): the versions plasma ships that mise does not install (.apex/durable/toolchain-design.md section 4).
 
 `plasma lock` reads what is on this machine and writes the file; `plasma update --check [--md]` prints it next to the
-pins of config/toolchain.json, for release notes. A release is a commit of both, so a newcomer gets the versions
-the maintainer runs. Three sections:
+pins of config/toolchain.json, for release notes. Three sections:
 
-  plugins  Claude Code plugins: the newest install of each (installed_plugins.json lists one per project); the
-           lock is the stack's own file, `lock_exclude` is gone
+  plugins  Claude Code plugins: the newest install of each (installed_plugins.json lists one per project)
   skills   outside skills, from each skills/<name>/NOTICE.md: a repository and a commit, or an npm package
   mcp      the package each `npx` server in config/mcp-registry.json launches, by package (a server's name can
            carry a project's), with the version as written or "floating" (resolving it needs the network, and
@@ -198,17 +196,17 @@ def rows():
 
 def cmd_versions(a):
     """plasma update --check [--md]: the pins, one per line or as a markdown table per section. No lock file is a
-    failure: the table would read as complete without it. A stack that pins nothing is a skip, unless a file could not be read."""
+    failure: the table would read as complete without it, as it would without a file that could not be read. A stack that pins nothing is a skip."""
     if not os.path.exists(path()):
         print("! no config/plasma.lock.json -- run plasma lock --apply")
         return 1
     table = rows()
+    why = toolchain.entries()[1] if os.path.exists(toolchain.MANIFEST) else None
+    if why:
+        print("! " + why)
+    if why or lib.json_or_error(path())[1]:  # rows() has said that the lock cannot be read
+        return 1
     if not table:
-        why = toolchain.entries()[1] if os.path.exists(toolchain.MANIFEST) else None
-        if why:
-            print("! " + why)
-        if why or lib.json_or_error(path())[1]:  # rows() has said that the lock cannot be read
-            return 1
         print(lib.NOT_ARMED + "config/toolchain.json and config/plasma.lock.json pin nothing")
         return 0
     last = None

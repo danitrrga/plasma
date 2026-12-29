@@ -41,7 +41,7 @@ that differs ignored "pin installed, another version active = (exit, level, inst
 The suite never reads a checkout's config/plasma.json: `toy_settings` points lib.SETTINGS at the fixture's file
 (with `agy` as the case says, which a tool's `when` reads). No config/toolchain.json is a SKIP
 `NOT RUN, NOT ARMED` (`no_file_cases`), and a `when` that is not an `integration` is a manifest error
-(`removed_when_cases`; the condition on a GSD default is gone): the red of both is in their docstrings.
+(`integration_when_cases`): the red of both is in their docstrings.
 """
 import contextlib
 import io
@@ -266,6 +266,36 @@ def server_program_case():
     return bad
 
 
+def path_search_case():
+    """PATH is searched only for a program that npm put in the install's folder: the search is the dear part, and this runs at every session
+    start. Red before: "lost program, PATH searched for = (('toy-mcp', ...), ['far-mcp', 'toy-mcp']), want (('toy-mcp', ...), ['toy-mcp'])"."""
+    tmp = sandbox.mkdtemp("toolchain-search-")
+    install, stack = os.path.join(tmp, "install"), os.path.join(tmp, "stack")
+    os.makedirs(os.path.join(install, "bin"))
+    open(os.path.join(install, "bin", "toy-mcp"), "w").close()
+    os.makedirs(os.path.join(stack, "config"))
+    with open(os.path.join(stack, "config", "mcp-registry.json"), "w", encoding="utf-8") as fh:
+        json.dump({"servers": {"far": {"command": "far-mcp"}, "toy": {"command": "toy-mcp"}}}, fh)
+    searched, keep = [], lib.STACK
+    lib.STACK = stack
+    try:
+        got = (toolchain.lost_program(install, searched.append), searched)  # append answers None: on no PATH folder
+    finally:
+        lib.STACK = keep
+    expected = (("toy-mcp", os.path.join(install, "bin")), ["toy-mcp"])
+    return [] if got == expected else ["lost program, PATH searched for = %r, want %r" % (got, expected)]
+
+
+def utf8_case():
+    """What mise and git print is read as UTF-8, whatever the code page of the system is (a home folder with a non-ASCII name), and a byte
+    that is none does not stop the command. Red before: "tool_run of UTF-8 bytes = 'UnicodeDecodeError: invalid start byte'"."""
+    try:
+        got = toolchain.tool_run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'Jos\\xc3\\xa9 \\x81')"], 60)[:2]
+    except UnicodeDecodeError as e:
+        got = "UnicodeDecodeError: %s" % e.reason
+    return [] if got == (0, "Jos\u00e9 \ufffd") else ["tool_run of UTF-8 bytes = %s" % ascii(got)]
+
+
 def empty_list_case():
     """A manifest that pins nothing (only a note, as `plasma plugin remove` leaves it) is a SKIP `NOT RUN, NOT ARMED` with exit 0, as no
     file is. What a mise file of plasma's still pins from before is a FAIL that --fix mends. Seen failing first: "a list with only a note = ('FAIL',
@@ -324,7 +354,8 @@ def toy_settings(tmp, agy=False):
 toy_settings(sandbox.mkdtemp("toolchain-settings-"))
 windows_interpreter_case()
 windows_case()
-failures = named_python_case() + pip_folder_case() + nothing_to_ask_case() + pip_command_case() + server_program_case() + empty_list_case()
+failures = (named_python_case() + pip_folder_case() + nothing_to_ask_case() + pip_command_case() + server_program_case() + path_search_case()
+            + utf8_case() + empty_list_case())
 if sys.platform == "win32":
     for msg in failures:
         print("FAIL", msg)
@@ -573,38 +604,6 @@ def render_cases():
     want("render_pips = the golden text", toolchain.render_pips(DOC["pip"]), PIP_GOLDEN)
 
 
-GRAPH = {"name": "pipx:graphifyy", "version": "0.9.93", "why": "w", "when": {"gsd_default": "graphify.enabled"}}
-
-
-def removed_when_cases(tmp):
-    """The condition `gsd_default` of a tool's `when` is gone: an entry that carries it (config/toolchain.json is the user's
-    own file, and an old copy of the template had one) is a manifest error, ONE `FAIL toolchain` line that names the entry and
-    says what to do (remove it, or use `integration`), never a traceback, and --fix installs and writes nothing. An entry
-    with an `integration` condition is still valid. Seen failing against the code that still knew the condition:
-    "when: gsd_default = (exit, FAIL lines, ...) = (0, 0, ...), want (1, 1, ...)" (the entry was accepted: with its default
-    off it was a SKIP row and the file was green)."""
-    for i, bad in enumerate(({"gsd_default": "graphify.enabled"}, {"gsd_default": ""}, {"nope": "x"}, "graphify",
-                             {"gsd_default": "a", "x": 1})):
-        w = World(os.path.join(tmp, "gone%d" % i), dict(DOC, tools=DOC["tools"] + [dict(GRAPH, when=bad)]), ALL_TOOLS, ALL_PIP, files=None)
-        code, lines = w.run("toolchain", "--fix")
-        fails = [l for l in lines if l.startswith("FAIL")]
-        want("when %r = (exit, FAIL lines, names the entry, says what to do, no traceback, installs, file)" % (bad,),
-             (code, len(fails), all(s in fails[0] for s in ("pipx:graphifyy", "`when`", "or use `integration`")) if fails else None,
-              "Traceback" in "\n".join(lines), w.installs(), w.read(w.mise_file)), (1, 1, True, False, [], None))
-    # the same entry with an `integration` condition is valid: asked for while the integration is on, a SKIP while it is off
-    for on, level in ((True, "PASS"), (False, "SKIP")):
-        base = os.path.join(tmp, "kept%d" % on)
-        os.makedirs(base)
-        restore = toy_settings(base, agy=on)
-        try:
-            w = World(os.path.join(base, "world"), dict(DOC, tools=DOC["tools"] + [dict(GRAPH, when={"integration": "agy"})]),
-                      dict(ALL_TOOLS, **{"pipx:graphifyy": "0.9.93"}), ALL_PIP)
-            code, lines = w.run("toolchain")
-        finally:
-            restore()
-        want("an integration `when`, integration on=%s = (exit, level)" % on, (code, levels(lines).get("pipx:graphifyy") or line_of(lines, "pipx:graphifyy")[:4]), (0, level))
-
-
 AB ={"name": "aqua:toy-org/toy-browser", "version": "0.1.0", "why": "w", "when": {"integration": "agy"}}
 DOC_AB = {"tools": DOC["tools"] + [AB], "pip": DOC["pip"]}
 
@@ -659,7 +658,7 @@ def integration_when_cases(tmp):
 
     # a `when` that names no integration, or both kinds at once, is a manifest error, named
     for bad in ({"integration": "nosuch"}, {"integration": ""}, {"integration": 5},
-                {"integration": "agy", "gsd_default": "a"}):
+                {"integration": "agy", "x": 1}, "agy"):
         w, code, lines = run(dict(DOC_AB, tools=DOC["tools"] + [dict(AB, when=bad)]), True, "toolchain")
         want("integration when: a bad when %r = (exit, a FAIL naming `when`)" % (bad,),
              (code, any(l.startswith("FAIL") and "when" in l for l in lines)), (1, True))
@@ -946,9 +945,6 @@ def row_cases(tmp):
     w = world(dict(DOC, _doc="x", _why="y"), ALL_TOOLS, ALL_PIP)
     code, lines, installs = doctor(w)
     want("row, underscore keys are comments = (exit, level)", (code, [l[:4] for l in lines]), (0, ["PASS"]))
-    w = world(DOC, ALL_TOOLS, ALL_PIP)
-    code, lines, installs = doctor(w, FAKE_MISE_LS_FAIL="1")
-    want("row, mise ls fails = (exit, level)", (code, lines[0][:4]), (1, "FAIL"))
     # Nothing to install or write, yet the row holds names only, so it must name --fix, which prints why. Red before, each of the
     # five: the line went from "(checked ...)" straight to the pointer.
     for label, k, extra in (("mise is not on PATH", {"with_mise": False}, {}), ("mise ls fails", {}, {"FAKE_MISE_LS_FAIL": "1"}),
@@ -992,7 +988,6 @@ def main():
         file_cases(REAL, "this machine's")
     render_cases()
     check_cases(tmp)
-    removed_when_cases(tmp)
     integration_when_cases(tmp)
     python_cases(tmp)
     row_cases(tmp)
