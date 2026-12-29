@@ -544,8 +544,10 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
         binds += ["--ro-bind-try", ro, ro]
     # no bind of any credentials file, and no --clearenv/--setenv: bwrap passes the caller's environment on, token variable included
     # a read-only mount does not stop a connection to a socket, and through these a program starts outside the sandbox: the session
-    # bus (systemd) and, under WSL, the interop sockets (Windows programs)
+    # bus (systemd), the Docker daemon and, under WSL, the interop sockets (Windows programs)
     sockets = [x for d in ("/run/user", "/run/WSL") if os.path.isdir(d) for x in ("--tmpfs", d)]
+    if os.path.exists("/run/docker.sock"):
+        sockets += ["--ro-bind", "/dev/null", "/run/docker.sock"]
     return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + sockets
             + binds + ["--unshare-pid", "--die-with-parent", "--chdir", work, "--"] + cmd)
 

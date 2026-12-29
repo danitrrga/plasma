@@ -249,6 +249,27 @@ def test_session_bus_is_hidden():
             want("/run/user is covered" if there else "control, no /run/user on the machine: nothing covers it", covered, there)
 
 
+def hidden(argv, path):
+    """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
+    a, state = box(argv), False
+    for i, x in enumerate(a):
+        if x in ("--tmpfs", "--ro-bind", "--ro-bind-try", "--bind"):
+            src, dst = (None, a[i + 1]) if x == "--tmpfs" else (a[i + 1], a[i + 2])
+            if path == dst or path.startswith(dst.rstrip("/") + "/"):
+                state = src in (None, "/dev/null")
+    return state
+
+
+def test_docker_socket_is_hidden():
+    """A client of the Docker socket can have the daemon start a container outside the sandbox. Red before the change:
+    "/run/docker.sock is hidden = False, want True"."""
+    exists = os.path.exists
+    with toy() as t:
+        with patched(os.path, "exists", lambda p: p == "/run/docker.sock" or exists(p)):
+            argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
+        want("/run/docker.sock is hidden", hidden(argv, "/run/docker.sock"), True)
+
+
 def test_toy_worlds_and_records_are_private():
     """auto_mode's folder of toy worlds is its own, and what the harness stores of a session is the user's alone. Red before the
     change: "the folder of the worlds ends in random characters = False, want True", "the folder of the worlds is closed to
