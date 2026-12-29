@@ -106,7 +106,9 @@ Known limits:
     substitution in one; the folder `env -C` or `sudo -D` moves to; a `cd` behind a shell
     keyword (`then cd x`); git acting on the main checkout (`git -C <main> reset --hard`, and
     `checkout`, `commit` or `stash` there; `git --work-tree=`); a target that starts with a
-    variable set outside the command; `find -exec`; and a `cd` in an earlier Bash call when
+    variable set outside the command; where a command's output points (other than pwd and
+    mktemp, a target that starts with one is judged as a name in the folder it is written from,
+    so only a `cd` outside refuses it); `find -exec`; and a `cd` in an earlier Bash call when
     the harness keeps the shell's directory. Claude Code resets a subagent's directory between
     calls, and refuses git commands aimed outside an isolated worktree on its own. A text guard
     cannot close these: real containment requires an OS sandbox.
@@ -936,7 +938,9 @@ def walk(cmd, base, env, visit):
     def value(m):
         kind, body = subs[int(m.group(1))]
         walk(body, base, dict(env), visit)
-        v = substitution_value(body, base, env) if kind in "$`" else None
+        if kind in "<>":
+            return "/dev/fd/63"   # what the shell puts there: a pipe, no file
+        v = substitution_value(body, base, env)
         return UNREAD if v is None else v
     for seg in split_unquoted(code, SEGMENT_SPLIT):
         seg = seg.lstrip()
@@ -1163,6 +1167,8 @@ def check_shell(cmd, cwd, wt):
     def visit(part, base, env):
         # Containment only inside a worktree; placement everywhere, for this repo only.
         for t in write_targets(part) if wt else []:
+            if t.startswith(UNREAD):   # a command's output: a name in the folder it is written from, so a cd outside counts
+                t = "./<output>" + t[len(UNREAD):]
             t2 = expand(t, env)
             why = outside_reason(t2, base, wt) if t2 is not None else None
             if why:

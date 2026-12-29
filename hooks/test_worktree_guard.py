@@ -399,6 +399,10 @@ WT_BLOCK = [
     bash("env --split-string='rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
     # $(pwd) in inline code follows a tracked cd: the twin of the $(pwd) rows in WT_ALLOW.
     bash("cd %s && python3 -c \"open('$(pwd)/x','w')\"" % MAIN) + ("interpreter write: %s/x " % MAIN,),
+    # A command's output as a target is a name in the folder it is written from (red before: "SHOULD BLOCK but rc=0").
+    bash("cd %s && touch $(date +%%F).log" % MAIN) + ("outside this worktree",),
+    bash("cd %s && echo x > $(date +%%F).log" % MAIN) + ("outside this worktree",),
+    bash("cd %s && rm $(git ls-files x)" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -629,6 +633,9 @@ WT_ALLOW = [
     # write: /out.txt resolves to ...").
     bash("python3 -c \"open('$(pwd)/out.txt','w').write('x')\""),
     bash("node -e \"require('fs').writeFileSync('`pwd`/o','x')\""),
+    # A command's output written from inside the worktree, and a process substitution, which is a pipe and no file.
+    bash("touch $(date +%%F).log && echo x > `date +%%F`.log && rm $(cat %s/list)" % MAIN),
+    bash("cd %s && git log | tee >(head -1) && make > >(cat)" % MAIN),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
