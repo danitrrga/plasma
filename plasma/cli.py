@@ -1961,8 +1961,7 @@ def offline_merge(mod):
     """mod.pr_list and mod.default_branch answering from local git alone, so the dry-run's own rules run with no `gh` call: a branch is
     merged when its HEAD is an ancestor of origin/<default> and the branch has a commit of its own (a fresh branch is not)."""
     def base_of(path):
-        rc, out, _ = mod.run(["git", "-C", path, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
-        return out.strip()[len("origin/"):] if rc == 0 and out.strip().startswith("origin/") else None
+        return plugins.ref_branch(path, "refs/remotes/origin/HEAD", "refs/remotes/origin/")
 
     def default_branch(path, repo):
         return base_of(path) or "?no origin/HEAD, so no local default branch"
@@ -1972,7 +1971,7 @@ def offline_merge(mod):
         if state != "merged" or not base or branch == base:  # the default branch itself is merged into itself: nothing to remove
             return []
         rc, head, _ = mod.run(["git", "-C", path, "rev-parse", "HEAD"])
-        if rc or mod.run(["git", "-C", path, "merge-base", "--is-ancestor", "HEAD", "origin/" + base])[0]:
+        if rc or mod.run(["git", "-C", path, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" + base])[0]:
             return []
         rc, log, _ = mod.run(["git", "-C", path, "reflog", "show", "--format=%gs", "refs/heads/" + branch])
         if rc == 0 and len(log.splitlines()) == 1 and log.startswith("branch: Created from"):

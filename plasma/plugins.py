@@ -338,12 +338,16 @@ def setup_commands(name, project):
     return [c.replace("<PROJECT>", project).replace(TOKEN, lib.portable(folder(name))) for c in spec["setup"]] if spec else []
 
 
+def ref_branch(ppath, ref, prefix):
+    """The branch the symbolic ref `ref` names, `prefix` taken off its whole name; None where git cannot say. Not `--short`: git's short
+    name is longer beside another ref of that name (a local branch `origin/main`, a tag `main`)."""
+    full = lib._git_out(ppath, "symbolic-ref", ref) or ""
+    return full[len(prefix):] if full.startswith(prefix) else None
+
+
 def _default_branch(ppath):
     """origin/HEAD's branch; else the checkout's own; None where git cannot say (no repository, detached HEAD)."""
-    ref = lib._git_out(ppath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    if ref:
-        return ref.split("/", 1)[1] if "/" in ref else ref
-    return lib._git_out(ppath, "symbolic-ref", "--short", "HEAD") or None
+    return ref_branch(ppath, "refs/remotes/origin/HEAD", "refs/remotes/origin/") or ref_branch(ppath, "HEAD", "refs/heads/")
 
 
 def _table(plugin):

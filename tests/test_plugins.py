@@ -526,6 +526,19 @@ check("plasma sync writes the permissions file's rule", "Bash(rich-tool run:*)" 
 check("plasma sync writes the ignore block naming the settings file", ".claude/rich.json" in (lib.read_text(os.path.join(TOY, "proj-rp", ".gitignore")) or ""), buf.getvalue()[-500:])
 check("setup commands carry the project's name", plugins.setup_commands("rich", "rp")[0] == "rich-tool init rp", plugins.setup_commands("rich", "rp"))
 
+# The default branch is the ref's whole name less its prefix: git's short name is longer beside a tag of the checkout's branch, or a local
+# branch `origin/main`. Red on the base: "FAIL the checkout's own branch beside a tag of its name -- heads/trunk" and "FAIL origin/HEAD's
+# branch beside a local branch of its short name -- origin/main".
+amb = os.path.join(TOY, "ambiguous")
+os.makedirs(amb)
+for args in (("init", "-q", "-b", "trunk"), ("commit", "-q", "--allow-empty", "-m", "init"), ("tag", "trunk")):
+    sandbox.git(amb, *args)
+check("the checkout's own branch beside a tag of its name", plugins._default_branch(amb) == "trunk", plugins._default_branch(amb))
+for args in (("update-ref", "refs/remotes/origin/main", "HEAD"), ("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"),
+             ("branch", "origin/main", "refs/heads/trunk")):
+    sandbox.git(amb, *args)
+check("origin/HEAD's branch beside a local branch of its short name", plugins._default_branch(amb) == "main", plugins._default_branch(amb))
+
 # A link inside the project that leads out of it: the settings file is not written there, no ignore block is made for it, and the line says
 # where it resolves to. Seen failing when only the file itself was looked at:
 # "FAIL the folder leads out of the project: the plugin's line says where --    plugin rich -> .../proj-outfolder/.claude/rich.json (updated)".
