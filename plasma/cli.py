@@ -1166,7 +1166,8 @@ def codex_hooks_row():
     entry of the wrong shape where the check looks: with the switch false every entry, with it true only
     the events plasma has a row for (reconcile repairs those, and leaves a foreign event's entries alone, as the
     writer does). Never a PASS over what was not looked at; SKIP while codex is off (the
-    `codex leftovers` row looks then), and with the switch true while no row lists codex."""
+    `codex leftovers` row looks then), and with the switch true while no row lists codex.
+    A file that is right is then put to Codex (_codex_runs): only its own answer makes the PASS."""
     if not lib.on("codex"):
         return lib.Result("SKIP", "codex hooks", NOT_ARMED + "codex is off in config/plasma.json")
     from plasma import hooks  # not at import: it reads config/plasma.json
@@ -1185,7 +1186,7 @@ def codex_hooks_row():
     if lib.codex_harness():
         if not n:
             return lib.Result("SKIP", "codex hooks", NOT_ARMED + "codex_harness is true but no hook row lists codex")
-        return lib.Result("PASS", "codex hooks", "codex_harness is true, and %s holds all %d row(s) plasma writes there" % (where, n))
+        return _codex_runs("codex_harness is true, and %s holds all %d row(s) plasma writes there" % (where, n))
     entries, bad = lib.hook_entries(doc)
     if bad:
         return lib.Result("FAIL", "codex hooks", "%s has %d entr%s of the wrong shape, so what it holds was not checked"
@@ -1194,8 +1195,30 @@ def codex_hooks_row():
     found = ["%s %s" % (event, lib.hook_line(hook)) for event, _, _, hook in entries if lib.hook_line(hook) in ours]
     if found:
         return lib.Result("FAIL", "codex hooks", "%s still holds %d hook(s) plasma wrote: %s" % (where, len(found), "; ".join(found)))
-    return lib.Result("PASS", "codex hooks", "%d entr%s in %s, plasma's is the hook for sensitive files alone (approve it once in Codex, with /hooks)"
-                      % (len(entries), "y" if len(entries) == 1 else "ies", where))
+    return _codex_runs("%d entr%s in %s, plasma's is the hook for sensitive files alone" % (len(entries), "y" if len(entries) == 1 else "ies", where))
+
+
+def _codex_runs(held):
+    """The `codex hooks` row over a right file (`held` says what it holds): PASS only when Codex itself says it runs every row plasma
+    writes there. The approval is the person's, so plasma writes none."""
+    from plasma import hooks  # not at import: it reads config/plasma.json
+    listed, why = adapters.get("codex").listed_hooks()
+    if why:
+        return lib.Result("SKIP", "codex hooks", NOT_ARMED + "%s, so Codex did not say whether it runs plasma's hooks (%s)" % (why, held))
+    rows, owed, absent = hooks.rows_for(hooks.CODEX), [], False
+    for event, cmd, _, marker, _, _ in rows:
+        forms = hooks.codex_hook_fields(cmd).values()  # Codex lists `commandWindows` on Windows, `command` elsewhere
+        mine = [h for h in listed if h.get("command") in forms and h.get("source") != "project"]  # a project's file runs there alone
+        if any(h.get("enabled", True) and h["trustStatus"] in ("trusted", "managed") for h in mine):
+            continue
+        absent = absent or not mine
+        state = "not there" if not mine else "turned off" if not mine[0].get("enabled", True) else mine[0]["trustStatus"]
+        owed.append("%s %s is %s" % (event, marker, state))
+    if not owed:
+        return lib.Result("PASS", "codex hooks", "%s; Codex says it runs all %d of plasma's" % (held, len(rows)))
+    copy_due = ("Orca copies it into this home at its next start of an agent; then "
+                if absent and lib.orca_codex_home(os.environ.get("CODEX_HOME")) else "")
+    return lib.Result("WARN", "codex hooks", "Codex does not run: %s -- %sapprove it with /hooks in Codex" % ("; ".join(owed), copy_due))
 
 
 def sensitive_row():
