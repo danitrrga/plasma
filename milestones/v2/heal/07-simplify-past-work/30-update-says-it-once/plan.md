@@ -70,6 +70,7 @@ The ids are those of the two files named in `context.md`: `code-2` is the second
 8. pony-1: PATH is searched only for a program npm has put aside.
 9. pony-6: the setting no code reads leaves the example and the site.
 10. pony-7: the cases for a tool that has left go.
+11. From the review of pull request 617: `update.md` says to take the option for one urgent version out again afterwards, since that tool waits for nothing as long as it is there. The three lines in `tests/test_toolchain.py` that repeat a case of the loop below them go.
 
 ## Size
-10 small commits.
+11 small commits.
