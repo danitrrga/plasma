@@ -209,6 +209,17 @@ def stub_systemctl(bin_dir, log):
     return bin_dir
 
 
+def stub_codex(bin_dir):
+    """A codex that ends without an answer, in `bin_dir` (bare_env's, so it goes first on PATH): `plasma doctor` asks `codex app-server`
+    about its hooks, and a toy run must not start the machine's own, which on Windows reads the account's real home whatever HOME says."""
+    os.makedirs(bin_dir, exist_ok=True)
+    p = os.path.join(bin_dir, "codex.cmd" if os.name == "nt" else "codex")
+    with open(p, "w") as f:
+        f.write("@exit /b 1\n" if os.name == "nt" else "#!/bin/sh\nexit 1\n")
+    os.chmod(p, 0o755)
+    return bin_dir
+
+
 CLAUDE_STUB = """#!%s
 import json, os, sys
 a = sys.argv[1:]

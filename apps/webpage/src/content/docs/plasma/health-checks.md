@@ -265,6 +265,8 @@ Runs in `plasma doctor`.
 
 Checks `~/.codex/hooks.json` so the hook for sensitive files is present, and Plasma's other hooks only when `codex_harness` is `true` (`SKIP` while Codex is off). Run `plasma sync --all --apply`, or fix `~/.codex/hooks.json` by hand if Codex's own file cannot be read.
 
+A right file is then put to Codex itself: the check passes only when Codex says it runs the hook. A `WARN` names a hook that is missing, untrusted, modified or turned off, and you approve it with `/hooks` in Codex. Without an answer from Codex it says `NOT RUN, NOT ARMED`.
+
 Example:
 
 ```text

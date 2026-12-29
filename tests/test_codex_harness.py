@@ -891,6 +891,166 @@ generate("left-registry", prepare=prep)
 check("a server gone from the registry: once taken out by hand, the row passes",
       owned.previous(config, part="codex")[0] == [] and leftovers_line()[0] == "PASS", leftovers_line())
 
+
+# 14. Orca gives each Codex account a home of its own, sets CODEX_HOME to it and writes its hooks.json anew from ~/.codex/hooks.json. So from
+# there plasma reads and writes ~/.codex, and the record forgets the file in the account's home without writing it.
+# Red on a3c891e7: "CODEX_HOME is a home of an account (slash /): plasma's Codex home -- '.../orca-data/codex-accounts/a1/home', want
+# '...\\home\\.codex'"; "a sync from a terminal of Orca: the row goes into ~/.codex/hooks.json -- ~/.codex/hooks.json exists False, line
+# '...\\codex-accounts\\a1\\home\\hooks.json -> appended PreToolUse hooks/sensitive_files.py [...]'"; "... the record names ~/.codex alone --
+# [the account's hooks.json and its .bak]".
+def in_env(codex_home, code):
+    """The output of `code`, run by a fresh Python that imports plasma with CODEX_HOME set to `codex_home`: lib reads it at import."""
+    prelude = ("import sys\nsys.path.insert(0, %r)\nfrom plasma import lib\nlib.SETTINGS = %r\nlib.may_write = lambda: (True, '')\n"
+               "from plasma import hooks\n" % (sandbox.PLASMA, lib.SETTINGS))
+    r = subprocess.run([sys.executable, "-c", prelude + code], env=dict(os.environ, CODEX_HOME=codex_home), capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else "exit %d: %s" % (r.returncode, r.stderr[-600:])
+
+
+world()
+ORCA = os.path.join(TOY, "orca-data")
+USUAL = os.path.join(HOME, ".codex")
+for label, tail, want in (("a home of an account", ("codex-accounts", "a1", "home"), USUAL),
+                          ("the home without an account", ("codex-runtime-home", "home"), USUAL),
+                          ("a home of a person's own", ("my-codex",), None),
+                          ("a folder beside Orca's", ("codex-runtime-home", "home-of-mine"), None)):
+    for slash in ("/", "\\"):
+        path = slash.join(ORCA.replace("\\", "/").split("/") + list(tail))
+        got = in_env(path, "print(lib.CODEX_HOME)")
+        check("CODEX_HOME is %s (slash %s): plasma's Codex home" % (label, slash), got == (want or path), "%r, want %r" % (got, want or path))
+
+account = os.path.join(ORCA, "codex-accounts", "a1", "home")
+theirs, mine = os.path.join(account, "hooks.json"), os.path.join(USUAL, "hooks.json")
+seed(theirs, '{"hooks": {}}')
+reset_hooks_file()
+old = owned.claim("hook", ["PreToolUse", "Bash", "old-command"], {"command": "old-command"}, "core")
+seed(owned.path(), json.dumps({"version": 1, "claims": {theirs: [old], theirs + ".bak": [dict(old, part="bak")]}}))
+check("an old record: no reader sees the account's file, so an uninstall before a sync leaves it alone",
+      not {theirs, theirs + ".bak"} & set(owned.load()[0]), sorted(owned.load()[0]))
+with open(theirs, "rb") as fh:
+    before = fh.read()
+line = in_env(account, "print(hooks.write_codex_hooks(lib.Ctx(True, None, True)))")
+check("a sync from a terminal of Orca: the row goes into ~/.codex/hooks.json",
+      os.path.exists(mine) and "sensitive_files.py" in read(mine), "~/.codex/hooks.json exists %s, line %r" % (os.path.exists(mine), line))
+with open(theirs, "rb") as fh:
+    check("a sync from a terminal of Orca: the account's hooks.json keeps its bytes", fh.read() == before, "line %r" % (line,))
+recorded = sorted(f for f in json.loads(read(owned.path()))["claims"] if os.path.basename(f).startswith("hooks.json"))
+check("a sync from a terminal of Orca: the record names ~/.codex alone", recorded == [mine], recorded)
+
+# 15. The doctor asks Codex (`codex app-server`, hooks/list, codex-cli 0.179.0) and passes only on a hook Codex will run. A stand-in program
+# answers: the real one is never started here.
+# Red on a3c891e7: "Codex answers untrusted: WARN -- ('PASS', \"1 entry in ~\\.codex\\hooks.json, plasma's is the hook for sensitive files
+# alone (approve it once in Codex, with /hooks)\", 0, 0)", the same PASS for modified, not there, turned off, a hanging codex and no codex.
+from plasma import cli  # noqa: E402
+
+ADAPTER = adapters.get("codex")
+FAKE_BIN, NO_BIN, ANSWER = os.path.join(TOY, "fake-bin"), os.path.join(TOY, "no-bin"), os.path.join(TOY, "answer.json")
+os.makedirs(FAKE_BIN)
+os.makedirs(NO_BIN)
+FAKE = '''import json, os, sys, time
+if sys.argv[1:] != ["app-server"]:
+    sys.exit("error: unrecognized subcommand")
+with open(os.environ["FAKE_CODEX_ANSWER"]) as fh:
+    answer = json.load(fh)
+initialized = False
+for line in sys.stdin:
+    msg = json.loads(line)
+    if answer == "hang":
+        continue
+    if msg.get("method") == "initialize":
+        initialized = True
+        print(json.dumps({"id": msg["id"], "result": {"userAgent": "fake/0.179.0"}}), flush=True)
+    elif msg.get("method") == "hooks/list":
+        print(json.dumps({"method": "remoteControl/status/changed", "params": {}}), flush=True)
+        print(json.dumps(dict(answer if initialized else {"error": {"message": "Not initialized"}}, id=msg["id"])), flush=True)
+if answer == "hang":
+    time.sleep(60)
+'''
+if os.name == "nt":
+    seed(os.path.join(FAKE_BIN, "fake.py"), FAKE)
+    seed(os.path.join(FAKE_BIN, "codex.cmd"), '@"%s" "%%~dp0fake.py" %%*\n' % sys.executable)
+else:
+    seed(os.path.join(FAKE_BIN, "codex"), "#!%s\n%s" % (sys.executable, FAKE))
+    os.chmod(os.path.join(FAKE_BIN, "codex"), 0o755)
+
+
+def listed(h, status="trusted", enabled=True, source="user", rows=None):
+    """The answer of hooks/list for the rows plasma writes for Codex: on Windows the real one reports `commandWindows`."""
+    key = "commandWindows" if os.name == "nt" else "command"
+    return {"result": {"data": [{"cwd": HOME, "warnings": [], "errors": [], "hooks": [
+        {"command": h.codex_hook_fields(r[1])[key], "handlerType": "command", "source": source, "enabled": enabled, "trustStatus": status}
+        for r in (h.rows_for(h.CODEX) if rows is None else rows)]}]}}
+
+
+def asked(answer, path=FAKE_BIN, codex_home=None):
+    """(level, detail, how many processes the row started, how many it left running) with the stand-in answering `answer`."""
+    seed(ANSWER, json.dumps(answer))
+    env = {"PATH": path, "FAKE_CODEX_ANSWER": ANSWER, "CODEX_HOME": codex_home}
+    old = {k: os.environ.get(k) for k in env}
+    procs, spawn = [], lib.sysutil.spawn_group
+
+    def recorded(*a, **k):
+        procs.append(spawn(*a, **k))
+        return procs[-1]
+
+    def put(values):
+        for k, v in values.items():
+            os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+    put(env)
+    lib.sysutil.spawn_group = recorded
+    try:
+        r = cli.codex_hooks_row()
+    except Exception as e:  # a crash is a red check, not a traceback
+        r = lib.Result("raised", "codex hooks", "%s: %s" % (type(e).__name__, e))
+    finally:
+        lib.sysutil.spawn_group = spawn
+        put(old)
+    left = [p for p in procs if p.poll() is None]
+    for p in left:
+        p.kill()
+    return r.level, r.detail, len(procs), len(left)
+
+
+h = world()
+reset_hooks_file()
+got = asked(listed(h))
+check("no hooks.json: FAIL, and Codex is not asked", got[0] == "FAIL" and got[2] == 0, got)
+run_hooks(h)
+for label, answer, level, says in (
+        ("trusted", listed(h), "PASS", ()),
+        ("managed", listed(h, "managed", source="system"), "PASS", ()),
+        ("untrusted", listed(h, "untrusted"), "WARN", ("untrusted", "/hooks")),
+        ("modified", listed(h, "modified"), "WARN", ("modified", "/hooks")),
+        ("no hook of plasma's", listed(h, rows=[]), "WARN", ("not there", "/hooks")),
+        ("trusted but turned off", listed(h, enabled=False), "WARN", ("turned off", "/hooks")),
+        ("trusted in a project's hooks.json alone", listed(h, source="project"), "WARN", ("not there",)),
+        ("an error, as from a Codex without hooks/list", {"error": {"message": "unknown method"}}, "SKIP", (lib.NOT_ARMED,)),
+        ("a status plasma does not know", listed(h, "pending"), "SKIP", (lib.NOT_ARMED,))):
+    got = asked(answer)
+    check("Codex answers %s: %s" % (label, level),
+          got[0] == level and all(s in got[1] for s in says) and got[2:] == (1, 0) and "Orca" not in got[1], got)
+got = asked(listed(h, rows=[]), codex_home=account)
+check("not there, in a home of Orca: WARN that Orca copies it at its next start of an agent",
+      got[0] == "WARN" and "Orca copies it" in got[1], got)
+got = asked(listed(h), path=NO_BIN)
+check("no codex on PATH: NOT RUN", got[0] == "SKIP" and lib.NOT_ARMED in got[1] and "PATH" in got[1] and got[2] == 0, got)
+ADAPTER.ASK_TIMEOUT_S = 1
+got = asked("hang")
+ADAPTER.ASK_TIMEOUT_S = 10
+check("a codex that does not answer: NOT RUN, and the process is ended",
+      got[0] == "SKIP" and lib.NOT_ARMED in got[1] and "no answer" in got[1] and got[2:] == (1, 0), got)
+
+h = world(harness=True)
+reset_hooks_file()
+run_hooks(h)
+rows = h.rows_for(h.CODEX)
+got = asked(listed(h))
+check("codex_harness true, every row trusted (control: more than one row): PASS", len(rows) > 1 and got[0] == "PASS", (len(rows), got))
+half = listed(h)
+next(x for x in half["result"]["data"][0]["hooks"] if "codex_row.py" in x["command"])["trustStatus"] = "untrusted"
+got = asked(half)
+check("codex_harness true, one row untrusted: WARN that names it alone",
+      got[0] == "WARN" and "codex_row.py" in got[1] and "sensitive_files.py" not in got[1], got)
+
 failed = bool(failures)
 for f in failures:
     print("FAIL", f)
