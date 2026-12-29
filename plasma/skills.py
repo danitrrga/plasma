@@ -1127,7 +1127,7 @@ def _mirror(ctx, prof, refused, missing):
     # A skill is a directory holding a SKILL.md. This skips the loose notes that sit beside
     # them (README-VENDOR-POLICY.md, AUDIT-SYNTHESIS.md) and any
     # half-made directory that would show up in Codex's listing as a broken entry.
-    own = sorted(skill_dirs(src)) if os.path.isdir(src) else []
+    own = sorted(skill_dirs(src))
     plasma_skills = os.path.join(lib.STACK, "skills")
     extras = project_extra_skills(prof, plasma_skills=plasma_skills)
     # {name: (link target string, resolved source path for sysutil.same)}
@@ -1136,7 +1136,7 @@ def _mirror(ctx, prof, refused, missing):
         target = _extra_link(name, plasma_skills)
         wanted[name] = (target, target)
     # The plugins the project lists: their skills live in the plugin's folder, not in skills/, so no skills_keep names them.
-    mine = set(wanted) | set(leaves(plasma_skills)[0]) if os.path.isdir(plasma_skills) else set(wanted)
+    mine = set(wanted) | set(leaves(plasma_skills)[0])
     plugin_wanted, plugin_lost, refused_now, missing_now = plugin_skills_for_codex(prof, mine)
     refused.extend(refused_now)
     missing.extend(missing_now)
@@ -1165,12 +1165,10 @@ def _mirror(ctx, prof, refused, missing):
         ignored, gi = lib.ensure_ignored(ctx.apply, ppath, ".agents/", lib.repo_owns_tracked_files(prof))
         if not ignored:
             return "   ! codex sees project skills -> %s NOT linked%s" % (lib.short(dst), gi)
-    if wanted or os.path.isdir(dst):
-        owned.claim_ignore_line(ctx.apply, ppath, ".agents/", gi, lib.repo_owns_tracked_files(prof), "skills",
-                                prof.get("project") or "")
+    owned.claim_ignore_line(ctx.apply, ppath, ".agents/", gi, lib.repo_owns_tracked_files(prof), "skills", prof.get("project") or "")
     created, repointed, pruned, blocked, failed = [], [], [], [], []
     dev_mode_err = None
-    existing = set(os.listdir(dst)) if (os.path.isdir(dst) and not os.path.islink(dst)) else set()
+    existing = set(os.listdir(dst)) if os.path.isdir(dst) else set()  # a link here is refused above
 
     for name in sorted(wanted):
         want, resolve_want = wanted[name]
@@ -1239,7 +1237,7 @@ def _mirror(ctx, prof, refused, missing):
 
     if dev_mode_err is not None:
         return "   ! codex sees project skills -> %s NOT linked (%s)" % (lib.short(dst), dev_mode_err)
-    if not wanted and not pruned and not blocked and not failed:
+    if not wanted and not pruned and not failed:  # only a wanted name is ever blocked
         return ""
     parts = []
     if created:
