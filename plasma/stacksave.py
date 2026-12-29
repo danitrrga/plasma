@@ -317,8 +317,8 @@ def _scan(paths, say):
                 fh.write(data[p])
         listed = set()
         with contextlib.suppress(OSError):
-            shutil.copyfile(os.path.join(lib.STACK, ".gitleaksignore"), os.path.join(files, ".gitleaksignore"))
-            with open(os.path.join(files, ".gitleaksignore"), encoding="utf-8", errors="replace") as fh:
+            shutil.copyfile(os.path.join(lib.STACK, ".gitleaksignore"), os.path.join(room, ".gitleaksignore"))  # outside what is scanned
+            with open(os.path.join(room, ".gitleaksignore"), encoding="utf-8", errors="replace") as fh:
                 listed = {line.strip() for line in fh}
         rules = os.path.join(room, "rules.toml")
         with open(rules, "wb") as fh:
@@ -339,7 +339,7 @@ def _scan(paths, say):
                 raise Unsaved("%s: gitleaks did not finish, so no secret was looked for" % _names(present))
             return findings
 
-        for found in looked(["dir", ".", "--gitleaks-ignore-path", "."], files):
+        for found in looked(["dir", ".", "--gitleaks-ignore-path", room], files):
             name = found["File"].replace("\\", "/")
             hits.setdefault(name, {})["%s:%s:%d" % (name, found["RuleID"], found["StartLine"])] = found["RuleID"]
         # `dir` passes some files over by their name (a lockfile): their text once more, as githooks/gitleaks.sh does, with a blank

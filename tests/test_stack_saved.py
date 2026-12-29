@@ -759,6 +759,11 @@ code, out = run({"config/b.json": "2\n"})
 del os.environ["GIT_DIR"]
 check("S1: protected under a foreign GIT_DIR", (w.head() == before, "in pull request" in out), (True, True))
 
+# S6: a .gitleaksignore that itself holds a token-shaped line does not break saving.
+w = World(files={".gitleaksignore": "# %s\n" % TOKEN})
+code, out = run({"config/b.json": "2\n"})
+check("S6: saved beside such a .gitleaksignore", out, "saved  config/b.json (committed and pushed)")
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
