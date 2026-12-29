@@ -849,7 +849,12 @@ def put(path, doc, private=False):
 
 def test_each_step(agy):
     """What each step writes, takes out and prints in a toy home, with each file's mode and `.bak`: it passed on the code that wrote
-    each step three to five times."""
+    each step three to five times. Seen red with one shared helper dropping a call's mode and backup:
+      agy._put without them: "steps: only the deny file is the user's alone, and no new file has a .bak -- [(False, False),
+        (False, False), (False, False), (False, False)]", "steps: hooks.json keeps its mode and a .bak of the same mode --
+        (['mine', 'plasma-guard'], False, False)";
+      agy._write_or_remove without them: "steps (off): the linked hooks.json keeps its mode -- ...linked-1.json", "steps (off): the
+        other server stays, in a file of the user's alone, and the .bak goes -- ... ({'mcpServers': ...}, False, False)"."""
     umask = os.umask(0o022)  # POSIX: a file written with no mode is 0644 whatever this machine's umask is
     gem = os.path.join(HOME, ".gemini")
 
@@ -939,7 +944,8 @@ def test_each_step(agy):
 
     # agy off, beside another's content
     for p in (hooks_f, deny_f):
-        os.remove(p + ".bak")
+        if os.path.exists(p + ".bak"):  # there, unless the step above already failed: its check says so
+            os.remove(p + ".bak")
     put(deny_f, json.loads(read(deny_f)))
     for p in (skills_f, plug_f):
         sysutil.make_private(p)

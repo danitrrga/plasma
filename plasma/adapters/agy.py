@@ -105,6 +105,44 @@ def _same_path(a, b):
         return _norm_slash(a).rstrip("/").lower() == _norm_slash(b).rstrip("/").lower()
 
 
+def _claimed(path, kind, *under, part="agy"):
+    """The last step of the `at` of each claim of `kind` that `part` holds on `path` right under the keys `under`."""
+    prev, _ = owned.previous(path, part=part)
+    return [c["at"][-1] for c in prev if c.get("kind") == kind and c.get("at", [])[:-1] == list(under)]
+
+
+def _put(ctx, path, doc, **write):
+    """Write `doc` to a file that does not hold it, when the run applies, as `write` says (write_json's mode and backup); the word for
+    the file's state."""
+    existed = os.path.exists(path)
+    changed = not lib.holds(path, lib.dumps(doc) + "\n")
+    if ctx.apply and changed:
+        lib.write_json(path, doc, newline=True, **write)
+    if not changed:
+        return "already current"
+    if ctx.apply:
+        return "updated" if existed else "created"
+    return "would update" if existed else "would create"
+
+
+def _set_or_drop(doc, key, left):
+    """doc[key] is `left`, and goes when nothing is left."""
+    if left:
+        doc[key] = left
+    else:
+        doc.pop(key, None)
+
+
+def _write_or_remove(path, doc, part="agy", **write):
+    """A file plasma shares, once its part is out: `doc` is written, or the file goes when nothing is left (a link stays, holding {}).
+    Plasma's claims on it are forgotten."""
+    if doc or os.path.islink(path):
+        lib.write_json(path, doc, newline=True, **write)
+    else:
+        lib.unlink(path)
+    owned.record(path, [], True, part=part)
+
+
 # -------------------------------------------------------------------------------------- 1. Global skills.json
 
 def _common_skills():
@@ -125,15 +163,14 @@ def _plasma_skills_path():
     return _norm_slash(os.path.realpath(os.path.join(lib.STACK, "skills")))
 
 
-def _claimed_entry_paths(path):
-    prev, _ = owned.previous(path, part="agy")
-    out = []
-    for c in prev:
-        if c.get("kind") == "item" and len(c.get("at", [])) == 2 and c["at"][0] == "entries":
-            item = c["at"][1]
-            if isinstance(item, dict) and isinstance(item.get("path"), str):
-                out.append(item["path"])
-    return out
+def _our_skills_paths(path):
+    """The paths of skills.json entries that are plasma's: its skills/ now, and each it claimed before."""
+    return [_plasma_skills_path()] + [i["path"] for i in _claimed(path, "item", "entries")
+                                      if isinstance(i, dict) and isinstance(i.get("path"), str)]
+
+
+def _is_at(entry, paths):
+    return isinstance(entry, dict) and any(_same_path(entry.get("path", ""), p) for p in paths)
 
 
 def sync_skills(ctx):
@@ -147,12 +184,12 @@ def sync_skills(ctx):
     entries = list(entries) if isinstance(entries, list) else []
     target = _plasma_skills_path()
     want = {"path": target, "include_only": _common_skills()}
-    owned_paths = [target] + _claimed_entry_paths(path)
+    ours = _our_skills_paths(path)
 
     new_entries = []
     replaced = False
     for e in entries:
-        if isinstance(e, dict) and any(_same_path(e.get("path", ""), p) for p in owned_paths):
+        if _is_at(e, ours):
             if not replaced:
                 new_entries.append(want)
                 replaced = True
@@ -161,15 +198,8 @@ def sync_skills(ctx):
     if not replaced:
         new_entries.append(want)
 
-    new_doc = dict(doc, entries=new_entries)
-    text = lib.dumps(new_doc) + "\n"
-    existed = os.path.exists(path)
-    changed = not lib.holds(path, text)
-    if ctx.apply and changed:
-        lib.write_json(path, new_doc, newline=True)
+    state = _put(ctx, path, dict(doc, entries=new_entries))
     owned.record(path, [owned.claim("item", ["entries", want], want, "agy")], ctx.apply, part="agy")
-    state = ("already current" if not changed else
-             (("updated" if existed else "created") if ctx.apply else ("would update" if existed else "would create")))
     return "   agy skills -> %s (%d common skill(s), %s)" % (short, len(want["include_only"]), state)
 
 
@@ -183,23 +213,14 @@ def drop_skills(ctx):
     entries = doc.get("entries")
     if not isinstance(entries, list):
         return None
-    owned_paths = [_plasma_skills_path()] + _claimed_entry_paths(path)
-    kept = [e for e in entries if not (isinstance(e, dict) and any(_same_path(e.get("path", ""), p) for p in owned_paths))]
+    ours = _our_skills_paths(path)
+    kept = [e for e in entries if not _is_at(e, ours)]
     if len(kept) == len(entries):
         return None
     new_doc = dict(doc)
-    if kept:
-        new_doc["entries"] = kept
-    else:
-        new_doc.pop("entries", None)
+    _set_or_drop(new_doc, "entries", kept)
     if ctx.apply:
-        if new_doc:
-            lib.write_json(path, new_doc, newline=True)
-        elif not os.path.islink(path):
-            lib.unlink(path)
-        else:
-            lib.write_json(path, {}, newline=True)
-        owned.record(path, [], True, part="agy")
+        _write_or_remove(path, new_doc)
     return "   agy skills -> %s (%s plasma entry)" % (short, "removed" if ctx.apply else "would remove")
 
 
@@ -238,16 +259,8 @@ def sync_hooks(ctx):
     short = lib.short(path)
     doc = lib.read_owned(path)
     want = _hook_spec()
-    new_doc = dict(doc)
-    new_doc[HOOK_NAME] = want
-    text = lib.dumps(new_doc) + "\n"
-    existed = os.path.exists(path)
-    changed = not lib.holds(path, text)
-    if ctx.apply and changed:
-        lib.write_json(path, new_doc, mode="keep" if existed else None, backup=True, newline=True)
+    state = _put(ctx, path, {**doc, HOOK_NAME: want}, mode="keep" if os.path.exists(path) else None, backup=True)
     owned.record(path, [owned.claim("key", [HOOK_NAME], want, "agy")], ctx.apply, part="agy")
-    state = ("already current" if not changed else
-             (("updated" if existed else "created") if ctx.apply else ("would update" if existed else "would create")))
     return "   agy hooks -> %s (%s)" % (short, state)
 
 
@@ -262,13 +275,7 @@ def drop_hooks(ctx):
         return None
     new_doc = {k: v for k, v in doc.items() if k != HOOK_NAME}
     if ctx.apply:
-        if new_doc:
-            lib.write_json(path, new_doc, mode="keep", newline=True)
-        elif not os.path.islink(path):
-            lib.unlink(path)
-        else:
-            lib.write_json(path, {}, mode="keep", newline=True)
-        owned.record(path, [], True, part="agy")
+        _write_or_remove(path, new_doc, mode="keep")
     return "   agy hooks -> %s (%s %s)" % (short, "removed" if ctx.apply else "would remove", HOOK_NAME)
 
 
@@ -408,15 +415,8 @@ def sync_deny(ctx):
             new_deny.append(r)
 
     perms["deny"] = new_deny
-    new_doc = dict(doc, permissions=perms)
-    text = lib.dumps(new_doc) + "\n"
-    existed = os.path.exists(path)
-    changed = not lib.holds(path, text)
-    if ctx.apply and changed:
-        lib.write_json(path, new_doc, mode=0o600, backup=True, newline=True)
+    state = _put(ctx, path, dict(doc, permissions=perms), mode=0o600, backup=True)
     owned.record(path, now_claims, ctx.apply, part="agy")
-    state = ("already current" if not changed else
-             (("updated" if existed else "created") if ctx.apply else ("would update" if existed else "would create")))
     return "   agy deny -> %s (%d rules, %s)" % (short, len(rules), state)
 
 
@@ -430,25 +430,14 @@ def drop_deny(ctx):
     perms = doc.get("permissions")
     if not isinstance(perms, dict) or not isinstance(perms.get("deny"), list):
         return None
-    prev_claims, _ = owned.previous(path, part="agy")
-    claimed = {
-        c["at"][2] for c in prev_claims
-        if c["kind"] == "item" and len(c["at"]) == 3 and c["at"][:2] == ["permissions", "deny"]
-    }
-    ours = set(secret_deny_rules()) | claimed
+    ours = set(secret_deny_rules()) | set(_claimed(path, "item", "permissions", "deny"))
     kept = [r for r in perms["deny"] if r not in ours]
     if len(kept) == len(perms["deny"]):
         return None
     new_perms = dict(perms)
-    if kept:
-        new_perms["deny"] = kept
-    else:
-        new_perms.pop("deny", None)
+    _set_or_drop(new_perms, "deny", kept)
     new_doc = dict(doc)
-    if new_perms:
-        new_doc["permissions"] = new_perms
-    else:
-        new_doc.pop("permissions", None)
+    _set_or_drop(new_doc, "permissions", new_perms)
     if ctx.apply:
         lib.write_json(path, new_doc, mode=0o600, newline=True)
         owned.record(path, [], True, part="agy")
@@ -536,11 +525,7 @@ def _realpath_safe(ppath, path):
 
 
 def _claimed_mcp_keys(path):
-    prev, _ = owned.previous(path, part="agy")
-    return {
-        c["at"][1] for c in prev
-        if c.get("kind") == "key" and len(c.get("at", [])) == 2 and c["at"][0] == "mcpServers"
-    }
+    return set(_claimed(path, "key", "mcpServers"))
 
 
 def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
@@ -639,16 +624,9 @@ def drop_project_mcp(ctx, prof, registry):
         return "   agy mcp -> %s (%s)" % (short, bak_gone[2:]) if bak_gone else None
     removed = len(existing_ms) - len(kept_ms)
     new_doc = dict(doc)
-    if kept_ms:
-        new_doc["mcpServers"] = kept_ms
-    else:
-        new_doc.pop("mcpServers", None)
-    if ctx.apply:
-        if new_doc:
-            lib.write_json(path, new_doc, mode=0o600, backup=False, newline=True)
-        else:
-            lib.unlink(path)
-        owned.record(path, [], True, part="agy")
+    _set_or_drop(new_doc, "mcpServers", kept_ms)
+    if ctx.apply:  # never a link here (_realpath_safe), so an emptied file goes
+        _write_or_remove(path, new_doc, mode=0o600)
     return "   agy mcp -> %s (%s %d plasma server(s)%s)" % (short, "removed" if ctx.apply else "would remove", removed, bak_gone)
 
 
@@ -728,16 +706,6 @@ def agy_plugins_json():
 
 def agy_agents_dir():
     return os.path.join(lib.HOME, ".gemini", "config", "agents")
-
-
-def _agy_same_path(a, b):
-    from plasma import sysutil
-    if not isinstance(a, str) or not isinstance(b, str) or not a or not b:
-        return False
-    try:
-        return sysutil.same(a, b)
-    except ValueError:
-        return a.replace("\\", "/").rstrip("/").lower() == b.replace("\\", "/").rstrip("/").lower()
 
 
 def _agy_agents_unsafe():
@@ -835,23 +803,17 @@ def _is_managed_agy_agent(path):
 
 
 def _agy_claimed_plugin_entries(path):
-    prev, _ = owned.previous(path, part=AGY_PART)
-    out = []
-    for c in prev:
-        if c.get("kind") == "item" and len(c.get("at", [])) == 2 and c["at"][0] == "entries":
-            item = c["at"][1]
-            if isinstance(item, dict) and isinstance(item.get("path"), str):
-                out.append((item["path"], list(item.get("include_only") or [])))
-    return out
+    return [(i["path"], list(i.get("include_only") or [])) for i in _claimed(path, "item", "entries", part=AGY_PART)
+            if isinstance(i, dict) and isinstance(i.get("path"), str)]
 
 
 def _agy_entry_matches(entry, target_parent, plugin_name, claimed):
     if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
         return False
     inc = entry.get("include_only")
-    if target_parent and plugin_name and _agy_same_path(entry["path"], target_parent) and inc == [plugin_name]:
+    if target_parent and plugin_name and _same_path(entry["path"], target_parent) and inc == [plugin_name]:
         return True
-    return any(_agy_same_path(entry["path"], cp) and inc == cinc for cp, cinc in claimed)
+    return any(_same_path(entry["path"], cp) and inc == cinc for cp, cinc in claimed)
 
 
 
@@ -919,15 +881,8 @@ def sync_agy(ctx):
                 new_entries.append(wants[0])
                 placed.add(0)
         new_entries += [w for i, w in enumerate(wants) if i not in placed]
-        new_pdoc = dict(pdoc, entries=new_entries)
-        ptext = lib.dumps(new_pdoc) + "\n"
-        existed = os.path.exists(pfile)
-        changed = not lib.holds(pfile, ptext)
-        if ctx.apply and changed:
-            lib.write_json(pfile, new_pdoc, newline=True)
+        state = _put(ctx, pfile, dict(pdoc, entries=new_entries))
         owned.record(pfile, [owned.claim("item", ["entries", w], w, "agy") for w in wants], ctx.apply, part=AGY_PART)
-        state = ("already current" if not changed else
-                 (("updated" if existed else "created") if ctx.apply else ("would update" if existed else "would create")))
         out.append("   agy apex plugin -> %s (%s, %s)" % (pshort, ", ".join(active), state))
 
     # Translate agents from <plugin path>/agents/*.md -> ~/.gemini/config/agents/<name>.md
@@ -998,18 +953,9 @@ def drop_agy(ctx):
             kept = [e for e in entries if not _agy_entry_is_ours(e, targets, claimed)]
             if len(kept) != len(entries):
                 new_pdoc = dict(pdoc)
-                if kept:
-                    new_pdoc["entries"] = kept
-                else:
-                    new_pdoc.pop("entries", None)
+                _set_or_drop(new_pdoc, "entries", kept)
                 if ctx.apply:
-                    if new_pdoc:
-                        lib.write_json(pfile, new_pdoc, newline=True)
-                    elif not os.path.islink(pfile):
-                        lib.unlink(pfile)
-                    else:
-                        lib.write_json(pfile, {}, newline=True)
-                    owned.record(pfile, [], True, part=AGY_PART)
+                    _write_or_remove(pfile, new_pdoc, part=AGY_PART)
                 out.append("   agy apex plugin -> %s (%s)" % (pshort, "removed" if ctx.apply else "would remove"))
 
     dst_dir = agy_agents_dir()
@@ -1036,19 +982,12 @@ def uninstall_agy(run, scope):
         return n
     targets = _agy_targets()
     pfile = agy_plugins_json()
-    try:
-        pdoc = run.json(pfile)
-    except lib.Unreadable as e:
-        run.fail("%s could not be read (%s)" % (lib.short(pfile), e.reason))
-        pdoc = None
+    pdoc = _read(run, pfile)
     if isinstance(pdoc, dict) and isinstance(pdoc.get("entries"), list):
         claimed = _agy_claimed_plugin_entries(pfile)
         kept = [e for e in pdoc["entries"] if not _agy_entry_is_ours(e, targets, claimed)]
         if len(kept) != len(pdoc["entries"]):
-            if kept:
-                pdoc["entries"] = kept
-            else:
-                pdoc.pop("entries", None)
+            _set_or_drop(pdoc, "entries", kept)
             run.say("   %s -> %s apex plugin entry" % (lib.short(pfile), run.verb("remove")))
             n += 1
 
@@ -1297,6 +1236,15 @@ def doctor_rows():
 
 # -------------------------------------------------------------------------------------- 7. Uninstall
 
+def _read(run, path):
+    """run.json(path); None, after its failure line, for a file that cannot be read."""
+    try:
+        return run.json(path)
+    except lib.Unreadable as e:
+        run.fail("%s could not be read (%s)" % (lib.short(path), e.reason))
+        return None
+
+
 def uninstall(run, scope):
     """Take out plasma's by-construction Antigravity items in `scope`: skills.json entry, hooks.json entry,
     settings.json deny rules, per-project .agents/mcp_config.json registry keys, and framework apex entries."""
@@ -1305,29 +1253,18 @@ def uninstall(run, scope):
     if scope.has("whole", "agy"):
         # 1. skills.json
         sp = skills_json_path()
-        try:
-            sdoc = run.json(sp)
-        except lib.Unreadable as e:
-            run.fail("%s could not be read (%s)" % (lib.short(sp), e.reason))
-            sdoc = None
+        sdoc = _read(run, sp)
         if isinstance(sdoc, dict) and isinstance(sdoc.get("entries"), list):
-            owned_paths = [_plasma_skills_path()] + _claimed_entry_paths(sp)
-            kept = [e for e in sdoc["entries"] if not (isinstance(e, dict) and any(_same_path(e.get("path", ""), p) for p in owned_paths))]
+            ours = _our_skills_paths(sp)
+            kept = [e for e in sdoc["entries"] if not _is_at(e, ours)]
             if len(kept) != len(sdoc["entries"]):
-                if kept:
-                    sdoc["entries"] = kept
-                else:
-                    sdoc.pop("entries", None)
+                _set_or_drop(sdoc, "entries", kept)
                 run.say("   %s -> %s plasma skills entry" % (lib.short(sp), run.verb("remove")))
                 n += 1
 
         # 2. hooks.json
         hp = hooks_json_path()
-        try:
-            hdoc = run.json(hp)
-        except lib.Unreadable as e:
-            run.fail("%s could not be read (%s)" % (lib.short(hp), e.reason))
-            hdoc = None
+        hdoc = _read(run, hp)
         if isinstance(hdoc, dict) and HOOK_NAME in hdoc and not agy_claim_edited(hp, "agy", [HOOK_NAME], hdoc):
             del hdoc[HOOK_NAME]
             run.say("   %s -> %s %s" % (lib.short(hp), run.verb("remove"), HOOK_NAME))
@@ -1335,25 +1272,14 @@ def uninstall(run, scope):
 
         # 3. ~/.gemini/antigravity-cli/settings.json deny rules
         dp = cli_settings_path()
-        try:
-            ddoc = run.json(dp)
-        except lib.Unreadable as e:
-            run.fail("%s could not be read (%s)" % (lib.short(dp), e.reason))
-            ddoc = None
+        ddoc = _read(run, dp)
         if isinstance(ddoc, dict) and isinstance(ddoc.get("permissions"), dict) and isinstance(ddoc["permissions"].get("deny"), list):
-            prev_claims, _ = owned.previous(dp, part="agy")
-            ours = set(secret_deny_rules()) | {
-                c["at"][2] for c in prev_claims
-                if c["kind"] == "item" and len(c["at"]) == 3 and c["at"][:2] == ["permissions", "deny"]}
+            ours = set(secret_deny_rules()) | set(_claimed(dp, "item", "permissions", "deny"))
             before = ddoc["permissions"]["deny"]
             kept = [r for r in before if r not in ours]
             if len(kept) != len(before):
-                if kept:
-                    ddoc["permissions"]["deny"] = kept
-                else:
-                    ddoc["permissions"].pop("deny", None)
-                    if not ddoc["permissions"]:
-                        ddoc.pop("permissions", None)
+                _set_or_drop(ddoc["permissions"], "deny", kept)
+                _set_or_drop(ddoc, "permissions", ddoc["permissions"])
                 run.say("   %s -> %s %d deny rule(s)" % (lib.short(dp), run.verb("remove"), len(before) - len(kept)))
                 n += len(before) - len(kept)
 
@@ -1368,11 +1294,7 @@ def uninstall(run, scope):
             mp = project_mcp_path(pp)
             if not os.path.lexists(mp) or not _realpath_safe(pp, mp):
                 continue
-            try:
-                mdoc = run.json(mp)
-            except lib.Unreadable as e:
-                run.fail("%s could not be read (%s)" % (lib.short(mp), e.reason))
-                continue
+            mdoc = _read(run, mp)
             if isinstance(mdoc, dict) and isinstance(mdoc.get("mcpServers"), dict):
                 managed = reg_keys | _claimed_mcp_keys(mp)
                 # A server the claims step named "was edited, left in place" is the user's now.
