@@ -797,14 +797,16 @@ def cmd_report(a):
             score.setdefault((r["task"], r["arm"]), []).append(1.0 if r["passed"] else 0.0)
     invalid = {x: sum(1 for r in res if r["arm"] == x and r["invalid"]) for x in arms}
     man = read_json(os.path.join(a.out, "run.json")) if os.path.isfile(os.path.join(a.out, "run.json")) else {}
-    models = {x: sorted({r.get("model_id", "unknown") for r in res if r["arm"] == x}) for x in arms}
+    # an invalid job is scored nowhere, and one that never ran names no model: it must not set its arm apart
+    models = {x: sorted({r.get("model_id", "unknown") for r in res if r["arm"] == x and not r["invalid"]}) for x in arms}
+    named = "; ".join("%s=%s" % (x, "+".join(models[x]) or "-") for x in arms)
     print("skill-bench report: %d runs (%d invalid), %d tasks, arms %s, base %s"
           % (len(res), sum(invalid.values()), len({r["task"] for r in res}), ", ".join(arms), a.base))
-    print("  models: %s | alias %s | CLI %s%s" % ("; ".join("%s=%s" % (x, "+".join(models[x])) for x in arms), man.get("model_alias", "?"),
+    print("  models: %s | alias %s | CLI %s%s" % (named, man.get("model_alias", "?"),
                                                   ", ".join(man.get("cli_versions") or [man.get("cli_version", "?")]),
                                                   "" if man else " (no run.json: this directory predates the manifest)"))
-    if len({tuple(v) for v in models.values()}) > 1:
-        print("! arms ran on different models: %s" % "; ".join("%s=%s" % (x, "+".join(models[x])) for x in arms))
+    if len({tuple(v) for v in models.values() if v}) > 1:
+        print("! arms ran on different models: %s" % named)
         if not a.allow_mixed_models:
             print("  A difference between them would measure the model, not the skill. Re-run on one model, or pass --allow-mixed-models.")
             return 1

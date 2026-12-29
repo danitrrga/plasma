@@ -329,14 +329,17 @@ def test_token_from_the_secret_store():
 
 
 def test_report_with_a_job_that_has_no_field():
-    """A job that never got as far as its task's metadata has field None, and the report still ends. Red before the change:
-    "report: TypeError: '<' not supported between instances of 'str' and 'NoneType'" (the two can come the other way round)."""
+    """A job that never got as far as its task's metadata has field None and no model, and the report still ends and compares the
+    arms: that job is no other model. Red before the changes: "report: TypeError: '<' not supported between instances of 'str'
+    and 'NoneType'" (the two can come the other way round) and "report = 1, want 0"."""
     with toy() as t:
         out = os.path.join(t.tmp, "run")
         for task, arm, field in (("plain", "none", "f"), ("plain", "mine", "f"), ("own", "mine", None)):
-            put(os.path.join(out, task, arm, "1", "result.json"), json.dumps(
-                {"task": task, "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
-                 "field": field, "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}))
+            res = {"task": task, "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
+                   "field": field, "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}
+            if field:
+                res["model_id"] = "claude-x"
+            put(os.path.join(out, task, arm, "1", "result.json"), json.dumps(res))
         said = io.StringIO()
         args = types.SimpleNamespace(out=out, base="none", bootstrap=10, allow_mixed_models=False)
         with contextlib.redirect_stdout(said):
