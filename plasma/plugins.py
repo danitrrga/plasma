@@ -256,8 +256,7 @@ def cross(text, where):
 
 def _permission_rules(name, rel):
     """([the rules of the plugin's permissions file], None) or (None, why not). The file is read inside the plugin's folder and linted by
-    permission_errors (a rule that is too broad is refused); the roles each row names are the
-    plugin's own, so none is checked against a table of apex's."""
+    permission_errors (a rule that is too broad is refused)."""
     if rel is None:
         return [], None
     why = _script_error(name, rel)
@@ -266,9 +265,7 @@ def _permission_rules(name, rel):
     doc, err = lib.json_or_error(os.path.join(os.path.realpath(folder(name)), rel))
     if err is not None:
         return None, "the permissions file %s cannot be read (%s)" % (rel, err)
-    roles = {r for row in (doc.get("allow") or [] if isinstance(doc, dict) else []) if isinstance(row, dict)
-             for r in (row.get("roles") if isinstance(row.get("roles"), list) else [])}
-    errs = permission_errors(doc, roles, [])
+    errs = permission_errors(doc, [])
     if errs:
         return None, "the permissions file %s: %s" % (rel, "; ".join(errs))
     return [cross(r["rule"], lambda n: lib.portable(folder(n))) for r in doc["allow"]], None
@@ -284,9 +281,7 @@ def production_error(name, prof):
     doc, err = lib.json_or_error(os.path.join(os.path.realpath(folder(name)), spec["permissions_file"]))
     if err is not None or not isinstance(doc, dict):
         return None
-    roles = {r for row in doc.get("allow") or [] if isinstance(row, dict)
-             for r in (row.get("roles") if isinstance(row.get("roles"), list) else [])}
-    errs = [e for e in permission_errors(doc, roles, commands) if "production command" in e]
+    errs = [e for e in permission_errors(doc, commands) if "production command" in e]
     return "the permissions file %s: %s" % (spec["permissions_file"], "; ".join(errs)) if errs else None
 
 
@@ -488,12 +483,11 @@ def _broad(rule):
     return None
 
 
-def permission_errors(doc, roles, production):
+def permission_errors(doc, production):
     """The errors of a permissions list, as text, [] when it is clean (3.6 Appendix C): `doc` is the parsed
-    file, `roles` the keys of the roles its rows name, `production` the project's `production.commands`. Shape (schema 1,
+    file, `production` the project's `production.commands`. Shape (schema 1,
     `allow` a list of rows with a `rule` string and non-empty `roles`), then per rule: too broad, overlapping an
-    `owner_only` prefix or a production command (one is a prefix of the other), a role that
-    is not in `roles`."""
+    `owner_only` prefix or a production command (one is a prefix of the other)."""
     if not isinstance(doc, dict):
         return ["the list is not a JSON object"]
     errs = []
@@ -535,10 +529,6 @@ def permission_errors(doc, roles, production):
         have = r.get("roles")
         if not (isinstance(have, list) and have and all(isinstance(x, str) for x in have)):
             errs.append("`%s` has no `roles` (a non-empty list of roles)" % rule)
-        else:
-            for role in have:
-                if role not in roles:
-                    errs.append("`%s` names the role `%s`, which is not one of the plugin's roles" % (rule, role))
     return errs
 
 # `plans` of a project: the Claude Code plugins it lists, as skills.settings_document turns each on (enabledPlugins and the marketplace

@@ -265,10 +265,6 @@ row_ = cli.plugins_row()
 check("production overlap: the plugins row is FAIL naming the project and the command -- %s" % (row_,),
       row_.level == "FAIL" and "prodhit" in row_.detail and "apex linear new" in row_.detail, row_)
 # ------------------------------------------------------------------------------------------ 5. permission_errors, the table
-ROLES = ("orchestrator", "executor", "reviewer")
-MODELS = set(ROLES)
-
-
 def perr(*args):
     """plugins.permission_errors."""
     return plugins.permission_errors(*args)
@@ -277,17 +273,17 @@ def perr(*args):
 GOOD_RULES = ["Bash(apex linear comment:*)", "Bash(git status:*)", "Workflow(apex:execute)", "Agent(reviewer)", "Edit(src/app.py)",
               "Bash(python3 tests/test_probe.py)", "mcp__linear-plasma__save_comment", "Bash(pnpm test:*)"]
 for rule in GOOD_RULES:
-    errs = perr(dict(LIST, allow=[row(rule)]), MODELS, [])
+    errs = perr(dict(LIST, allow=[row(rule)]), [])
     check("table: %s is accepted -- %s" % (rule, errs), errs == [], errs)
-check("table: control, the toy list itself has no error", perr(LIST, MODELS, []) == [], perr(LIST, MODELS, []))
+check("table: control, the toy list itself has no error", perr(LIST, []) == [], perr(LIST, []))
 for rule in ["Bash", "Bash()", "Bash(*)", "Bash(:*)", "Read(*)", "Bash(python3:*)", "Bash(python:*)", "Bash(node:*)", "Bash(bash *)", "Bash(npm:*)",
              "Bash(pnpm *)", "Bash(uv:*)", "Agent", "Agent()", "Agent(*)", "Monitor", "Workflow", "Workflow(*)", "Write", "WebFetch", "mcp__linear-plasma", "mcp__linear-plasma__*"]:
-    errs = perr(dict(LIST, allow=[row(rule)]), MODELS, [])
+    errs = perr(dict(LIST, allow=[row(rule)]), [])
     check("table: %s is rejected -- %s" % (rule, errs), len(errs) == 1 and rule in errs[0], errs)
 for rule, prod in [("Bash(deploy:*)", ["deploy "]), ("Bash(deploy prod now:*)", ["deploy prod"]), ("Bash(kubectl apply:*)", ["kubectl apply -f"])]:
-    errs = perr(dict(LIST, allow=[row(rule)]), MODELS, prod)
+    errs = perr(dict(LIST, allow=[row(rule)]), prod)
     check("table: %s overlaps production %s -- %s" % (rule, prod, errs), len(errs) == 1 and "production" in errs[0], errs)
-errs = perr(dict(LIST, allow=[row("Bash(deploy staging:*)")]), MODELS, ["ship "])
+errs = perr(dict(LIST, allow=[row("Bash(deploy staging:*)")]), ["ship "])
 check("table: control, the same rule beside another production command is accepted -- %s" % errs, errs == [], errs)
 
 # owner_only is the one spelling. A key the lint does not know (the old spelling of this one among them) is refused, not
@@ -296,23 +292,23 @@ check("table: control, the same rule beside another production command is accept
 #   FAIL table: an unknown key is refused naming it and the known ones -- []
 #   FAIL table: a list that moved its owner-only rows under an old key is refused -- []
 for rule in ("Bash(git:*)", "Bash(git push origin apex/*)", "Edit(hooks/guard.py)"):
-    errs = perr(dict(LIST, allow=[row(rule)]), MODELS, [])
+    errs = perr(dict(LIST, allow=[row(rule)]), [])
     check("table: owner_only rejects %s -- %s" % (rule, errs), len(errs) == 1 and rule in errs[0], errs)
-errs = perr(dict(LIST, allow=[row(R1)]), MODELS, [])
+errs = perr(dict(LIST, allow=[row(R1)]), [])
 check("table: owner_only accepts non-overlapping rule -- %s" % (errs,), errs == [], errs)
-errs = perr(dict(LIST, owner_only="not-a-list"), MODELS, [])
+errs = perr(dict(LIST, owner_only="not-a-list"), [])
 check("table: owner_only non-list is rejected -- %s" % (errs,), len(errs) == 1, errs)
-errs = perr(dict(LIST, owner_only=[{"why": "missing prefix"}]), MODELS, [])
+errs = perr(dict(LIST, owner_only=[{"why": "missing prefix"}]), [])
 check("table: owner_only row without prefix is rejected -- %s" % (errs,), len(errs) == 1, errs)
-errs = perr(dict(LIST, old_key=[{"prefix": "Edit(hooks/", "why": "toy"}]), MODELS, [])
+errs = perr(dict(LIST, old_key=[{"prefix": "Edit(hooks/", "why": "toy"}]), [])
 check("table: an unknown key is refused naming it and the known ones -- %s" % (errs,),
       len(errs) == 1 and "old_key" in errs[0] and "owner_only" in errs[0], errs)
 OLD_LIST = {k: v for k, v in LIST.items() if k != "owner_only"}
 OLD_LIST["old_key"] = LIST["owner_only"]
-errs = perr(dict(OLD_LIST, allow=[row("Bash(git push origin main)")]), MODELS, [])
+errs = perr(dict(OLD_LIST, allow=[row("Bash(git push origin main)")]), [])
 check("table: a list that moved its owner-only rows under an old key is refused -- %s" % (errs,),
       any("old_key" in e for e in errs), errs)
-errs = perr(dict(LIST, _note="a comment"), MODELS, [])
+errs = perr(dict(LIST, _note="a comment"), [])
 check("table: control, a `_`-prefixed key (a comment) is accepted -- %s" % (errs,), errs == [], errs)
 
 sandbox.cleanup(bool(failures))

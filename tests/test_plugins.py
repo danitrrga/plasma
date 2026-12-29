@@ -457,6 +457,17 @@ for label, doc in {"an unknown key": {"harnes": []}, "a harness that is not a li
     write(os.path.join(lib.MACHINE, "plugins", "rich", "broad.json"), json.dumps({"schema": 1, "allow": [{"rule": "Bash(python3:*)", "roles": ["x"]}]}))
     plugin_file("rich", doc)
     check("%s refuses the file" % label, plugins.load("rich")[0] is None, plugins.load("rich"))
+# A permissions file of the wrong shape refuses that plugin by name, and lib.projects() goes on. Red on the base: "FAIL a permissions file
+# with a number for allow: refused by name, no traceback -- TypeError: 'int' object is not iterable" and "... -- TypeError: unhashable type: 'dict'".
+for label, text in (("a number for allow", {"schema": 1, "allow": 5}), ("a table for a role", {"schema": 1, "allow": [{"rule": "Bash(x run:*)", "roles": [{}]}]})):
+    write(os.path.join(lib.MACHINE, "plugins", "rich", "broad.json"), json.dumps(text))
+    plugin_file("rich", {"permissions_file": "broad.json"})
+    try:
+        projects_of(p={"plugins": ["rich"]})
+        said = plugins.load("rich")[1]
+    except TypeError as e:
+        said = "TypeError: %s" % e
+    check("a permissions file with %s: refused by name, no traceback" % label, (said or "").startswith("plugins/rich/plasma-plugin.json: the permissions file broad.json: "), said)
 plugin_file("rich", RICH)
 
 # a shared file's `plugins` switches on only installed plugins; a listed missing one is a doctor FAIL naming `plasma plugin add`
