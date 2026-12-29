@@ -31,6 +31,7 @@ import concurrent.futures
 import contextlib
 import datetime
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -69,8 +70,11 @@ class Row:
 def fetch(url):
     """The bytes at an https URL. The one place this module reaches the network besides mise and git."""
     req = urllib.request.Request(url, headers={"User-Agent": "plasma-update"})
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as r:
-        data = r.read(MAX_BYTES + 1)
+    try:
+        with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as r:
+            data = r.read(MAX_BYTES + 1)
+    except http.client.HTTPException as ex:  # a dropped download (IncompleteRead) is no OSError, which the callers expect
+        raise OSError("%s was cut off (%s)" % (url, type(ex).__name__)) from ex
     if len(data) > MAX_BYTES:
         raise ValueError("%s is larger than %d MB" % (url, MAX_BYTES // 2**20))
     return data
@@ -266,7 +270,7 @@ def resolve_archive(e, skills, days, now):
             infos = tar.getmembers()
         # every file of a GitHub archive has the time of its commit
         committed = datetime.datetime.fromtimestamp(max((i.mtime for i in infos), default=0), datetime.timezone.utc)
-    except (OSError, OverflowError, ValueError, tarfile.TarError) as ex:
+    except (OSError, EOFError, OverflowError, ValueError, tarfile.TarError) as ex:  # EOFError: a gzip stream that ends early
         return Row(name, "tools", e, "error", note="%s could not be downloaded and read (%s: %s)" % (url, type(ex).__name__, ex))
     members = [i.name for i in infos]
     top = members[0].split("/")[0] if members else ""
@@ -587,7 +591,7 @@ def stack_found(fetch):
 
 def stack_step(apply, found):
     """A second machine keeps up with the stack by it. One that cannot follow stays as it is and is no failure: the exit code is 0 always."""
-    if found and follow("stack", lib.STACK, found, apply, move_stack):
+    if found and follow("stack", lib.STACK, found, apply, move_stack) and found[0]:  # no commit read: no branch to give advice about
         git = '    git -C "%s" ' % lib.STACK
         try:
             ahead = swap._git(lib.STACK, "rev-list", "@{u}..HEAD")  # none: the branch can follow, and something else stopped it
