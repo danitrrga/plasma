@@ -403,6 +403,11 @@ def secrets_world():
         put(stack, "config/mcp-registry.json", registry({"leaky": definition}))
         code, out = plasma("export", "--server", "leaky", os.path.join(TOY, "out-secret-" + label.replace(" ", "").replace("=", "eq")))
         check("%s is refused on export, naming %s" % (label, field), code == 1 and field in out and not any(v in out for v in LEAKS), (code, out))
+        # plasma fills `${VAR}` in env and headers alone. Red on ffd37099, one per args and url case: "FAIL flag: the refusal says where
+        # ${VAR} works -- (1, '! plasma export: servers.leaky.args[1] holds a literal secret; write it as ${VAR} and keep the value ...')".
+        fills = field.startswith(("servers.leaky.env.", "servers.leaky.headers."))
+        hint = "write it as ${VAR}" if fills else "${VAR} works in `env` and `headers` alone, so move the secret there"
+        check("%s: the refusal says where ${VAR} works" % label, hint in out and (fills or "write it as" not in out), (code, out))
     for label, definition in good.items():
         src = os.path.join(TOY, "src-ok-" + label.replace(" ", "").replace("=", "eq").replace("$", "").replace("{", "").replace("}", ""))
         put(src, "config/mcp-registry.json", registry({"fine": definition}))

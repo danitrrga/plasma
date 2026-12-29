@@ -181,7 +181,10 @@ def gather(root, groups, servers):
             raise Refused("no server %s in config/mcp-registry.json" % s)
         field = literal_secret(s, have[s])
         if field:
-            raise Refused("%s holds a literal secret; write it as ${VAR} and keep the value in credentials/secrets.json" % field)
+            # plasma fills `${VAR}` in env and headers alone (mcp.resolved_server): elsewhere the server would get the text itself
+            how = "write it as ${VAR}" if field.startswith(("servers.%s.env." % s, "servers.%s.headers." % s)) else \
+                "${VAR} works in `env` and `headers` alone, so move the secret there"
+            raise Refused("%s holds a literal secret; %s and keep the value in credentials/secrets.json" % (field, how))
         defs[s] = have[s]
     return files, defs
 
