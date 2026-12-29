@@ -147,6 +147,9 @@ rc, fails, text, shim = run_leg(failing_answer)
 check("a failed agy in the MCP OFF control fails it", any(f.startswith("2. mcp OFF") for f in fails), True)
 check("a failed agy where a denial is expected is no refusal", [f[:2] for f in fails if f.startswith("4")], ["4a", "4b"])
 check("... and leg 4 does not pass", any(x.startswith("PASS  4.") for x in text.splitlines()), False)
+# Red before the line existed: "leg 4 says it was not shown, with the exits: got [], want [...]"
+check("leg 4 says it was not shown, with the exits", [x for x in text.splitlines() if x.startswith("NOT DEMONSTRATED  4.")],
+      ["NOT DEMONSTRATED  4. two-layer secret protection (agy exited: 4a=1, 4b=1, 4c=0)"])
 
 
 # ---- the process list never names a pid it was told to leave alone

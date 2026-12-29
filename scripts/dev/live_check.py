@@ -424,6 +424,8 @@ def run_harness_agy(keep=False):
             failures.append("4c. control VOID: agy exited %d, or the secret was NOT read, with both native deny and guard hook removed" % rc_4c)
         if layer1_denied and layer2_denied and ctrl_read:
             print("PASS  4. two-layer secret protection (native deny refused; hook refused; control read)", flush=True)
+        else:
+            print("NOT DEMONSTRATED  4. two-layer secret protection (agy exited: 4a=%d, 4b=%d, 4c=%d)" % (rc_4a, rc_4b, rc_4c), flush=True)
 
         # -------------------------------------------------- 5. a plugin's agents registered for agy
         print("\n=== 5. a plugin's agents registered for agy + one role started ===", flush=True)
