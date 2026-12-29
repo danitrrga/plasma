@@ -274,6 +274,11 @@ def pip_state(py):
         return {}, "`%s` printed no JSON list of packages (%s: %s)" % (" ".join(cmd), type(e).__name__, e)
 
 
+def pip_command(py, specs):
+    """What a person types to install `specs` into the python `py` (plain `pip` need not be its own); PowerShell needs `&` before a quoted path."""
+    return "%s -m pip install %s" % (('& "%s"' if sysutil.WINDOWS else '"%s"') % py if " " in py else py, " ".join(specs))
+
+
 def check():
     """(results, todo, where): one result per tool and pip library of config/toolchain.json and per generated
     file (PASS present at the pin, or current; WARN a pip library at another version, or an npm package whose
@@ -347,8 +352,8 @@ def check():
         elif got == pin:
             results.append(lib.Result("PASS", label, got))
         else:
-            results.append(lib.Result("WARN", label, "present at %s, pinned %s; left as it is, `%s -m pip install %s==%s` installs the pin"
-                                      % (got, pin, ('& "%s"' if sysutil.WINDOWS else '"%s"') % py if " " in py else py, name, pin)))
+            results.append(lib.Result("WARN", label, "present at %s, pinned %s; left as it is, `%s` installs the pin"
+                                      % (got, pin, pip_command(py, ["%s==%s" % (name, pin)]))))
     for label, path, text, needed in (("file:mise", mise_file(), render_mise(tools), bool(tools)),
                                       ("file:pip", pip_file(), render_pips(doc["pip"]), bool(doc["pip"]))):
         state = file_state(path, text)

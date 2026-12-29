@@ -922,18 +922,19 @@ def toolchain_part(a, names):
     steps = [("plasma toolchain --fix", step_toolchain)]
     pips = [(r.entry["name"], r.latest) for r in updates if r.section == "pip"] + lag
     new_python = next((r.latest for r in updates if r.label == "python"), None)
-    if pips:
-        steps.append(("pip install " + " ".join("%s==%s" % p for p in pips), lambda: step_pips(pips, new_python)))
+    if pips:  # named when it is said: toolchain --fix may have brought the python that is asked
+        steps.append((lambda: toolchain.pip_command(toolchain.python_exe(), ["%s==%s" % p for p in pips]), lambda: step_pips(pips, new_python)))
     elif new_python:
         steps.append(("check the pip libraries in python@" + new_python, lambda: step_pips([], new_python)))
     if any(r.entry["name"].startswith("http:") for r in updates):
         steps.append(("plasma skills --apply", step_skills))
     steps.append(("plasma lock --apply", step_lock))
+    said = lambda name: name() if callable(name) else name  # noqa: E731
     for i, (name, fn) in enumerate(steps):
-        print("\n== plasma update: %s ==" % name, flush=True)
+        print("\n== plasma update: %s ==" % said(name), flush=True)
         code = fn()
         if code:
             print("\nplasma update: stopped at `%s` (exit %s). config/toolchain.json already holds the new pins (restore it from its history "
-                  "to go back). Fix that, then run: %s" % (name, code, "; ".join(n for n, _ in steps[i:])))
+                  "to go back). Fix that, then run: %s" % (said(name), code, "; ".join(said(n) for n, _ in steps[i:])))
             return 1
     return 1 if errors or why else 0
