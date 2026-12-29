@@ -1,0 +1,56 @@
+{
+  "author": {
+    "model": "sonnet",
+    "session": "run:12-metrics-are-tested-close-5a3256d-1"
+  },
+  "findings": [
+    {
+      "disposition": "consider",
+      "id": "r1-F1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-F2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    }
+  ],
+  "head": "ed453b0372bde4ffb9b8bbc084d808bc69b2f56a",
+  "reviewers": [
+    {
+      "lens": "general",
+      "looked_at": [
+        ".github/workflows/full-suites.yml",
+        "docs/agent-guide.md",
+        "docs/harness-facts.md",
+        "plasma/cli.py",
+        "plasma/lib.py",
+        "plasma/skills.py",
+        "scripts/metrics/harness-baseline.mjs",
+        "scripts/metrics/harness-metrics.mjs",
+        "scripts/metrics/test-harness-metrics.mjs",
+        "tests/sandbox.py",
+        "tests/test_harness_metrics.py"
+      ],
+      "model": "opus",
+      "read_at": "ed453b0372bde4ffb9b8bbc084d808bc69b2f56a",
+      "session": "ctx_72ab0dede44e"
+    }
+  ],
+  "severity": "medium",
+  "version": 1
+}

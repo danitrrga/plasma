@@ -1,0 +1,224 @@
+{
+  "findings": {
+    "by_severity": {
+      "low": {
+        "consider": 7,
+        "dismissed": 0,
+        "fix": 0,
+        "fixed": 0,
+        "found": 7
+      }
+    },
+    "close": {
+      "consider": 7,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 7
+    },
+    "close_fix_files": [],
+    "part": {
+      "consider": 0,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 0
+    },
+    "runs": 5,
+    "total": {
+      "consider": 7,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 7
+    }
+  },
+  "orchestrator": {
+    "calls": 189,
+    "looked": 1,
+    "rewrites": {
+      "count": 1,
+      "tokens": 46828,
+      "unpriced": [],
+      "usd": 0.374624
+    },
+    "session": "fd0f5f53-b843-4ed8-a70a-36b3458496c9",
+    "sessions": [
+      "fd0f5f53-b843-4ed8-a70a-36b3458496c9"
+    ],
+    "subagents": {
+      "apex:researcher": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 1856410,
+            "input": 10,
+            "output": 24295,
+            "write_1h": 38617,
+            "write_5m": 0
+          }
+        },
+        "usd": 1.166158
+      },
+      "apex:review-verifier": {
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 9635650,
+            "input": 114,
+            "output": 100904,
+            "write_1h": 522169,
+            "write_5m": 0
+          }
+        },
+        "usd": 4.061509
+      },
+      "apex:reviewer": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 4058779,
+            "input": 46,
+            "output": 69220,
+            "write_1h": 618318,
+            "write_5m": 0
+          }
+        },
+        "usd": 7.1428838
+      },
+      "apex:security-reviewer": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 6699390,
+            "input": 70,
+            "output": 70150,
+            "write_1h": 588664,
+            "write_5m": 0
+          }
+        },
+        "usd": 7.45247
+      },
+      "general-purpose": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 9136529,
+            "input": 82,
+            "output": 70395,
+            "write_1h": 694461,
+            "write_5m": 0
+          }
+        },
+        "usd": 8.7912218
+      }
+    },
+    "tokens": {
+      "claude-opus-5-6": {
+        "cache_read": 52448050,
+        "input": 438,
+        "output": 162730,
+        "write_1h": 690930,
+        "write_5m": 0
+      }
+    },
+    "unpriced": [],
+    "usd": 19.273402
+  },
+  "readable": true,
+  "sessions_looked": 1,
+  "total": {
+    "unread": [],
+    "usd": 52.1641277
+  },
+  "wall": 21687.5,
+  "workers": {
+    "fallbacks": [],
+    "gemini": {
+      "failed": [],
+      "seats": 0
+    },
+    "passes": {
+      "r1": 2
+    },
+    "roles": {
+      "executor": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 2363767,
+            "input": 44,
+            "output": 36062,
+            "write_1h": 0,
+            "write_5m": 146412
+          }
+        },
+        "unpriced": [],
+        "usd": 0.9631147
+      },
+      "fixer": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 3696989,
+            "input": 88,
+            "output": 36756,
+            "write_1h": 0,
+            "write_5m": 191169
+          }
+        },
+        "unpriced": [],
+        "usd": 1.2153573999999998
+      },
+      "reviewer": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 1294100,
+            "input": 40,
+            "output": 21975,
+            "write_1h": 0,
+            "write_5m": 226030
+          }
+        },
+        "unpriced": [],
+        "usd": 1.82863
+      },
+      "verifier": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 283055,
+            "input": 14,
+            "output": 7683,
+            "write_1h": 0,
+            "write_5m": 65687
+          }
+        },
+        "unpriced": [],
+        "usd": 0.269381
+      }
+    },
+    "runs": [
+      {
+        "run": "12-metrics-are-tested-4379e18-1",
+        "wall": 1057.6
+      },
+      {
+        "run": "12-metrics-are-tested-close-238b8ea-1",
+        "wall": 687.9
+      },
+      {
+        "run": "12-metrics-are-tested-18925b5-1",
+        "wall": 805.2
+      },
+      {
+        "run": "12-metrics-are-tested-c2d68e3-1",
+        "wall": 577.7
+      },
+      {
+        "run": "12-metrics-are-tested-close-5a3256d-1",
+        "wall": 812.8
+      }
+    ]
+  }
+}

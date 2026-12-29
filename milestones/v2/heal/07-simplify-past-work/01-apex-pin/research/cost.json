@@ -1,0 +1,165 @@
+{
+  "findings": {
+    "by_severity": {},
+    "close": {
+      "consider": 0,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 0
+    },
+    "close_fix_files": [],
+    "part": {
+      "consider": 0,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 0
+    },
+    "runs": 2,
+    "total": {
+      "consider": 0,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 0
+    }
+  },
+  "orchestrator": {
+    "calls": 24,
+    "looked": 1,
+    "rewrites": {
+      "count": 0,
+      "tokens": 0,
+      "unpriced": [],
+      "usd": 0.0
+    },
+    "session": "fd0f5f53-b843-4ed8-a70a-36b3458496c9",
+    "sessions": [
+      "fd0f5f53-b843-4ed8-a70a-36b3458496c9"
+    ],
+    "subagents": {
+      "apex:review-verifier": {
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 5188539,
+            "input": 72,
+            "output": 41384,
+            "write_1h": 362002,
+            "write_5m": 0
+          }
+        },
+        "usd": 2.3808458999999997
+      },
+      "apex:security-reviewer": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 2897296,
+            "input": 22,
+            "output": 24086,
+            "write_1h": 54434,
+            "write_5m": 0
+          }
+        },
+        "usd": 1.4967392000000002
+      },
+      "general-purpose": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 6341762,
+            "input": 44,
+            "output": 52429,
+            "write_1h": 185489,
+            "write_5m": 0
+          }
+        },
+        "usd": 3.8010204000000005
+      }
+    },
+    "tokens": {
+      "claude-opus-5-6": {
+        "cache_read": 5434935,
+        "input": 62,
+        "output": 17038,
+        "write_1h": 59314,
+        "write_5m": 0
+      }
+    },
+    "unpriced": [],
+    "usd": 1.902507
+  },
+  "readable": true,
+  "sessions_looked": 1,
+  "total": {
+    "unread": [],
+    "usd": 11.225666
+  },
+  "wall": 1209.1,
+  "workers": {
+    "fallbacks": [],
+    "gemini": {
+      "failed": [],
+      "seats": 1
+    },
+    "passes": {
+      "r1": 3
+    },
+    "roles": {
+      "executor": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 828631,
+            "input": 28,
+            "output": 5816,
+            "write_1h": 0,
+            "write_5m": 69570
+          }
+        },
+        "unpriced": [],
+        "usd": 0.31500409999999995
+      },
+      "reviewer": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 349267,
+            "input": 18,
+            "output": 7162,
+            "write_1h": 0,
+            "write_5m": 78552
+          }
+        },
+        "unpriced": [],
+        "usd": 0.6059254000000001
+      },
+      "security": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 265875,
+            "input": 16,
+            "output": 4913,
+            "write_1h": 0,
+            "write_5m": 114425
+          }
+        },
+        "unpriced": [],
+        "usd": 0.723624
+      }
+    },
+    "runs": [
+      {
+        "run": "01-apex-pin-2e882a1-1",
+        "wall": 960.0
+      },
+      {
+        "run": "01-apex-pin-close-7fbb607-1",
+        "wall": 785.7
+      }
+    ]
+  }
+}

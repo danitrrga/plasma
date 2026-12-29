@@ -1,0 +1,54 @@
+{
+  "author": {
+    "model": "sonnet",
+    "session": "run:01-apex-pin-close-7fbb607-1"
+  },
+  "findings": [],
+  "head": "7fbb6076d95edc0d4eec45b91b1535407a3a946b",
+  "reviewers": [
+    {
+      "lens": "general",
+      "looked_at": [
+        ".github/tags.json",
+        ".github/workflows/review-gate.yml",
+        "plasma/guard.py",
+        "tests/test_pr_guard.py"
+      ],
+      "model": "opus",
+      "read_at": "7fbb6076d95edc0d4eec45b91b1535407a3a946b",
+      "session": "ctx_68173b0a0afd"
+    },
+    {
+      "lens": "general",
+      "looked_at": [
+        ".github/tags.json",
+        ".github/workflows/checks.yml",
+        ".github/workflows/review-gate.yml",
+        "plasma/cli.py",
+        "plasma/guard.py",
+        "tests/test_pr_guard.py",
+        "tests/test_tags_catalogue.py"
+      ],
+      "model": "gemini-4-neon-high",
+      "read_at": "7fbb6076d95edc0d4eec45b91b1535407a3a946b",
+      "session": "ctx_ceab3b9b7f29"
+    },
+    {
+      "lens": "security",
+      "looked_at": [
+        ".github/tags.json",
+        ".github/workflows/review-gate.yml",
+        "apex@9293dfac:.github/workflows/review-gate.yml",
+        "apex@9293dfac:gate/review_gate.py",
+        "apex@9293dfac:lib/apex/core/record.py",
+        "apex@9293dfac:lib/apex/core/trusted.py",
+        "tests/test_pr_guard.py"
+      ],
+      "model": "opus",
+      "read_at": "7fbb6076d95edc0d4eec45b91b1535407a3a946b",
+      "session": "ctx_96566f303a4a"
+    }
+  ],
+  "severity": "critical",
+  "version": 1
+}

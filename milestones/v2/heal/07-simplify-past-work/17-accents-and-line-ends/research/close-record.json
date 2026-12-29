@@ -1,0 +1,223 @@
+{
+  "author": {
+    "model": "sonnet",
+    "session": "run:17-accents-and-line-ends-close-e9394d6-1"
+  },
+  "findings": [
+    {
+      "disposition": "fix",
+      "id": "r1-F1",
+      "severity": "should",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "fix",
+      "id": "r1-F2",
+      "severity": "should",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-F3",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "fix",
+      "id": "r1-O1",
+      "severity": "should",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "fix",
+      "id": "r1-F1.x",
+      "severity": "should",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "fix",
+      "id": "r1-SO1",
+      "severity": "should",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r2-F1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r2-O1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r2-O2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r2-O3",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r2-S1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    }
+  ],
+  "head": "9b151ecd86332adb1298837af035be8017c6e430",
+  "reviewers": [
+    {
+      "lens": "general",
+      "looked_at": [
+        "bin/plasma",
+        "githooks/pre-commit",
+        "hooks/ponytail_subagent.py",
+        "plasma/cli.py",
+        "plasma/gitblock.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/publish.py",
+        "plasma/skills.py",
+        "plasma/uninstall.py",
+        "plasma/usage.py",
+        "tests/test_accents_and_line_ends.py",
+        "tests/test_doctor.py",
+        "tests/test_lib.py",
+        "tests/test_skills_resolve_lists.py",
+        "tests/test_store_guard.py",
+        "tests/test_uninstall.py"
+      ],
+      "model": "opus",
+      "read_at": "3b70c25001fa8eaa789760a212c4902fcc8a72b6",
+      "session": "ctx_974380e697e1"
+    },
+    {
+      "lens": "general",
+      "looked_at": [
+        ".github/workflows/checks.yml",
+        "bin/plasma",
+        "bin/plasma.cmd",
+        "hooks/consent_guard.py",
+        "hooks/ponytail_subagent.py",
+        "plasma/cli.py",
+        "plasma/gitblock.py",
+        "plasma/guard.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/new.py",
+        "plasma/publish.py",
+        "plasma/skills.py",
+        "plasma/stack_io.py",
+        "plasma/swap.py",
+        "plasma/tmpscope.py",
+        "plasma/uninstall.py",
+        "plasma/usage.py",
+        "scripts/bench/skill_bench.py",
+        "scripts/dev/dryrun_cmp.py",
+        "scripts/dev/posix_calls.py",
+        "scripts/maintenance/prune_worktrees.py",
+        "scripts/sync/sync_system_doc.py",
+        "tests/test_accents_and_line_ends.py",
+        "tests/test_doctor.py",
+        "tests/test_lib.py",
+        "tests/test_skills_resolve_lists.py",
+        "tests/test_uninstall.py"
+      ],
+      "model": "gemini-4-neon-high",
+      "read_at": "3b70c25001fa8eaa789760a212c4902fcc8a72b6",
+      "session": "ctx_ea982fe2a0d7"
+    },
+    {
+      "lens": "security",
+      "looked_at": [
+        "bin/plasma",
+        "githooks/commit-msg",
+        "githooks/pre-commit",
+        "githooks/pre-push",
+        "hooks/ponytail_subagent.py",
+        "plasma/cli.py",
+        "plasma/gitblock.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/mcp.py",
+        "plasma/owned.py",
+        "plasma/plugins.py",
+        "plasma/publish.py",
+        "plasma/skills.py",
+        "plasma/uninstall.py",
+        "plasma/usage.py",
+        "tests/test_accents_and_line_ends.py",
+        "tests/test_doctor.py",
+        "tests/test_lib.py",
+        "tests/test_skills_resolve_lists.py",
+        "tests/test_uninstall.py"
+      ],
+      "model": "opus",
+      "read_at": "3b70c25001fa8eaa789760a212c4902fcc8a72b6",
+      "session": "ctx_94f81fad2140"
+    },
+    {
+      "lens": "security",
+      "looked_at": [
+        ".github/workflows/checks.yml",
+        "bin/plasma",
+        "githooks/ci-local",
+        "githooks/commit-msg",
+        "githooks/pre-commit",
+        "githooks/pre-push",
+        "plasma/adapters/codex.py",
+        "plasma/cli.py",
+        "plasma/gitblock.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/mcp.py",
+        "plasma/owned.py",
+        "plasma/publish.py",
+        "plasma/skills.py",
+        "plasma/sysutil.py",
+        "plasma/uninstall.py",
+        "tests/test_accents_and_line_ends.py",
+        "tests/test_uninstall.py"
+      ],
+      "model": "opus",
+      "read_at": "9b151ecd86332adb1298837af035be8017c6e430",
+      "recheck": true,
+      "session": "ctx_e267613f02fb"
+    },
+    {
+      "lens": "general",
+      "looked_at": [
+        "plasma/gitblock.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/publish.py",
+        "tests/test_accents_and_line_ends.py"
+      ],
+      "model": "opus",
+      "read_at": "9b151ecd86332adb1298837af035be8017c6e430",
+      "recheck": true,
+      "session": "ctx_bd2d3dacec47"
+    }
+  ],
+  "severity": "critical",
+  "version": 1
+}

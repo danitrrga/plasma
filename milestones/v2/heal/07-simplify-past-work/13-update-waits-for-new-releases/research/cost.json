@@ -1,0 +1,288 @@
+{
+  "findings": {
+    "by_severity": {
+      "low": {
+        "consider": 14,
+        "dismissed": 1,
+        "fix": 0,
+        "fixed": 0,
+        "found": 17
+      },
+      "medium": {
+        "consider": 0,
+        "dismissed": 1,
+        "fix": 2,
+        "fixed": 1,
+        "found": 3
+      }
+    },
+    "close": {
+      "consider": 14,
+      "dismissed": 2,
+      "fix": 2,
+      "fixed": 1,
+      "found": 20
+    },
+    "close_fix_files": [
+      "plasma/toolchain.py"
+    ],
+    "part": {
+      "consider": 0,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 0
+    },
+    "runs": 8,
+    "total": {
+      "consider": 14,
+      "dismissed": 2,
+      "fix": 2,
+      "fixed": 1,
+      "found": 20
+    }
+  },
+  "orchestrator": {
+    "calls": 239,
+    "looked": 1,
+    "rewrites": {
+      "count": 1,
+      "tokens": 46828,
+      "unpriced": [],
+      "usd": 0.374624
+    },
+    "session": "fd0f5f53-b843-4ed8-a70a-36b3458496c9",
+    "sessions": [
+      "fd0f5f53-b843-4ed8-a70a-36b3458496c9"
+    ],
+    "subagents": {
+      "apex:review-verifier": {
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 9635650,
+            "input": 114,
+            "output": 100904,
+            "write_1h": 522169,
+            "write_5m": 0
+          }
+        },
+        "usd": 4.061509
+      },
+      "apex:reviewer": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 4058779,
+            "input": 46,
+            "output": 69220,
+            "write_1h": 618318,
+            "write_5m": 0
+          }
+        },
+        "usd": 7.1428838
+      },
+      "apex:security-reviewer": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 6699390,
+            "input": 70,
+            "output": 70150,
+            "write_1h": 588664,
+            "write_5m": 0
+          }
+        },
+        "usd": 7.45247
+      },
+      "general-purpose": {
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 9136529,
+            "input": 82,
+            "output": 70395,
+            "write_1h": 694461,
+            "write_5m": 0
+          }
+        },
+        "usd": 8.7912218
+      }
+    },
+    "tokens": {
+      "claude-opus-5-6": {
+        "cache_read": 97349962,
+        "input": 578,
+        "output": 188753,
+        "write_1h": 664440,
+        "write_5m": 0
+      }
+    },
+    "unpriced": [],
+    "usd": 28.5628844
+  },
+  "readable": true,
+  "sessions_looked": 1,
+  "total": {
+    "unread": [],
+    "usd": 74.4128207
+  },
+  "wall": 27530.4,
+  "workers": {
+    "fallbacks": [
+      {
+        "run": "13-update-waits-for-new-releases-close-bea8012-1",
+        "why": "the council seat could not run (antigravity, gemini-4-neon-high): Claude sonnet stands in beside the reviewer, worker r1-review ended failed: failed to start: e"
+      }
+    ],
+    "gemini": {
+      "failed": [
+        {
+          "unit": "r1-review",
+          "why": "failed to start: error: start_failed: dispatch_input: The dispatch preamble was not delivered (modelUnavailable): Antigravity couldn't use gemini-4-neon. Pick a"
+        }
+      ],
+      "seats": 3
+    },
+    "passes": {
+      "r1": 9
+    },
+    "roles": {
+      "council fallback": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 3939551,
+            "input": 60,
+            "output": 32239,
+            "write_1h": 0,
+            "write_5m": 443245
+          }
+        },
+        "unpriced": [],
+        "usd": 1.8245776
+      },
+      "executor": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 11520380,
+            "input": 102,
+            "output": 79420,
+            "write_1h": 0,
+            "write_5m": 505342
+          }
+        },
+        "unpriced": [],
+        "usd": 3.209797
+      },
+      "fixer": {
+        "found": 3,
+        "looked": 3,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 9978099,
+            "input": 212,
+            "output": 80049,
+            "write_1h": 0,
+            "write_5m": 509165
+          }
+        },
+        "unpriced": [],
+        "usd": 3.0716364
+      },
+      "recheck": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 412930,
+            "input": 18,
+            "output": 4247,
+            "write_1h": 0,
+            "write_5m": 71481
+          }
+        },
+        "unpriced": [],
+        "usd": 0.525003
+      },
+      "reviewer": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 4417742,
+            "input": 88,
+            "output": 51839,
+            "write_1h": 0,
+            "write_5m": 662850
+          }
+        },
+        "unpriced": [],
+        "usd": 5.2349304000000005
+      },
+      "security": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 2236829,
+            "input": 66,
+            "output": 30580,
+            "write_1h": 0,
+            "write_5m": 411182
+          }
+        },
+        "unpriced": [],
+        "usd": 3.1151397999999997
+      },
+      "verifier": {
+        "found": 2,
+        "looked": 2,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 2158670,
+            "input": 74,
+            "output": 40236,
+            "write_1h": 0,
+            "write_5m": 320957
+          }
+        },
+        "unpriced": [],
+        "usd": 1.4207675
+      }
+    },
+    "runs": [
+      {
+        "run": "13-update-waits-for-new-releases-4379e18-1",
+        "wall": 2319.3
+      },
+      {
+        "run": "13-update-waits-for-new-releases-close-7820343-1",
+        "wall": 255.2
+      },
+      {
+        "run": "13-update-waits-for-new-releases-close-745d74c-1",
+        "wall": 994.4
+      },
+      {
+        "run": "13-update-waits-for-new-releases-745d74c-1",
+        "wall": 723.9
+      },
+      {
+        "run": "13-update-waits-for-new-releases-close-ec56396-1",
+        "wall": 30.9
+      },
+      {
+        "run": "13-update-waits-for-new-releases-close-d96c1fd-1",
+        "wall": 1293.9
+      },
+      {
+        "run": "13-update-waits-for-new-releases-308eb9d-1",
+        "wall": 907.7
+      },
+      {
+        "run": "13-update-waits-for-new-releases-close-bea8012-1",
+        "wall": 1874.4
+      }
+    ]
+  }
+}

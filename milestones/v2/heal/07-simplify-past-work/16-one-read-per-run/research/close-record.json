@@ -1,0 +1,128 @@
+{
+  "author": {
+    "model": "sonnet",
+    "session": "run:16-one-read-per-run-close-6726174-1"
+  },
+  "findings": [
+    {
+      "disposition": "fix",
+      "id": "r1-F1",
+      "rechecked_at": "40d6e8544b2dbaa49a7896327190da7850f047b3",
+      "severity": "blocker",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "fix",
+      "id": "r1-F1.x",
+      "rechecked_at": "40d6e8544b2dbaa49a7896327190da7850f047b3",
+      "severity": "blocker",
+      "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-F2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO3",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r2-F1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    }
+  ],
+  "head": "40d6e8544b2dbaa49a7896327190da7850f047b3",
+  "reviewers": [
+    {
+      "lens": "general",
+      "looked_at": [
+        "plasma/adapters/agy.py",
+        "plasma/cli.py",
+        "plasma/guard.py",
+        "plasma/lib.py",
+        "plasma/plugins.py",
+        "plasma/skills.py",
+        "plasma/sync.py",
+        "plasma/toolchain.py",
+        "plasma/update.py",
+        "scripts/sync/relink_skills.py",
+        "scripts/sync/sync_agent_config.py",
+        "scripts/sync/sync_system_doc.py",
+        "tests/test_one_read_per_run.py",
+        "tests/test_skills_split.py",
+        "tests/test_update.py"
+      ],
+      "model": "opus",
+      "read_at": "fdb31890da88c8f3d56e757c0530091fdcb7b101",
+      "session": "ctx_f9b002a7eab0"
+    },
+    {
+      "lens": "general",
+      "looked_at": [
+        "hooks/ponytail_subagent.py",
+        "hooks/worktree_guard.py",
+        "plasma/cli.py",
+        "plasma/guard.py",
+        "plasma/lib.py",
+        "plasma/plugins.py",
+        "plasma/skills.py",
+        "plasma/sync.py",
+        "plasma/toolchain.py",
+        "plasma/update.py",
+        "plasma/world.py",
+        "scripts/sync/relink_skills.py",
+        "scripts/sync/sync_agent_config.py",
+        "scripts/sync/sync_system_doc.py",
+        "scripts/sync/verify_skill_refs.py",
+        "tests/sandbox.py",
+        "tests/test_one_read_per_run.py",
+        "tests/test_skills_split.py",
+        "tests/test_update.py"
+      ],
+      "model": "gemini-4-neon-high",
+      "read_at": "fdb31890da88c8f3d56e757c0530091fdcb7b101",
+      "session": "ctx_de1183be682e"
+    },
+    {
+      "lens": "general",
+      "looked_at": [
+        "plasma/cli.py",
+        "plasma/plugins.py",
+        "plasma/sync.py",
+        "plasma/world.py",
+        "scripts/sync/sync_system_doc.py",
+        "tests/test_one_read_per_run.py"
+      ],
+      "model": "opus",
+      "read_at": "40d6e8544b2dbaa49a7896327190da7850f047b3",
+      "recheck": true,
+      "session": "ctx_40ce140931ba"
+    }
+  ],
+  "severity": "high",
+  "version": 1
+}

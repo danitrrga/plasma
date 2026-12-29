@@ -1,0 +1,326 @@
+{
+ "author": {
+  "model": "sonnet",
+  "session": "run:19-hooks-read-the-shell-close-bb35c85-1"
+ },
+ "findings": [
+  {
+   "disposition": "fix",
+   "id": "r1-F1",
+   "severity": "should",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-F2",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-O1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "fix",
+   "id": "r1-F1.x",
+   "severity": "should",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-F2.x",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-CO1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-CO2",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "fix",
+   "id": "r1-S1",
+   "severity": "should",
+   "why": "not fixed: its text is withheld here and kept in the run's files; raised again as r2-r1-S1"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-S2",
+   "severity": "should",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-S3",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-S4",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-S5",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-SO1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-SO2",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-SO3",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r1-SO4",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "fix",
+   "id": "r2-r1-S1",
+   "severity": "should",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r2-F1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r2-O1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "fix",
+   "id": "r2-r1-S1.x",
+   "severity": "should",
+   "why": "not fixed: its text is withheld here and kept in the run's files; raised again as r3-r2-r1-S1.x"
+  },
+  {
+   "disposition": "consider",
+   "id": "r2-S1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r3-r2-r1-S1.x",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r3-O1",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "disposition": "consider",
+   "id": "r3-r2-r1-S1.x.x",
+   "severity": "nit",
+   "why": "not fixed: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r4-S1",
+   "severity": "should",
+   "disposition": "fix",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r4-S2",
+   "severity": "nit",
+   "disposition": "fix",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r4-S3",
+   "severity": "nit",
+   "disposition": "fix",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r4-O1",
+   "severity": "should",
+   "disposition": "fix",
+   "why": "fixed on this branch: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r5-K1",
+   "severity": "should",
+   "disposition": "consider",
+   "why": "not fixed, the base does the same: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r5-K2",
+   "severity": "nit",
+   "disposition": "consider",
+   "why": "not fixed, the base does the same: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r5-K3",
+   "severity": "nit",
+   "disposition": "consider",
+   "why": "not fixed, a rare case: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r5-K4",
+   "severity": "nit",
+   "disposition": "consider",
+   "why": "not fixed, a rare case: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r5-K5",
+   "severity": "nit",
+   "disposition": "consider",
+   "why": "not fixed, the base does the same: its text is withheld here and kept in the run's files"
+  },
+  {
+   "id": "r5-K6",
+   "severity": "nit",
+   "disposition": "consider",
+   "why": "not fixed, the base does the same: its text is withheld here and kept in the run's files"
+  }
+ ],
+ "head": "818366448e8e1cc2d97c772c6b9c6a49e99d1214",
+ "reviewers": [
+  {
+   "lens": "general",
+   "looked_at": [
+    "README.md",
+    "hooks/guard_tool_use.py",
+    "hooks/sensitive_files.py",
+    "hooks/test_guard_tool_use.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "opus",
+   "read_at": "bc64c7cdbaba778586dd98a5df78919d6c976ff2",
+   "session": "ctx_058b187eaa1f"
+  },
+  {
+   "lens": "general",
+   "looked_at": [
+    "README.md",
+    "hooks/consent_guard.py",
+    "hooks/guard_tool_use.py",
+    "hooks/sensitive_files.py",
+    "hooks/test_consent_mutants.py",
+    "hooks/test_guard_mutants.py",
+    "hooks/test_guard_tool_use.py",
+    "hooks/test_guard_windows_spellings.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "gemini-4-neon-high",
+   "read_at": "bc64c7cdbaba778586dd98a5df78919d6c976ff2",
+   "session": "ctx_b53c3fec44c3"
+  },
+  {
+   "lens": "security",
+   "looked_at": [
+    "README.md",
+    "hooks/guard_tool_use.py",
+    "hooks/sensitive_files.py",
+    "hooks/test_guard_tool_use.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "opus",
+   "read_at": "bc64c7cdbaba778586dd98a5df78919d6c976ff2",
+   "session": "ctx_0300e60169df"
+  },
+  {
+   "lens": "security",
+   "looked_at": [
+    "hooks/sensitive_files.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "opus",
+   "read_at": "18d122c8fb9411a5e2efae54527d9aff7bcfe9d2",
+   "recheck": true,
+   "session": "ctx_a72ad35f85c4"
+  },
+  {
+   "lens": "general",
+   "looked_at": [
+    "hooks/sensitive_files.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "opus",
+   "read_at": "18d122c8fb9411a5e2efae54527d9aff7bcfe9d2",
+   "recheck": true,
+   "session": "ctx_c993c4c4b00d"
+  },
+  {
+   "lens": "security",
+   "looked_at": [
+    "hooks/sensitive_files.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "opus",
+   "read_at": "cb90c49caec01bcac9136fb2ad838fde3e86b2de",
+   "recheck": true,
+   "session": "ctx_bb9117079e8c"
+  },
+  {
+   "lens": "general",
+   "looked_at": [
+    "hooks/sensitive_files.py",
+    "tests/test_sensitive_files.py"
+   ],
+   "model": "opus",
+   "read_at": "cb90c49caec01bcac9136fb2ad838fde3e86b2de",
+   "recheck": true,
+   "session": "ctx_db3bd1042906"
+  },
+  {
+   "model": "opus",
+   "lens": "security",
+   "recheck": true,
+   "read_at": "f216d267aba7b36b83a5e9e449e623a672e7e15d",
+   "session": "ctx_9f5605f38fba",
+   "looked_at": [
+    "hooks/sensitive_files.py",
+    "tests/test_sensitive_files.py"
+   ]
+  },
+  {
+   "model": "opus",
+   "lens": "security",
+   "recheck": true,
+   "read_at": "818366448e8e1cc2d97c772c6b9c6a49e99d1214",
+   "session": "ctx_6b0958ef806a",
+   "looked_at": [
+    "hooks/sensitive_files.py",
+    "tests/test_sensitive_files.py"
+   ]
+  }
+ ],
+ "severity": "critical",
+ "version": 1
+}

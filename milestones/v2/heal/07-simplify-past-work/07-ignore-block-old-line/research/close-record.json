@@ -1,0 +1,92 @@
+{
+  "author": {
+    "model": "opus",
+    "session": "run:07-ignore-block-old-line-close-186695c-1"
+  },
+  "findings": [
+    {
+      "disposition": "consider",
+      "id": "r1-O1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O3",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O4",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-O5",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO1",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    },
+    {
+      "disposition": "consider",
+      "id": "r1-CO2",
+      "severity": "nit",
+      "why": "not fixed: its text is withheld here and kept in the run's files"
+    }
+  ],
+  "head": "186695c9c4144e41b47801248449feceee67b350",
+  "reviewers": [
+    {
+      "lens": "general",
+      "looked_at": [
+        ".apex/milestones/v2/heal/07-simplify-past-work/07-ignore-block-old-line/context.md",
+        ".apex/milestones/v2/heal/07-simplify-past-work/07-ignore-block-old-line/plan.md",
+        "plasma/gitblock.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/owned.py",
+        "plasma/plugins.py",
+        "scripts/dev/dryrun_cmp.py",
+        "tests/test_framework_ignore_block.py"
+      ],
+      "model": "sonnet",
+      "read_at": "186695c9c4144e41b47801248449feceee67b350",
+      "session": "ctx_8b28fdcd28b3"
+    },
+    {
+      "lens": "general",
+      "looked_at": [
+        "bin/plasma",
+        "plasma/gitblock.py",
+        "plasma/ignoreblock.py",
+        "plasma/lib.py",
+        "plasma/owned.py",
+        "plasma/plugins.py",
+        "plasma/skills.py",
+        "plasma/uninstall.py",
+        "scripts/dev/dryrun_cmp.py",
+        "scripts/dev/posix_baseline.txt",
+        "tests/test_framework_ignore_block.py",
+        "tests/test_owned_doctor.py"
+      ],
+      "model": "gemini-4-neon",
+      "read_at": "186695c9c4144e41b47801248449feceee67b350",
+      "session": "ctx_31abbdba04bf"
+    }
+  ],
+  "severity": "high",
+  "version": 1
+}

@@ -1,0 +1,192 @@
+{
+  "findings": {
+    "by_severity": {
+      "low": {
+        "consider": 7,
+        "dismissed": 0,
+        "fix": 0,
+        "fixed": 0,
+        "found": 8
+      },
+      "medium": {
+        "consider": 0,
+        "dismissed": 0,
+        "fix": 5,
+        "fixed": 5,
+        "found": 5
+      }
+    },
+    "close": {
+      "consider": 7,
+      "dismissed": 0,
+      "fix": 5,
+      "fixed": 5,
+      "found": 13
+    },
+    "close_fix_files": [
+      "plasma/lib.py",
+      "plasma/publish.py"
+    ],
+    "part": {
+      "consider": 0,
+      "dismissed": 0,
+      "fix": 0,
+      "fixed": 0,
+      "found": 0
+    },
+    "runs": 2,
+    "total": {
+      "consider": 7,
+      "dismissed": 0,
+      "fix": 5,
+      "fixed": 5,
+      "found": 13
+    }
+  },
+  "orchestrator": {
+    "calls": 68,
+    "looked": 1,
+    "rewrites": {
+      "count": 0,
+      "tokens": 0,
+      "unpriced": [],
+      "usd": 0.0
+    },
+    "session": "fd0f5f53-b843-4ed8-a70a-36b3458496c9",
+    "sessions": [
+      "fd0f5f53-b843-4ed8-a70a-36b3458496c9"
+    ],
+    "subagents": {},
+    "tokens": {
+      "claude-opus-5-6": {
+        "cache_read": 43015656,
+        "input": 170,
+        "output": 44907,
+        "write_1h": 133285,
+        "write_5m": 0
+      }
+    },
+    "unpriced": [],
+    "usd": 10.568231200000001
+  },
+  "readable": true,
+  "sessions_looked": 1,
+  "total": {
+    "unread": [],
+    "usd": 21.1600477
+  },
+  "wall": 7484.8,
+  "workers": {
+    "fallbacks": [],
+    "gemini": {
+      "failed": [],
+      "seats": 1
+    },
+    "passes": {
+      "r1": 3,
+      "r2": 1
+    },
+    "roles": {
+      "executor": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 13600807,
+            "input": 128,
+            "output": 61894,
+            "write_1h": 0,
+            "write_5m": 292445
+          }
+        },
+        "unpriced": [],
+        "usd": 2.7103892000000003
+      },
+      "fixer": {
+        "found": 2,
+        "looked": 2,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 5751440,
+            "input": 104,
+            "output": 43846,
+            "write_1h": 0,
+            "write_5m": 520690
+          }
+        },
+        "unpriced": [],
+        "usd": 2.315537
+      },
+      "recheck": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 667569,
+            "input": 20,
+            "output": 10844,
+            "write_1h": 0,
+            "write_5m": 237030
+          }
+        },
+        "unpriced": [],
+        "usd": 1.5356238
+      },
+      "reviewer": {
+        "found": 1,
+        "looked": 1,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 1061569,
+            "input": 26,
+            "output": 16287,
+            "write_1h": 0,
+            "write_5m": 169990
+          }
+        },
+        "unpriced": [],
+        "usd": 1.3881078
+      },
+      "security": {
+        "found": 2,
+        "looked": 2,
+        "tokens": {
+          "claude-opus-5-6": {
+            "cache_read": 1365184,
+            "input": 38,
+            "output": 22850,
+            "write_1h": 0,
+            "write_5m": 253651
+          }
+        },
+        "unpriced": [],
+        "usd": 1.9984438
+      },
+      "verifier": {
+        "found": 2,
+        "looked": 2,
+        "tokens": {
+          "claude-sonnet-5-6": {
+            "cache_read": 687759,
+            "input": 32,
+            "output": 21183,
+            "write_1h": 0,
+            "write_5m": 145218
+          }
+        },
+        "unpriced": [],
+        "usd": 0.6437149
+      }
+    },
+    "runs": [
+      {
+        "run": "17-accents-and-line-ends-4bb60b3-1",
+        "wall": 1654.9
+      },
+      {
+        "run": "17-accents-and-line-ends-close-e9394d6-1",
+        "wall": 4168.5
+      }
+    ]
+  }
+}
