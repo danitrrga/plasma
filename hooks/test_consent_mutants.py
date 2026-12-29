@@ -69,7 +69,7 @@ MUTANTS = {
     "consent: prefijo de comando que nunca casa":
         ("    return efirst in names and ew[1:] == w[1:len(ew)]", "    return False"),
     "consent: shells anidados no mirados":
-        ("    for body in consent_bodies(words):\n        if depth >= CONSENT_DEPTH:", "    for body in []:\n        if depth >= CONSENT_DEPTH:"),
+        ("    for body in consent_bodies(words):", "    for body in []:"),
     "consent: herramienta MCP nunca comparada":
         ("        named = [p for p in projects if tool in _consent_entries(p)]", "        named = []"),
     "consent: the source of a refspec decides, not its destination":
