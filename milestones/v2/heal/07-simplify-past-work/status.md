@@ -3,12 +3,13 @@
 ## Now
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
-Next steps, in this order:
-1. `13-update-waits-for-new-releases`: pull request 617, in its closing review.
-2. `16-one-read-per-run`: pull request 621, in its closing review. After both, a gap between runs, in which the engine is installed.
-3. `17-accents-and-line-ends`: pull request 623, built, critical. Next: `apex wave close`.
-4. `20-adapters-say-it-once`: being built.
-5. Then the parts `19`, `21`, `14`, `22`, `23`, `26`, and after them `18`, `24`, `25`, `27` to `30`. `18` and `29` come after pull request 622, `18` and `28` after 621, `30` after 617 and `28`, `24` after `22`, `25` after `23`.
+Next steps, in this order, after the installation of the engine:
+1. `13-update-waits-for-new-releases`: pull request 617 at 308eb9d4, reviewed and its fix is in. Next: a round with two small fixes, then `apex wave close`.
+2. `17-accents-and-line-ends`: pull request 623 at e9394d64, critical. Next: `apex wave close`.
+3. `20-adapters-say-it-once`: pull request 624 at d80e1cf3. Next: one round that keeps an old copy, then `apex wave close`.
+4. Then the parts `18` (when 621 is merged), `19`, `21`, `14`, `22`, `23`, `26`, and after them `24`, `25`, `27` to `30`. `28` comes after 621, `30` after 617 and `28`, `24` after `22`, `25` after `23`.
+
+Ready: `16-one-read-per-run`, pull request 621, high.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
