@@ -181,15 +181,11 @@ def _is_managed_rules(path):
 
 
 def _rules_path_safe(ppath, path):
-    """True when `.codex`, `.codex/rules`, and `.codex/rules/plasma.rules` have no symlink/junction escape
-    and resolve to the expected project path (using sysutil.same so Windows casing like `.CODEX/RULES` matches)."""
+    """True when `path` resolves to `.codex/rules/plasma.rules` of the project: a symbolic link or a junction on the way makes it
+    not (the expected side resolves the project's folder only; canonical() so Windows casing like `.CODEX/RULES` matches)."""
     from plasma import sysutil
-    for sub in (".codex", os.path.join(".codex", "rules"), os.path.join(".codex", "rules", "plasma.rules")):
-        where = os.path.join(ppath, sub)
-        if os.path.lexists(where) and sysutil.is_link(where):
-            return False
     expected = os.path.join(os.path.realpath(ppath), ".codex", "rules", "plasma.rules")
-    return sysutil.same(path, expected)
+    return sysutil.canonical(os.path.realpath(path)) == sysutil.canonical(expected)
 
 
 def write_codex_rules(ctx, prof):

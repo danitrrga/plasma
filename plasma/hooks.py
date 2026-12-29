@@ -373,7 +373,7 @@ def secret_deny(root, windows=False, agy=False, stack=(), machine=()):
         "Read(~/.claude.json*)",
         "Read(~/.claude/.credentials.json)",
         "Read(//**/.mcp.json)",
-        "Read(//**/.codex/config.toml)",
+        "Read(//**/.codex/config.toml*)",  # with its .bak, which holds what the file held
         # Common user-level credential stores (npm, gh, git, Vercel, Supabase, AWS, kube, docker,
         # and the default private SSH key paths). The SSH keys are named explicitly rather than
         # `id_*`: a glob would refuse id_*.pub too, and known_hosts and config stay readable.

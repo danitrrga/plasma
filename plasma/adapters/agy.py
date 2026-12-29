@@ -316,7 +316,7 @@ def secret_deny_gaps(root=None, home=None, windows=None, stack=None, machine=Non
     """The `hooks.secret_deny` rules agy cannot render (same arguments as secret_deny_rules): a `Read(...)` rule with a glob that no
     rendered `read_file(<path>)` rule stands for. agy's deny has no glob syntax, so such a store would be unprotected in Antigravity;
     the `agy deny` doctor row FAILs on them rather than skipping them. By design NOT a gap, because the rule is rendered as a path:
-    the `//**/<file>` ones (`.mcp.json`, `.codex/config.toml`: any depth, which agy has no way to say, so the workspace-relative path
+    the `//**/<file>` and `//**/<file>*` ones (`.mcp.json`, `.codex/config.toml*`: any depth, which agy has no way to say, so the workspace-relative path
     agy resolves against the workspace it runs in), a trailing `/**` (the folder), and a `<name>*` file glob (`~/.claude.json*`,
     `config/secrets*`) when its real file is in the rendered list. What such a glob also names (a `.bak` sibling) stays unrendered."""
     return _deny_plan(root, home, windows, stack, machine)[1]
@@ -364,10 +364,11 @@ def _deny_plan(root=None, home=None, windows=None, stack=None, machine=None):
             continue
         body = rule[5:-1]
         if body.startswith("//**/"):
-            if "*" in body[5:]:
+            tail = body[5:].removesuffix("*")  # `<file>*`: the file stands for it, as for `~/.claude.json*` below
+            if "*" in tail or tail.endswith("/"):
                 gaps.append(rule)
             else:
-                paths.append(body[5:])  # `//**/<file>` (any depth) as the workspace-relative `<file>`, like `.mcp.json` above
+                paths.append(tail)  # `//**/<file>` (any depth) as the workspace-relative `<file>`, like `.mcp.json` above
             continue
         if body.endswith("/**"):
             body = body[:-3]

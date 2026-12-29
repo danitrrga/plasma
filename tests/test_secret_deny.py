@@ -69,7 +69,7 @@ def build(root, windows):
 # The 20 rules, spelled out: the 24 there were, less the four of ~/.hindsight/ when Hindsight left.
 HOME_RULES = [
     "Read(~/.claude.json*)", "Read(~/.claude/.credentials.json)",
-    "Read(//**/.mcp.json)", "Read(//**/.codex/config.toml)",
+    "Read(//**/.mcp.json)", "Read(//**/.codex/config.toml*)",
     "Read(~/.npmrc)", "Read(~/.config/gh/hosts.yml)", "Read(~/.git-credentials)",
     "Read(~/.local/share/com.vercel.cli/**)", "Read(~/.vercel/auth.json)", "Read(~/.supabase/access-token)",
     "Read(~/.aws/credentials)", "Read(~/.aws/config)", "Read(~/.kube/config)", "Read(~/.docker/config.json)",

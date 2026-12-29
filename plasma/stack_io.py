@@ -134,14 +134,9 @@ def group_files(root, group):
     """{path inside the group: absolute path} of the files of `root/skills/group`; a link is not followed, and a group reached through
     one (skills/ or a folder on the way) is Refused: the files behind it would be copied into the stack and pushed."""
     base = os.path.join(root, "skills", *group.split("/"))
-    skills = os.path.join(os.path.realpath(root), "skills")
-    here = root
-    for part in ["skills"] + group.split("/"):
-        here = os.path.join(here, part)
-        if os.path.islink(here):
-            raise Refused("skills/%s is behind a link (%s) -- a group is taken only from real folders inside the source" % (group, part))
-    if not sysutil.same(os.path.realpath(os.path.join(root, "skills")), skills) or not sysutil.is_inside(base, skills):
-        raise Refused("skills/%s leads outside %s/skills -- a group is taken only from real folders inside the source" % (group, root))
+    # only the root is resolved on the expected side: a symbolic link or a Windows junction below it then makes the two differ
+    if sysutil.canonical(os.path.realpath(base)) != sysutil.canonical(os.path.join(os.path.realpath(root), "skills", *group.split("/"))):
+        raise Refused("skills/%s is behind a link -- a group is taken only from real folders inside the source" % group)
     found = {}
     for d, dirs, files in os.walk(base):
         dirs[:] = [x for x in dirs if not sysutil.is_link(os.path.join(d, x))]  # os.path.islink misses a Windows junction

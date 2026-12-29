@@ -500,6 +500,22 @@ def test_deny_rules():
         else:
             print("NOT RUN, NOT ARMED: codex execpolicy check (codex on PATH is not runnable on this OS)")
 
+    # A .codex that is a junction out of the project is refused where sysutil.is_link cannot see one (Python below 3.12).
+    # Red: "a .codex that is a junction out of the project gets no plasma.rules -- ('codex rules -> ... (created)', ['rules'])".
+    if sysutil.WINDOWS:
+        proj_j, away = os.path.join(TOY, "proj-rules-junction"), os.path.join(TOY, "rules-away")
+        git_repo(proj_j)
+        os.makedirs(away)
+        subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(proj_j, ".codex"), away], check=True, capture_output=True)
+        prof_j = {"project": "proj-rules-junction", "project_path": proj_j, "servers": []}
+        seen, sysutil.is_link = sysutil.is_link, os.path.islink
+        try:
+            line_j = codex.write_codex_rules(lib.Ctx(True, None, True), prof_j)
+        finally:
+            sysutil.is_link = seen
+        check("deny rules: a .codex that is a junction out of the project gets no plasma.rules",
+              str(line_j).lstrip().startswith("!") and os.listdir(away) == [], (line_j, os.listdir(away)))
+
     # SF5: uppercase .CODEX/RULES directory casing on Windows must not spuriously refuse
     if sysutil.WINDOWS:
         proj_case = os.path.join(TOY, "proj-rules-case")

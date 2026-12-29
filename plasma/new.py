@@ -184,7 +184,7 @@ def end_note(made, complete):
 
 def target_error(target):
     """Why `target` cannot be the project's folder, or None (also when it is an empty folder that is already there)."""
-    if os.path.islink(target):
+    if sysutil.canonical(os.path.realpath(target)) != sysutil.canonical(target):  # the parent is resolved: a link or a junction is left
         return "%s is a link, and plasma project add does not write through one" % target
     if os.path.lexists(target):
         if not os.path.isdir(target):
@@ -196,8 +196,8 @@ def target_error(target):
 
 
 def world_error(target):
-    """In a toy HOME (one that is not the uid's own) a project is made inside its world only: may_write() looks at the projects
-    that exist, and this one does not exist yet. Same rule as there, for the new folder."""
+    """In a toy HOME (one that is not the uid's own) a project is made or adopted inside its world only: may_write() looks at the
+    projects that are registered, and this one is not yet. Same rule as there, for its folder."""
     real_home = sysutil.real_home()
     if real_home is None:
         return "this account has no home on record, so whether HOME is a sandbox is unknown"
@@ -621,11 +621,11 @@ def add(a, gh=None):  # noqa: C901
             template, files = load_template(a.template, name)
         except ValueError as e:
             return no(2, "nothing written, %s" % e)
-        if (target + os.sep).startswith(os.path.realpath(lib.ROOT) + os.sep):
+        if sysutil.is_inside(target, lib.ROOT):
             return no(2, "%s is inside the plasma checkout (%s): a project is never made there" % (target, lib.ROOT))
-        why = world_error(target) or target_error(target)
-        if why:
-            return no(1, why)
+    why = world_error(target) or (make and target_error(target))
+    if why:
+        return no(1, why)
     key = "%s.claude.json" % name
     project_file = os.path.join(lib.PROJECTS, key)
     if os.path.lexists(project_file):
@@ -672,6 +672,8 @@ def add(a, gh=None):  # noqa: C901
         handoff = handoff_text(name, target, a.template, fields.get("checks", []), shared or a.team) if asks else None
     except ValueError as e:
         return no(2, "nothing written, %s" % e)
+    if a.team and sysutil.leads_out(os.path.join(target, SHARED_FILE), target):
+        return no(2, "nothing written, %s leads out of %s through a link" % (SHARED_FILE, a.target))
     if a.apply:
         ok, why = lib.may_write()
         if not ok:

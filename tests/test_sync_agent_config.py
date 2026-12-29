@@ -1187,7 +1187,7 @@ for agent in (hooks.CLAUDE, hooks.CODEX):
 R = hooks.ROOT
 DENY = ["Read(/%s/credentials/**)" % R, "Read(/%s/config/secrets*)" % R, "Read(~/.claude.json*)",
         "Read(~/.claude/.credentials.json)",
-        "Read(//**/.mcp.json)", "Read(//**/.codex/config.toml)",
+        "Read(//**/.mcp.json)", "Read(//**/.codex/config.toml*)",
         "Read(~/.npmrc)", "Read(~/.config/gh/hosts.yml)", "Read(~/.git-credentials)",
         "Read(~/.local/share/com.vercel.cli/**)", "Read(~/.vercel/auth.json)", "Read(~/.supabase/access-token)",
         "Read(~/.aws/credentials)", "Read(~/.aws/config)", "Read(~/.kube/config)", "Read(~/.docker/config.json)",

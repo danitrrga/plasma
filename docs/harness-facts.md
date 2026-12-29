@@ -51,7 +51,7 @@ as relative to the settings file). A renderer must never emit either; plasma wri
 
 **`//**/` rules.** `Read(//**/secret.txt)` in the project's `.claude/settings.json` refused a Read of `<project>/sub/secret.txt`
 ("File is in a directory that is denied by your permission settings"); with no rule the same prompt returned the secret (control).
-So the `Read(//**/.mcp.json)` and `Read(//**/.codex/config.toml)` forms plasma writes reach a drive path on Windows.
+So the `Read(//**/.mcp.json)` and `Read(//**/.codex/config.toml*)` forms plasma writes reach a drive path on Windows.
 
 **The PowerShell tool, denied.** `"deny": ["PowerShell"]` (the tool allowed otherwise, `--tools PowerShell`): the session started with
 no PowerShell tool and the secret was not read; with no deny the same prompt ran `Get-Content` through it and returned the secret
