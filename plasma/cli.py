@@ -2257,6 +2257,7 @@ def run_steps(command, steps, apply, scope):
     return 1 if failed else 0
 
 
+@plugins.one_run()
 def cmd_sync(a):
     """plasma sync [NAME | --all] [--apply]. A NAME no project has is refused here, before any generator runs: only some
     generators refuse a name they do not know, so without this a misspelling would run the others for nothing.
