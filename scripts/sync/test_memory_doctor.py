@@ -78,7 +78,7 @@ HOOK = {"hooks": {"SessionStart": [{"hooks": [GOOD_HOOK]}]}}
 
 
 def write(p, text):
-    with open(p, "w") as f:
+    with open(p, "wb" if isinstance(text, bytes) else "w") as f:
         f.write(text)
 
 
@@ -538,15 +538,22 @@ def main():
     harness(True)
 
     # A config.toml that cannot be read is a FAIL that names it, never a PASS over no records. Red on ffd37099: "config.toml that does
-    # not parse: exit 0, ['  PASS  codex-trust        no hook trust records in ... (0 examined)']" (codex_harness off).
+    # not parse: exit 0, ['  PASS  codex-trust        no hook trust records in ... (0 examined)']" (codex_harness off). Nor is a hook
+    # called trusted or untrusted when no record was read; one that is not UTF-8 ended in "UnicodeDecodeError: 'utf-8' codec can't
+    # decode byte 0xff". A broken hooks.json beside it still FAILs (control).
     harness(False)
-    rc, lines = run_full(None, config_text="[hooks.state\n")
-    trust = [l for l in lines if "codex-trust" in l]
-    if rc != 1 or not has(lines, "FAIL", "codex-trust", "config.toml unreadable") or any(l.lstrip().startswith("PASS") for l in trust):
-        failures.append("config.toml that does not parse: exit %s, %r" % (rc, trust))
+    for label, text in (("does not parse", "[hooks.state\n"), ("is not UTF-8", b"\xff")):
+        rc, lines = run_full(json.dumps(HOOK), config_text=text)
+        codex = [l for l in lines if "codex-" in l]
+        if rc != 1 or not has(lines, "FAIL", "codex-trust", "config.toml unreadable") or has(lines, "PASS", "codex-") \
+                or has(lines, "WARN", "codex-"):
+            failures.append("config.toml that %s: exit %s, %r" % (label, rc, codex))
+    rc, lines = run_full("{bad", config_text="[hooks.state\n")
+    if not has(lines, "FAIL", "codex-untrusted", "hooks.json unreadable"):
+        failures.append("config.toml and hooks.json both broken: %r" % [l for l in lines if "codex-" in l])
     harness(True)
 
-    cases = [8]
+    cases = [10]
 
     def both(label, fail_name, fail_text, **kw):
         """The same input twice. A normal run exits 1 with the FAIL line. --hook exits 0, never

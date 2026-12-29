@@ -163,8 +163,20 @@ def load_toml(path: str) -> dict:
     try:
         with open(path, "rb") as f:
             return tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):  # main FAILs on an unreadable file through toml_fault; a missing one is no records
         return {}
+
+
+def toml_fault(path: str) -> str | None:
+    """Why a Codex config cannot be read, or None. A missing file is no fault."""
+    try:
+        with open(path, "rb") as f:
+            tomllib.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:  # a TOMLDecodeError and a UnicodeDecodeError are ValueErrors
+        return "%s: %s" % (type(e).__name__, e)
+    return None
 
 
 def codex_untrusted_hooks(config_path: str, manifest_path: str) -> tuple[list[str], int, str | None]:
@@ -520,8 +532,12 @@ def main() -> int:
     # An integration that is off in config/plasma.json is not checked: its files are not written, so
     # their absence is not a finding. Said once, as the sync's NOT RUN, NOT ARMED lines say it.
     if lib.on("codex"):
+        fault = toml_fault(CODEX_USER_CONFIG)
         trusted = codex_trusted_hook_sources(CODEX_USER_CONFIG)
-        if not trusted:
+        if fault:
+            check("machine", "codex-trust", False, "config.toml unreadable (%s), so no trust record was read: %s"
+                  % (short(CODEX_USER_CONFIG), fault))
+        elif not trusted:
             if lib.codex_harness():  # plasma registers Codex hooks, and none is trusted yet
                 warn("machine", "codex-trust", "no hook trust records in " + CODEX_USER_CONFIG)
             else:  # normal: plasma registers no Codex hook, so this is a line and not a warning
@@ -538,6 +554,8 @@ def main() -> int:
             check("machine", "codex-untrusted", False,
                   "hooks.json unreadable (%s), so Codex loads none of its hooks: %s"
                   % (short(manifest), unreadable))
+        elif fault:
+            pass  # with no record read, neither trusted nor untrusted can be said; codex-trust has FAILed
         elif untrusted and lib.codex_harness():  # plasma registered them, and none fires until trusted
             warn("machine", "codex-untrusted",
                  "%d hook(s) registered with no trust record, so they do not fire until the next "
