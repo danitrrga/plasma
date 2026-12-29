@@ -26,14 +26,13 @@ them. A name built at run time, a glob, a script written now and run later, and 
 rule; the suite lists them as KNOWN_GAPS. Every check always ENFORCES: the project turns the guard off, and a command
 it refuses that the user wants run, the user runs himself.
 """
-import importlib.util
+import functools
 import json
 import os
 import posixpath
 import re
 import shlex
 import sys
-import tempfile
 
 
 def _crashed(kind, err, tb):
@@ -693,9 +692,6 @@ def spellings(path):
 PLASMA_ABSOLUTE = re.compile("|".join(
     [re.escape(p) + "/(?:" + PLASMA_HARNESS + ")" for p in spellings(PLASMA)]
     + [re.escape(p) + "/(?:" + STACK_HARNESS + ")" for st in STACKS for p in spellings(st)]))
-# `/tmp/` as written too: on Windows its realpath is C:\tmp, while Git Bash's /tmp is the user's temp directory.
-TEMP_DIRS = list(dict.fromkeys(["/tmp/"] + [norm(os.path.realpath(d)).rstrip("/") + "/" for d in
-                                            ("/tmp", os.environ.get("TMPDIR") or "/tmp", tempfile.gettempdir())]))
 WRAPPERS = {"env", "timeout", "nice", "sudo", "command", "exec", "xargs", "nohup"} | KEYWORDS
 WRAPPER_VALUES = {"nice": ("-n", "--adjustment"), "timeout": ("-s", "--signal", "-k", "--kill-after")}
 WRITE_VERBS = {"cp", "mv", "rm", "unlink", "touch", "tee", "chmod", "ln", "install", "truncate", "dd", "set-content",
@@ -704,13 +700,22 @@ LAST_OPERAND = {"cp", "install", "copy", "copy-item", "ln"}  # the written path 
 INTERPRETERS = re.compile(r"^(?:python[\d.]*|node|perl|ruby)$")
 
 
+@functools.lru_cache(maxsize=None)
+def temp_dirs():
+    """The temp folders, asked once a call needs them: `tempfile` is slow to load and only an absolute path asks.
+    `/tmp/` as written too: on Windows its realpath is C:\\tmp, while Git Bash's /tmp is the user's temp directory."""
+    import tempfile
+    return list(dict.fromkeys(["/tmp/"] + [norm(os.path.realpath(d)).rstrip("/") + "/" for d in
+                                           ("/tmp", os.environ.get("TMPDIR") or "/tmp", tempfile.gettempdir())]))
+
+
 def harness_word(word, harness):
     w = canon(word)
     if PLASMA_ABSOLUTE.search(w) or (IN_PLASMA and PLASMA_RELATIVE.match(w)):
         return True
     if w.startswith("/") or re.match(r"^[a-z]:/", w):
         under = tuple(canon(u) + "/" for u in [PROJECT, PLASMA] + ROOTS)
-        if any(w.startswith(t) for t in TEMP_DIRS) and not any(w.startswith(u) for u in under):
+        if any(w.startswith(t) for t in temp_dirs()) and not any(w.startswith(u) for u in under):
             return False
     if HARNESS.search(w):
         return True
@@ -1286,6 +1291,7 @@ def project_config(argv):
 def consent_main():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "consent_guard.py")
     try:
+        import importlib.util
         spec = importlib.util.spec_from_file_location("consent_guard", path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
