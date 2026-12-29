@@ -99,4 +99,3 @@ They are in `research/context-language.md`, with no proposal. The shortest form:
 - A plan's words such as a letter with a number are taken for the ids of its criteria, so the ids of findings had to be written in another form.
 - A failure of the network ends a run, and TaskStop leaves processes behind.
 - Marking a pull request ready starts all checks once more, while "All checks" still shows the green of the draft.
-
