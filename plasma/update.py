@@ -236,7 +236,8 @@ def resolve_tool(e, days):
     if old_enough == latest:
         return Row(name, "tools", e, "update", latest)
     released = mise_released(name, latest)
-    if old_enough and older(e["version"], old_enough):
+    # old enough may be another release line, above what upstream calls latest
+    if old_enough and older(e["version"], old_enough) and older(old_enough, latest):
         return Row(name, "tools", e, "update", old_enough, note=waiting(latest, released, days))
     return held(name, "tools", e, latest, released, days)
 
