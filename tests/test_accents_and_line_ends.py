@@ -35,7 +35,7 @@ print(json.dumps(lib.ensure_ignored(True, sys.argv[2], ".codex/", sys.argv[3] ==
 # The child of reader_cases: one expression over the repository p and its global ignore file e, as ASCII JSON.
 READER = """import json, sys
 sys.path.insert(0, sys.argv[1])
-from plasma import ignoreblock, lib, usage
+from plasma import ignoreblock, lib, publish, usage
 p, e = sys.argv[2], sys.argv[3]
 print(json.dumps(%s))
 """
@@ -121,6 +121,133 @@ def reader_cases(home, tmp):
             check("%s: %s" % (name, label), got is not None and ok(got), last_line(r) or repr(got)[:200])
 
 
+def ask(home, expr, ppath, excl=""):
+    """(what the child answered for `expr` over ppath, or None; the last line of its traceback or the answer as text)."""
+    r = child(home, READER % expr, ppath, excl)
+    got = json.loads(r.stdout) if r.returncode == 0 else None
+    return got, last_line(r) or repr(got)[:200]
+
+
+def linked(base, main):
+    """A linked worktree of `main`, beside it."""
+    wt = os.path.join(base, "linked")
+    sandbox.git(main, "commit", "-q", "--allow-empty", "-m", "one")
+    sandbox.git(main, "worktree", "add", "-q", wt)
+    return wt
+
+
+def same(a, b):
+    return os.path.isdir(a) and os.path.samefile(a, b)
+
+
+def checkout_cases(home, tmp):
+    """publish's readers of a folder git prints: the main checkout of a linked worktree, and the `git hooks` row.
+    Red before their fix, on Windows:
+      "FAIL Índice: a linked worktree finds its main checkout -- AttributeError: 'NoneType' object has no attribute 'split'"
+      "FAIL Índice: the git hooks row passes -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      "FAIL José: a linked worktree finds its main checkout -- 'C:\\...\\JosÃ©\\José'"
+      "FAIL José: the git hooks row passes -- 'FAIL'"."""
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "checkout-" + str(len(os.listdir(tmp))))
+        main = repo(base, name)
+        wt = linked(base, main)
+        got, said = ask(home, "publish.main_checkout(p)", wt)
+        check("%s: a linked worktree finds its main checkout" % name, got is not None and same(got, main), said)
+        sandbox.git(main, "config", "core.hooksPath", os.path.join(main, "githooks").replace(os.sep, "/"))
+        got, said = ask(home, "publish.git_hooks_row(p).level", main)
+        check("%s: the git hooks row passes" % name, got == "PASS", said)
+
+
+def core_worktree_cases(home, tmp):
+    """A git dir kept beside its checkout, whose core.worktree names it: the one place publish learns the main checkout there.
+    Red before its fix, on Windows:
+      "FAIL Índice: core.worktree names the main checkout -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      "FAIL José: core.worktree names the main checkout -- 'C:\\...\\JosÃ©'"."""
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "separate-" + str(len(os.listdir(tmp))))
+        main = os.path.join(base, name)
+        os.makedirs(base)
+        sandbox.git(base, "init", "-q", "--separate-git-dir", os.path.join(base, "store"), main)
+        sandbox.git(main, "config", "core.worktree", main.replace(os.sep, "/"))
+        got, said = ask(home, "publish.main_checkout(p)", linked(base, main))
+        check("%s: core.worktree names the main checkout" % name, got is not None and same(got, main), said)
+
+
+# A made-up address the public list hits, joined so this file holds none.
+HIT = ("someone" + "@" + "accents.test-host.io").encode() + b"\n"
+
+
+def engine_copy(tmp):
+    """The engine without this repository around it: its lint reads no private list of this machine."""
+    engine = os.path.join(tmp, "engine")
+    if not os.path.isdir(engine):
+        sandbox.copy_engine(engine)
+    return engine
+
+
+def lint(home, tmp, root, how):
+    """(exit code, stdout and stderr) of `plasma lint --root root how`, without PYTHONUTF8; the pipe is named UTF-8 so that what is
+    printed can be compared."""
+    e = sandbox.bare_env(home, home, PYTHONIOENCODING="utf-8")
+    del e["PYTHONUTF8"]
+    r = subprocess.run([sys.executable, os.path.join(engine_copy(tmp), "bin", "plasma"), "lint", "--root", root, how], env=e,
+                       capture_output=True, timeout=60)
+    return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+def lint_cases(home, tmp):
+    """`plasma lint` over files named with accents, and the branch names of a remote. Red before the fix, on Windows:
+      "FAIL Índice: lint --all reads the file -- 1 AttributeError: 'NoneType' object has no attribute 'split'"
+      "FAIL Índice: lint --staged reads the file -- 1 AttributeError: 'NoneType' object has no attribute 'split'"
+      "FAIL Índice: a remote's branch is read -- AttributeError: 'NoneType' object has no attribute 'splitlines'"
+      "FAIL José: lint --all reads the file -- 1 FAIL lint: 0 file(s) checked: an empty tree means a wrong root (public list)"."""
+    for name in ("Índice", "José"):
+        ppath = repo(os.path.join(tmp, "lint-" + str(len(os.listdir(tmp)))), "r")
+        put(os.path.join(ppath, name + ".md"), HIT)
+        sandbox.git(ppath, "add", name + ".md")
+        for how in ("--all", "--staged"):
+            code, out = lint(home, tmp, ppath, how)
+            check("%s: lint %s reads the file" % (name, how), code == 1 and "FAIL %s.md:1 [email]" % name in out,
+                  "%s %s" % (code, out.strip().splitlines()[-1:] and out.strip().splitlines()[-1]))
+        sandbox.git(ppath, "commit", "-q", "-m", "one")
+        sandbox.git(ppath, "branch", name)
+        got, said = ask(home, "publish.remote_has(p, p)", ppath)
+        check("%s: a remote's branch is read" % name, got == [sandbox.git(ppath, "rev-parse", "HEAD").strip()], said)
+
+
+def unread_cases(home, tmp):
+    """lint --all never drops a tracked file without a word. Here the file is absent and git does not call it deleted
+    (skip-worktree, as a sparse checkout leaves it); a deleted file and a submodule's folder are not errors.
+    Red before the fix: "FAIL a tracked file that cannot be read is no pass -- 0 PASS lint: 1 file(s) checked (public list)"."""
+    ppath = repo(tmp, "unread")
+    for name in ("clean.md", "gone.md", "hidden.md"):
+        put(os.path.join(ppath, name), HIT if name == "hidden.md" else b"clean\n")
+    sandbox.git(ppath, "add", ".")
+    sandbox.git(ppath, "commit", "-q", "-m", "one")
+    sandbox.git(ppath, "update-index", "--add", "--cacheinfo", "160000," + sandbox.git(ppath, "rev-parse", "HEAD").strip() + ",sub")
+    os.makedirs(os.path.join(ppath, "sub"))
+    os.remove(os.path.join(ppath, "gone.md"))
+    code, out = lint(home, tmp, ppath, "--all")
+    check("control: a deleted file and a submodule are no error", code == 1 and "1 hit(s) in 1 of 2 file(s)" in out, "%s %s" % (code, out))
+    sandbox.git(ppath, "update-index", "--skip-worktree", "hidden.md")
+    os.remove(os.path.join(ppath, "hidden.md"))
+    code, out = lint(home, tmp, ppath, "--all")
+    check("a tracked file that cannot be read is no pass", code == 2 and "hidden.md" in out, "%s %s" % (code, out.strip()))
+
+
+def bracket_cases(home, tmp):
+    """A project in a folder whose name is a gitignore pattern. Red before the fix:
+    "FAIL app[1]: git ignores what the line was added for -- [True, ' +exclude'] /app[1]/.codex/"."""
+    top = repo(tmp, "brackets")
+    ppath = os.path.join(top, "app[1]")
+    os.makedirs(os.path.join(ppath, ".codex"))
+    put(os.path.join(ppath, ".codex", "config.toml"), b"")
+    r = ignore(home, ppath, owned=True)
+    seen = subprocess.run(["git", "-C", ppath, "check-ignore", "-q", "--", ".codex/config.toml"], env=dict(os.environ, **sandbox.GIT_ENV))
+    lines = (get(os.path.join(top, ".git", "info", "exclude")) or b"").decode("utf-8").splitlines()
+    check("app[1]: git ignores what the line was added for", seen.returncode == 0, "%s %s" % (r.stdout.decode().strip(), lines[-1:]))
+
+
 def worker_role_cases(home, tmp):
     """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
     "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
@@ -166,6 +293,11 @@ def main():
     os.makedirs(home)
     accent_cases(home, tmp)
     reader_cases(home, tmp)
+    checkout_cases(home, tmp)
+    core_worktree_cases(home, tmp)
+    lint_cases(home, tmp)
+    unread_cases(home, tmp)
+    bracket_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)

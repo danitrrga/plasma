@@ -1368,12 +1368,13 @@ def _git_out(ppath, *args):
     return r.stdout.rstrip("\n") if r.returncode == 0 else None
 
 
-def exclude_site(ppath, entry):
+def exclude_site(ppath, entry, escape=True):
     """(the repository's info/exclude file, the line that hides `entry` there) for the project at `ppath`,
     or None when git does not answer. `--git-common-dir` is the main repository's directory for a linked
     worktree too (`--git-path` resolves a link before this could see it), and `--show-prefix` is where
     ppath sits in the repository, so a project that is a directory of a larger repository does not hide
-    `entry` in all of it."""
+    `entry` in all of it. In the line the folder's name is a literal, not a pattern; `escape=False` gives it as it is, for a
+    caller that builds its own lines from it."""
     # one call, the prefix first: at the repository's root its line is empty, and the newline that _git_out strips is the other one's
     prefix, _, common = (_git_out(ppath, "rev-parse", "--show-prefix", "--path-format=absolute", "--git-common-dir") or "").partition("\n")
     if not common:
@@ -1383,7 +1384,7 @@ def exclude_site(ppath, entry):
     except UnicodeEncodeError:
         return None
     # normpath: git prints a Windows path with `/`, and the file is claimed (owned.json) under the one spelling the OS uses
-    return os.path.normpath(os.path.join(common, "info", "exclude")), "/" + prefix + entry
+    return os.path.normpath(os.path.join(common, "info", "exclude")), "/" + (gitblock._glob_escape(prefix) if escape else prefix) + entry
 
 
 def _exclude_entry(apply, ppath, entry):

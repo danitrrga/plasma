@@ -351,7 +351,7 @@ def ensure(apply, ppath, plugin, repo_owned, owner):
     top, at = where
     prefix, tag = "", ""
     if repo_owned:
-        site = lib.exclude_site(ppath, ".apex")
+        site = lib.exclude_site(ppath, ".apex", escape=False)  # lines_for escapes the prefix, and the tag is the folder as it is
         if site is None or os.path.islink(site[0]):
             return Out(False, ["   ! framework -> the ignore block NOT written: git does not say where info/exclude is, or it is a link"])
         target, prefix = site[0], site[1][1:-len(".apex")]
