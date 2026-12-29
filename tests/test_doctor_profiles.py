@@ -211,6 +211,16 @@ def main():
         check("5: a server without its secret is a PASS that names it", lvl == "PASS" and "secsrv/toy-srv: toy-sec (TOY_TOKEN)" in det,
               "got %s %r" % (lvl, det))
 
+        # A profile's server whose registry entry is no object: the session cannot be given what the profile names, as for a server the
+        # registry does not have. Red on 320cad42: "1: a profile's server whose registry entry is no object is a FAIL that names it --
+        # got PASS 'looked at 1 project(s) (good), 2 profile(s): each resolves, adds something of its own and has session files that
+        # build; ...'".
+        h = world(["good"])
+        tp.write_json(os.path.join(h.stack, "config", "mcp-registry.json"), {"servers": dict(REGISTRY["servers"], **{"toy-echo": "not-an-object"})})
+        lvl, det, out = row(h, "good", False)
+        check("1: a profile's server whose registry entry is no object is a FAIL that names it",
+              lvl == "FAIL" and "good/toy-b" in det and "server 'toy-echo'" in det and "not an object" in det, "got %s %r" % (lvl, det))
+
         # World B: two good profiles, and a project without `profiles` beside them.
         b = world(["good", "none"])
         for label, only, whole in (("child, aggregate", None, False), ("plasma doctor", None, True),

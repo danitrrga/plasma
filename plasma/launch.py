@@ -205,6 +205,9 @@ def session_files(project, prof, profile, lists, gone=None):
     here, cannot = mcp.runnable(lists["servers"], registry)
     if gone is not None:
         gone += cannot
+    # A broken entry is not a matter of this machine, so it is no server to leave out: the profile cannot be given what it names.
+    errors += ["server '%s': its entry in config/mcp-registry.json is not an object" % s
+               for s in lists["servers"] if s in registry and not isinstance(registry[s], dict)]
     wanted, left = mcp.armed(here, registry, secrets) if mcp.secrets_loaded() else (here, [])
     for name in wanted:
         if name not in registry:
