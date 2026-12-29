@@ -764,6 +764,12 @@ w = World(files={".gitleaksignore": "# %s\n" % TOKEN})
 code, out = run({"config/b.json": "2\n"})
 check("S6: saved beside such a .gitleaksignore", out, "saved  config/b.json (committed and pushed)")
 
+# S9: a secret written out in the env of a project file.
+w = World()
+code, out = run({"config/projects/p.claude.json": json.dumps({"env": {"API_KEY": "literal-value"}}) + "\n"})
+check("S9: a literal secret of a project's env", (out, w.shows("master", "config/projects/p.claude.json")),
+      ("! not saved: config/projects/p.claude.json holds a secret written out at env.API_KEY; write it as ${VAR}", None))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

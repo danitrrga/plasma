@@ -308,6 +308,16 @@ def _scan(paths, say):
         else:
             if found:
                 refused[REGISTRY] = "holds a secret written out at %s; write it as ${VAR}" % found[0]
+    for p in data:
+        if p.startswith("config/projects/") and p.endswith(".json"):
+            try:
+                env = json.loads(data[p].decode("utf-8")).get("env")
+                found = stack_io.literal_secret("", {"env": env}) if isinstance(env, dict) else None
+            except (ValueError, TypeError, AttributeError):
+                refused[p] = "cannot be read, so it was not looked at for secrets"
+            else:
+                if found:
+                    refused[p] = "holds a secret written out at %s; write it as ${VAR}" % found.split(".", 2)[2]
     with tempfile.TemporaryDirectory(prefix="plasma-scan-", ignore_cleanup_errors=True) as room:
         files, report = os.path.join(room, "files"), os.path.join(room, "report.json")
         for p in present:
