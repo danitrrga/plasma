@@ -512,6 +512,16 @@ def _claimed_mcp_keys(path):
     return set(_claimed(path, "key", "mcpServers"))
 
 
+def _drop_bak(ctx, path):
+    """A `.bak` of the MCP file is a copy an earlier plasma left, resolved secrets included: it goes. Returns the note for the line."""
+    bak = path + ".bak"
+    if not os.path.isfile(bak) or os.path.islink(bak):
+        return ""
+    if ctx.apply:
+        lib.unlink(bak)
+    return "; %s stale .bak" % ("removed" if ctx.apply else "would remove")
+
+
 def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
     """Write/merge `<project>/.agents/mcp_config.json` by exact server key under `mcpServers`, preserving
     foreign server keys (Orca coexistence). Enforces realpath-check, git-ignore-first, fail-closed `${VAR}`
@@ -563,7 +573,8 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
     content = lib.dumps(new_doc) + "\n"
     existed = os.path.exists(path)
     changed = not lib.holds(path, content)
-    loose = [os.path.basename(p) for p in mcp.loose_files((path, path + ".bak"))]
+    gi_line += _drop_bak(ctx, path)  # the note goes after the count, with .gitignore's
+    loose = [os.path.basename(p) for p in mcp.loose_files((path,))]
     msg = "   agy mcp -> %s (%d server(s))%s" % (short, written_count, gi_line)
     if ctx.apply and (changed or loose):
         # No .bak: the file holds resolved secrets, and a copy of it beside it would outlive the file (the guard and the
@@ -591,13 +602,7 @@ def drop_project_mcp(ctx, prof, registry):
     short = lib.short(path)
     if not _realpath_safe(ppath, path):
         return "   ! agy mcp -> %s NOT changed: it resolves to %s" % (short, lib.short(os.path.realpath(path)))
-    bak = path + ".bak"
-    bak_gone = ""
-    if os.path.isfile(bak) and not os.path.islink(bak):
-        # A copy of this file from an earlier plasma, secrets included: it goes with agy.
-        if ctx.apply:
-            lib.unlink(bak)
-        bak_gone = "; %s stale .bak" % ("removed" if ctx.apply else "would remove")
+    bak_gone = _drop_bak(ctx, path)
     doc = lib.read_owned(path)
     existing_ms = doc.get("mcpServers")
     if not isinstance(existing_ms, dict):
