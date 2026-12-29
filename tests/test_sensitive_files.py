@@ -146,6 +146,15 @@ RUNS += [(B, c) for c in (
     "find . -name .env | xargs rm -f", "find . ! -name .env | xargs cat", "find . -name '*.py' -not -path './.env' | xargs grep x",
     "find . -path ./.env -prune -o -type f -print | xargs grep x", "find . -path ./.env -prune -o -type f -exec cat {} +",
     "ls .env.example | xargs cat", "ls .env; ls src | xargs cat", "find docs -name '*.md' | xargs grep -n 'plasma secrets off'")]
+# node's `require` of a JSON file, and perl's or ruby's loop over a file (`-p`, `-n`), print it; `-i` changes it in place.
+REFUSED += [(B, c) for c in (
+    "node -p \"require('./secrets.json')\"", "node -e \"console.log(require('./secrets.json').KEY)\"", "perl -pe 's/=.*/=x/' .env",
+    "perl -ne 'print' .env", "perl -lne 'print' .env", "ruby -ne 'puts $_' .env", "perl -MList::Util -ne 'print' .env",
+    "perl -pe 's/=.*/=x/' < .env")]
+RUNS += [(B, c) for c in (
+    "perl -pi -e 's/^PORT=.*/PORT=4000/' .env", "perl -i -pe 's/a/b/' .env", "ruby -i -pe 'sub(/a/, \"b\")' .env",
+    "node -e \"require('dotenv').config({path:'.env'})\"", "node -p \"require('./package.json').version\"",
+    "perl -e 'print 1' .env", "ruby -rjson -e 1 .env", "perl -ne 'print' README.md")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
