@@ -35,6 +35,7 @@ import argparse
 import concurrent.futures
 import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -846,11 +847,12 @@ def cmd_run(a):
         for r in ex.map(lambda c: run_cell(c, a, out, home, world_base), cells):
             rows.append(r)
             print("  [%d/%d] %s: %s" % (len(rows), len(cells), r["cell"], r["verdict"]), flush=True)
-    with open(os.path.join(out, "cells.tsv"), "w", encoding="utf-8", newline="") as fh:
-        w = csv.writer(fh, delimiter="\t", lineterminator="\n")
-        w.writerow(CELL_COLUMNS)
-        for r in rows:
-            w.writerow([str(r.get(c, "")).replace("\t", " ").replace("\n", " ") for c in CELL_COLUMNS])
+    table = io.StringIO()
+    w = csv.writer(table, delimiter="\t", lineterminator="\n")
+    w.writerow(CELL_COLUMNS)
+    for r in rows:
+        w.writerow([str(r.get(c, "")).replace("\t", " ").replace("\n", " ") for c in CELL_COLUMNS])
+    measure_login.write_atomic(os.path.join(out, "cells.tsv"), table.getvalue().encode("utf-8"))
     costs = [r["cost_usd"] for r in rows if isinstance(r["cost_usd"], (int, float))]
     man.update(cells_run=len(rows), cost_usd=round(sum(costs), 4), finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
     measure_login.store_json(os.path.join(out, "run.json"), man, a.login_env.get("CLAUDE_CODE_OAUTH_TOKEN"))   # cli_version is the output of the CLI

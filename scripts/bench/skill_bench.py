@@ -173,7 +173,7 @@ def drop_links_out(overlay, repo):
     """Removes each link of the tree that stands where the overlay is about to be copied and leads out of the tree: the copy runs
     in this process, outside any sandbox, and would write through it."""
     inside = os.path.join(os.path.realpath(repo), "")
-    for root, dirs, files in os.walk(overlay):   # top down: a linked folder is gone before what would be under it is looked at
+    for root, dirs, files in os.walk(overlay, followlinks=True):   # as copytree does; top down: a linked folder is gone before what would be under it is looked at
         for name in dirs + files:
             dst = os.path.join(repo, os.path.relpath(os.path.join(root, name), overlay))
             if os.path.islink(dst) and not os.path.realpath(dst).startswith(inside):
