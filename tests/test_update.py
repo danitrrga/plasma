@@ -603,6 +603,36 @@ def cases(tmp):
     # Red before: "the run after one that stopped at the tools: (exit, PyYAML, lock written) = (0, '6.0.0', False), want (0, '6.0.1', True)"
     code, out, _ = w.run("update", *w.entries(), "--apply")
     want("the run after one that stopped at the tools: (exit, PyYAML, lock written)", (code, installed_pips(w)["PyYAML"], os.path.exists(w.lock_file)), (0, "6.0.1", True))
+
+    # ... and with no library behind: only an online skill moved. The `plasma skills --apply` of the next run's check (a recorder here, so the
+    # case writes the NOTICE.md) has brought the skill, and the lock still holds the old commit.
+    # Red before: "the run after one that stopped with only a skill moved: (exit, locked commit) = (0, 'aaaa...'), want (0, 'bbbb...')"
+    w = World(tmp, "stoplock")
+    notice = os.path.join(w.root, "skills", "alpha", "NOTICE.md")
+    os.makedirs(os.path.dirname(notice))
+
+    def came(text):
+        with open(notice, "w") as fh:
+            fh.write(text)
+
+    def locked():
+        return json.loads(w.read(w.lock_file))["skills"]["alpha"]["commit"]
+    came("From https://github.com/o/toy-skills at commit %s\n" % OLD)
+    w.run("lock", "--apply")
+    code, out, _ = w.run("update", "http:toy-skills", "--apply", FAKE_MISE_INSTALL_FAIL="1")
+    want("only a skill moved and the tools failed: (exit, locked commit)", (code, locked()), (1, OLD))
+    came("From https://github.com/o/toy-skills at commit %s\n" % NEW)
+    code, out, _ = w.run("update", "http:toy-skills", "--apply")
+    want("the run after one that stopped with only a skill moved: (exit, locked commit)", (code, locked()), (0, NEW))
+    # a NOTICE.md with no pin fails every lock, so it must not fail a run with nothing to move; and such a run starts no lock of its own
+    came("a copy of something\n")
+    code, out, _ = w.run("update", "http:toy-skills", "--apply")
+    want("nothing to move and a NOTICE.md with no pin: (exit, locked commit)", (code, locked()), (0, NEW))
+    came("From https://github.com/o/toy-skills at commit %s\n" % NEW)
+    os.remove(w.lock_file)
+    code, out, _ = w.run("update", "http:toy-skills", "--apply")
+    want("nothing to move and no lock: (exit, lock written)", (code, os.path.exists(w.lock_file)), (0, False))
+
     w = World(tmp, "pipstuck")
     code, out, seen = w.run("update", "pip:PyYAML", "--apply", FAKE_NOOP="1")
     want("a pip install that exits 0 and changes nothing is a failure, not a pass", (code, "stopped at `python3 -m pip install PyYAML==6.0.1`" in out, os.path.exists(w.lock_file)), (1, True, False))
