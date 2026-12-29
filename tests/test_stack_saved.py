@@ -770,6 +770,15 @@ code, out = run({"config/projects/p.claude.json": json.dumps({"env": {"API_KEY":
 check("S9: a literal secret of a project's env", (out, w.shows("master", "config/projects/p.claude.json")),
       ("! not saved: config/projects/p.claude.json holds a secret written out at env.API_KEY; write it as ${VAR}", None))
 
+# S8: a folder that became a file takes nobody's unsaved change with it.
+w = World(files={"skills/x/SKILL.md": "x\n"})
+put(w.stack, "skills/x/SKILL.md", "half done\n")
+out_ = io.StringIO()
+with contextlib.redirect_stdout(out_):
+    stacksave.around(argparse.Namespace(cmd="config"), to_file)
+check("S8: named, not saved", (out_.getvalue().strip(), w.shows("master", "skills/x/SKILL.md"), git(w.stack, "ls-tree", "--name-only", "HEAD", "skills/x/SKILL.md")),
+      ("! not saved: skills/x held unsaved changes before this command, so it is yours to commit", "x\n", "skills/x/SKILL.md"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))

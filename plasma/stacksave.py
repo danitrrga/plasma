@@ -249,7 +249,8 @@ def _save(a, lines, before, why):
             if path.endswith("/"):
                 continue
             wrote = os.path.normcase(path).replace("\\", "/") in written
-            if path != own and path in before:
+            # A folder that became a file, or the other way round, takes what was under the old name with it.
+            if path != own and any(b == path or b.startswith(path + "/") or path.startswith(b + "/") for b in before):
                 if wrote:
                     theirs.append(path)
             # The last two: what an earlier save could not do, and what was undone while its pull request was open.
