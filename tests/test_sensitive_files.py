@@ -136,6 +136,16 @@ RUNS += [(B, c) for c in (
 REFUSED += [(B, c) for c in (
     "cat .env 2>/dev/null", "diff -s .env .env.example", "cmp .env .env.example", "jq --arg k v .x secrets.json",
     "yq e '.a' secrets.yaml", "yq . secrets.yaml")]
+# A name that goes through xargs to a program that prints: from `find` or `ls` on the other side of the pipe, or in its own words.
+REFUSED += [(B, c) for c in (
+    "find . -name '.env*' | xargs cat", "find . -name .env -print0 | xargs -0 grep KEY", "find . -name .env | xargs -n 1 head",
+    "ls .env* | xargs cat", "find . -name .env | xargs -I{} sh -c 'cat {}'", "cd sub && ls .env | xargs cat", "xargs cat .env",
+    "nice cat .env", "nice -n 5 cat .env", "cat .env | xargs npm start")]
+RUNS += [(B, c) for c in (
+    "find . -name .env | xargs ls -l", "find . -name .env | xargs wc -l", "find . -name .env | xargs grep -l KEY",
+    "find . -name .env | xargs rm -f", "find . ! -name .env | xargs cat", "find . -name '*.py' -not -path './.env' | xargs grep x",
+    "find . -path ./.env -prune -o -type f -print | xargs grep x", "find . -path ./.env -prune -o -type f -exec cat {} +",
+    "ls .env.example | xargs cat", "ls .env; ls src | xargs cat", "find docs -name '*.md' | xargs grep -n 'plasma secrets off'")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
@@ -225,7 +235,7 @@ check("switched off to stay", run(claude("cat .env"), off=stay)[0] == 0)
 check("the time is over: refused again", run(claude("cat .env"), off=past)[0] == 2)
 check("a switch file that holds something else does not switch it off", run(claude("cat .env"), off={"until": "yes"})[0] == 2 and run(claude("cat .env"), off=[])[0] == 2)
 check("switched on again: refused", run(claude("cat .env"))[0] == 2)
-for cmd in ("plasma secrets off", "plasma secrets off --stay", "plasma secrets --stay off", "# don't\nplasma secrets off", "plasma secrets off | grep x", "bash <<'E'\nplasma secrets off --stay\nE", "x=$(plasma secrets off)", "plasma secrets off > .env", "PYTHONUTF8=1 python3 bin/plasma secrets off", "$null = plasma secrets off", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'"):
+for cmd in ("plasma secrets off", "plasma secrets off --stay", "plasma secrets --stay off", "# don't\nplasma secrets off", "plasma secrets off | grep x", "bash <<'E'\nplasma secrets off --stay\nE", "x=$(plasma secrets off)", "plasma secrets off > .env", "PYTHONUTF8=1 python3 bin/plasma secrets off", "$null = plasma secrets off", "python3 ~/.plasma/engine/bin/plasma secrets off", "cd / && plasma secrets off", "bash -c 'plasma secrets off'", "nice plasma secrets off", "echo | xargs python3 bin/plasma secrets off"):
     check("an agent does not switch it off: `%s`" % cmd, run(claude(cmd))[0] == 2 and run(claude(cmd), off=soon)[0] == 2)
 run(claude("true"))
 sys.path.insert(0, ROOT)
