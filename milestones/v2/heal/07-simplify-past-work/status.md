@@ -9,8 +9,9 @@ Next steps, in this order:
 3. `22-lint-reads-what-is-published`: pull request 633 at bba50df6, critical, reviewed, its record valid. It waits for the owner.
 4. `26-small-edges-of-the-writers`: pull request 634 at 097219e6, critical, reviewed, its record valid. It waits for the owner.
 5. `25-bench-and-tools-say-it-once`: pull request 635 at c4523aa6, critical, reviewed, its record valid. It waits for the owner.
-6. `30-update-says-it-once`: being built, the only run (worktree `heal07-update`). It goes before `28`, which shares two files with it.
-7. When the five above are merged: `21`, `28`, `24`, `27`, `29`, one after the other.
+6. `30-update-says-it-once`: pull request 636 at 5edc76a9, high, reviewed, its record valid. The coordinator merges it.
+7. Nothing runs, and nothing new starts until the owner has answered. Then `21` (needs 629), `24` (633), `27` and `29` (634), `28` (629, 634 and 636), one after the other.
+8. The final report, and the end of this heal.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
