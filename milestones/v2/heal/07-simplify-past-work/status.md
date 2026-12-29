@@ -4,7 +4,7 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-Paused on 2026-12-29 for a restart of the computer. Three runs were interrupted in their own terminals and keep their workers. Each goes on with `apex wave run --resume RUN --orchestrator ...`, from the worktree named here:
+Three runs go on, resumed on 2026-12-29. One that is cut goes on again with `apex wave run --resume RUN --orchestrator ...`, from the worktree named here:
 1. `14`: pull request 626, critical, reviewed at 0a8a7307, in a last short round. `heal07-worktree-guard`, run `14-worktree-guard-follows-the-shell-0a8a730-1`. After it a fresh re-check, the record, and the question to the owner.
 2. `31`, a repair that goes before the other parts: being built. `heal07-codex`, run `31-codex-guard-stays-a3c891e-1`.
 3. `23-benches-keep-their-sandbox`: pull request 627, in its closing review. `heal07-benches`, run `23-benches-keep-their-sandbox-close-b1924d8-1`; then `apex wave close` once more for the record.
