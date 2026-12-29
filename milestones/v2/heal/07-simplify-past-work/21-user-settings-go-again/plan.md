@@ -40,7 +40,9 @@
         "tests/test_hook_identity.py",
         "tests/test_adapter_claude.py",
         "hooks/sensitive_files.py",
-        "tests/test_sensitive_files.py"
+        "tests/test_sensitive_files.py",
+        "plasma/cli.py",
+        "tests/test_one_read_per_run.py"
       ],
       "depends_on": [],
       "tests": [
@@ -81,7 +83,8 @@ One commit for each line, the first with its test before it.
 5. A project file whose `hooks` hold something else than lists of groups, or whose `permissions` hold something else than lists of strings, is refused by `lib.project_error` with the name of the field. Today it passes, and the sync ends in a traceback or reads a rule letter by letter. Seen by calling the function with `{"hooks": {"PreToolUse": "x"}}` and `{"permissions": {"allow": "Bash(ls)"}}`.
 6. `_secret_deny_soft` drops only the paths that have no rule form: root, stack and machine go one by one through `sysutil.rule_path`, so a `)` in the path of the stack no longer takes the rules of the two others along, and the "!" line names only what is left out.
 7. In `plasma/adapters/agy.py` the unused import in `uninstall` and the wrapper `secret_deny_gaps` go; its tests read `_deny_plan`.
-8. code-PS1, one line in `hooks/sensitive_files.py` with one row refused and one that runs. What it is stands in `heal07/leftovers-shell-readers.md` of the machine's temporary folder. This part starts after pull request 625 is merged.
+8. code-PS1 and code-PS2, one line each in `hooks/sensitive_files.py`, each with one row refused and one that runs. What they are stands in `heal07/leftovers-shell-readers.md` of the machine's temporary folder. This part starts after the pull requests 625 and 629 are merged.
+9. From the review of pull request 628: `config/plasma.json` is read before the lock and kept for the whole process, so a sync that waited for another one writes with old settings. It is read again once the lock is held. One case notes the order of the lock, the run and that reading; swapping two of them turns it red.
 
 ## Size
-Eight small commits.
+Nine small commits.
