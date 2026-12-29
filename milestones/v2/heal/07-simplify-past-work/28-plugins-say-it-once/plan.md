@@ -69,8 +69,9 @@ The ids are those of the two files named in `context.md`: `code-2` is the second
 6. pony-1: the check of roles that cannot fail goes, and a malformed file is a line and no traceback.
 7. code-9: one function for the names of the plugins and one for the newest commit.
 8. code-10: one ending for nothing to link.
-9. code-13: imports at the top where their reason is gone.
-10. pony-4 and pony-5: one question to mise for each archive, and the plugin is read only when there is something to check.
+9. A name with a newline at its end is no name: the pattern is asked with `fullmatch` in its three places.
+10. code-13: imports at the top where their reason is gone.
+11. pony-4 and pony-5: one question to mise for each archive, and the plugin is read only when there is something to check.
 
 ## Size
-10 small commits.
+11 small commits.
