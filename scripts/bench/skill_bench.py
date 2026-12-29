@@ -42,12 +42,12 @@ import json
 import math
 import os
 import random
+import shlex
 import shutil
 import signal
 import string
 import subprocess
 import sys
-import platform
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -67,14 +67,8 @@ KEYS = ("id", "field", "concept", "difficulty", "prompt", "source", "message_req
 NO_TERMINAL = {"start_new_session": True, "stdin": subprocess.DEVNULL}
 
 
-def data_dir():
-    """Durable home of run results: $XDG_DATA_HOME/plasma/skill-bench (not the cache and never /tmp, which a reboot empties)."""
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "plasma", "skill-bench")
-
-
 def latest_run():
-    runs = os.path.join(data_dir(), "runs")
+    runs = os.path.join(measure_login.data_dir("skill-bench"), "runs")
     found = sorted(os.listdir(runs)) if os.path.isdir(runs) else []
     if not found:
         sys.exit("! no run under %s: pass --out" % runs)
@@ -154,8 +148,8 @@ def materialize(task_dir, repo, setup_timeout=900):
         return "bench is not inside a git repository"
     commit = (meta.get("base") or {}).get("commit", "")
     os.makedirs(repo)
-    arc = subprocess.run("git -C %s archive %s | tar -x -C %s" % (_q(top.stdout.strip()), _q(commit), _q(repo)), shell=True,
-                         capture_output=True, text=True)
+    arc = subprocess.run("git -C %s archive %s | tar -x -C %s" % (shlex.quote(top.stdout.strip()), shlex.quote(commit), shlex.quote(repo)),
+                         shell=True, capture_output=True, text=True)
     if arc.returncode or not os.listdir(repo):
         return "base commit %s not found in %s" % (commit[:12] or "?", top.stdout.strip())
     shutil.rmtree(os.path.join(repo, os.path.basename(bench)), ignore_errors=True)
@@ -166,11 +160,6 @@ def materialize(task_dir, repo, setup_timeout=900):
         if rc:
             return "setup failed (%s): %s" % (cmd, out[-120:])
     return None
-
-
-def _q(x):
-    import shlex
-    return shlex.quote(x)
 
 
 def drop_links_out(overlay, repo):
@@ -409,14 +398,6 @@ def tree_hash(d):
     return h.hexdigest()
 
 
-def cli_version(claude_bin):
-    try:
-        r = subprocess.run([claude_bin, "--version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        return (r.stdout.strip().splitlines() or ["unknown"])[0]
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-
-
 def arm_record(paths):
     """An arm's content for run.json: its skills and, only when it has any, its config overlays, each by hash. An arm without an
     overlay keeps the shape older run directories hold, so they stay valid."""
@@ -436,7 +417,7 @@ def write_manifest(a, tasks, arms):
     for t in sorted(tasks):
         fp.update(tree_hash(os.path.join(a.bench, "tasks", t)).encode())
     new_arms = {n: arm_record(ps) for n, ps in arms}
-    ver = cli_version(a.claude_bin)
+    ver = measure_login.cli_version(a.claude_bin)
     man = {"model_alias": a.model, "cli_version": ver, "k": a.k, "seed": a.seed, "sandbox": a.sandbox, "force_skill": a.force_skill,
            "bench": a.bench, "tasks": sorted(tasks), "tasks_fingerprint": fp.hexdigest(), "arms": new_arms, "platform": sys.platform,
            "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "invocations": 1}
@@ -512,20 +493,6 @@ def select_tasks(bench, selector):
     if not chosen:
         sys.exit("! no task matches %r in %s" % (selector, bench))
     return chosen
-
-
-def agent_home(out):
-    """<out>/agent-home: a CLAUDE_CONFIG_DIR with no hooks, skills, CLAUDE.md or login file, made fresh for one job (`out` is the job's own
-    directory): the session logs in with the measurement token (measure_login), and a `.credentials.json` left here is removed."""
-    d = os.path.join(out, "agent-home")
-    try:
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "settings.json"), "w") as fh:
-            json.dump({"model": "sonnet"}, fh)
-    except OSError as e:
-        raise measure_login.LoginError("cannot prepare the config dir %s (%s). No session was started." % (d, e.strerror or type(e).__name__))
-    measure_login.clean_config_dir(d)
-    return d
 
 
 def program_dirs(path):
@@ -663,7 +630,7 @@ def _do_job(job, a):
     prompt = meta["prompt"]
     if a.force_skill and skills:
         prompt = "Use the skill in .claude/skills/%s for this task.\n\n%s" % (os.path.basename(skills[0].rstrip("/")), prompt)
-    home = agent_home(base)   # the job's own config dir: nothing a session writes there reaches another job
+    home = measure_login.agent_home(base)   # the job's own config dir: nothing a session writes there reaches another job
     tok = a.login_env.get("CLAUDE_CODE_OAUTH_TOKEN")
     env = {k: v for k, v in a.login_env.items() if k not in ("CLAUDE_PROJECT_DIR", "CLAUDE_CODE_ENTRYPOINT")}
     env["CLAUDE_CONFIG_DIR"] = home
@@ -739,7 +706,7 @@ def cmd_run(a):
     except measure_login.LoginError as e:
         sys.exit("! " + str(e))
     if not a.out:
-        a.out = os.path.join(data_dir(), "runs", time.strftime("%Y%m%d-%H%M%S"))
+        a.out = os.path.join(measure_login.data_dir("skill-bench"), "runs", time.strftime("%Y%m%d-%H%M%S"))
         print("results go to %s" % a.out)
     a.out = os.path.abspath(a.out)
     tasks = select_tasks(a.bench, a.tasks)

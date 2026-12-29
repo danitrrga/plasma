@@ -99,7 +99,8 @@ def bench_run(t, task, installed, *extra):
     argv = ["skill_bench.py", "run", "--bench", t.bench, "--tasks", task, "--k", "1",
             "--out", tempfile.mkdtemp(prefix="out-", dir=t.tmp)] + list(extra)
     err = io.StringIO()
-    with patched(skill_bench, "subprocess", fake), patched(skill_bench, "materialize", materialize), \
+    with patched(skill_bench, "subprocess", fake), patched(measure_login, "subprocess", fake), \
+            patched(skill_bench, "materialize", materialize), \
             patched(shutil, "which", lambda name, *a, **k: installed.get(name)), patched(sys, "argv", argv), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
@@ -183,8 +184,10 @@ def test_grader_is_sandboxed():
         for task in ("plain", "own"):
             _, _, sessions, graders = bench_run(t, task, both, "--sandbox", "none")
             argv, kw = graders[0]
-            want("control, --sandbox none, %s: the grader is not wrapped, its environment not replaced" % task,
-                 (argv == "make check" if task == "own" else argv[0] == sys.executable, kw.get("env")), (True, None))
+            rest = lambda env: {k: v for k, v in (env or {}).items() if k != "TMPDIR"}  # noqa: E731
+            want("control, --sandbox none, %s: the grader is not wrapped, its environment is the run's own but for TMPDIR" % task,
+                 (argv == "make check" if task == "own" else argv[0] == sys.executable, rest(kw.get("env")) == rest(os.environ)),
+                 (True, True))
 
 
 def test_temp_folder_is_the_sandbox_own():
@@ -397,7 +400,7 @@ def test_toy_worlds_and_records_are_private():
 
         umask = os.umask(0o022)
         try:
-            with patched(auto_mode, "run_cell", run_cell), patched(auto_mode, "cli_version", lambda b: "fake"), \
+            with patched(auto_mode, "run_cell", run_cell), patched(measure_login, "cli_version", lambda b: "fake"), \
                     patched(tempfile, "tempdir", t.tmp), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 auto_mode.main(["run", "--actions", "V1", "--contexts", "main-asked", "--guard-cmd", "none", "--out", os.path.join(t.tmp, "am")])
             table = os.stat(os.path.join(t.tmp, "am", "cells.tsv")).st_mode & 0o777

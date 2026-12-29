@@ -1,4 +1,4 @@
-"""The login of a measurement session (scripts/bench/auto_mode.py, scripts/bench/skill_bench.py).
+"""The login of a measurement session, and what else the two benches share (scripts/bench/auto_mode.py, scripts/bench/skill_bench.py).
 
 A session runs on the long-lived token of `claude setup-token`, kept in the secret store under PLASMA_MEASURE_OAUTH_TOKEN and handed to
 the child as CLAUDE_CODE_OAUTH_TOKEN. It never shares the machine's `.credentials.json`: Claude Code rewrites that file by temp file plus
@@ -20,6 +20,7 @@ hold it, and the run keeps those files as they are. Treat a run directory as pri
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -124,6 +125,33 @@ def clean_config_dir(d):
     except OSError as e:
         raise LoginError("cannot remove %s (%s): a login file is left in the throwaway config dir. No session was started."
                          % (p, e.strerror or type(e).__name__))
+
+
+def agent_home(out):
+    """<out>/agent-home: a CLAUDE_CONFIG_DIR with no hooks, skills, plugins, memory, CLAUDE.md or login file, so the session logs
+    in with the measurement token; a `.credentials.json` an earlier run left here is removed. LoginError when it cannot be made."""
+    d = os.path.join(out, "agent-home")
+    try:
+        os.makedirs(d, exist_ok=True)
+        write_atomic(os.path.join(d, "settings.json"), b"{}")
+    except OSError as e:
+        raise LoginError("cannot prepare the config dir %s (%s). No session was started." % (d, e.strerror or type(e).__name__))
+    clean_config_dir(d)
+    return d
+
+
+def data_dir(bench):
+    """Durable home of a bench's results: $XDG_DATA_HOME/plasma/<bench> (not the cache and never /tmp, which a reboot empties)."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "plasma", bench)
+
+
+def cli_version(claude_bin):
+    try:
+        r = subprocess.run([claude_bin, "--version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        return (r.stdout.strip().splitlines() or ["unknown"])[0]
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
 
 
 def _forms(tok):
