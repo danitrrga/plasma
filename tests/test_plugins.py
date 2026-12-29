@@ -443,14 +443,20 @@ if spec:
 # Red (seen, before the fix): the setup command was `python3 <ROOT>/plugins/design/setup.py demo` and the rule `Bash(python3 <ROOT>/plugins/design/tool.py:*)`,
 # a folder of the engine checkout that no plugin lives in any more.
 design = system_doc.home_form(plugins.folder("design"))
+# A rule names the folder as the agent types it, not the one behind a link (an `--edit` plugin). Red on the base: "FAIL <PLUGIN:design> in a
+# permission rule is design's machine folder, a link or not -- ['Bash(python3 .../design-real/tool.py:*)', ...]".
+os.makedirs(os.path.join(TOY, "design-real"))
+sandbox.link_dir(os.path.join(TOY, "design-real"), plugins.folder("design"))
+spec = plugins.load("rich")[0]
 if spec:
     check("<PLUGIN:design> in a setup command is design's machine folder",
           plugins.setup_commands("rich", "demo")[1] == "python3 %s/setup.py demo" % lib.portable(plugins.folder("design")), plugins.setup_commands("rich", "demo"))
-    check("<PLUGIN:design> in a permission rule is design's machine folder",
-          "Bash(python3 %s/tool.py:*)" % lib.portable(plugins.folder("design")) in spec["allow"], spec["allow"])
+    allow = document(projects_of(p={"plugins": ["rich"]})[0]["p"]).get("permissions", {}).get("allow", [])
+    check("<PLUGIN:design> in a permission rule is design's machine folder, a link or not", "Bash(python3 %s/tool.py:*)" % design in allow, allow)
     check("<PLUGIN:design> in the instructions paragraph is design's machine folder",
           "%s/x" % design in plugins.cross(spec["instructions"], lambda n: system_doc.home_form(plugins.folder(n))), spec["instructions"])
 check("no <ROOT>/plugins path is left for another plugin", spec is not None and not any("<ROOT>/plugins/design" in x for x in spec["allow"] + spec["setup"]), spec)
+os.rmdir(plugins.folder("design")) if sys.platform == "win32" else os.unlink(plugins.folder("design"))
 for label, doc in {"an unknown key": {"harnes": []}, "a harness that is not a list": {"harness": "claude"}, "an unknown harness": {"harness": ["vim"]},
                    "a permissions file that is too broad": {"permissions_file": "broad.json"}, "a permissions file that is missing": {"permissions_file": "nope.json"},
                    "setup that is not a list": {"setup": "x"}}.items():
