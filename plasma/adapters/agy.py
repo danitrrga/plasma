@@ -701,22 +701,15 @@ def agy_agents_dir():
 
 def _agy_agents_unsafe():
     """None when `~/.gemini/config/agents` may be written and cleaned, else why not: neither it nor `~/.gemini/config` may be a symlink
-    or a Windows directory junction (a write or a delete through one lands in the folder it points at), and a folder that exists
-    must resolve to `agents` under the resolved `config`."""
+    or a Windows directory junction (a write or a delete through one lands in the folder it points at)."""
     from plasma import sysutil
     dst = agy_agents_dir()
     cfg = os.path.dirname(dst)
     for where in (cfg, dst):
         if os.path.lexists(where) and sysutil.is_link(where):
             return "%s is a symlink or junction" % lib.short(where)
-    if os.path.lexists(dst):
-        if not os.path.isdir(dst):
-            return "%s is not a directory" % lib.short(dst)
-        try:
-            if not sysutil.same(dst, os.path.join(os.path.realpath(cfg), "agents")):
-                return "%s resolves to %s" % (lib.short(dst), lib.short(os.path.realpath(dst)))
-        except (OSError, ValueError):
-            return "%s cannot be resolved" % lib.short(dst)
+    if os.path.lexists(dst) and not os.path.isdir(dst):
+        return "%s is not a directory" % lib.short(dst)
     return None
 
 
