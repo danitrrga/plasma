@@ -486,6 +486,18 @@ def main():
                           in l for l in lines):
         failures.append("one trusted hook: exit %s, output %r" % (rc, " | ".join(lines)))
 
+    # Codex keys a trust record by the event's name in snake_case, whatever the event. Red on ffd37099: "trusted hooks of every
+    # event: ['PermissionRequest echo toy', 'SubagentStart echo toy', 'SubagentStop echo toy', 'Interrupt echo toy']".
+    where = sandbox.mkdtemp("memdoctor-trust-")
+    events = {"PermissionRequest": "permission_request", "SubagentStart": "subagent_start", "SubagentStop": "subagent_stop",
+              "Interrupt": "interrupt", "UserPromptSubmit": "user_prompt_submit"}
+    hooks, config = os.path.join(where, "hooks.json"), os.path.join(where, "config.toml")
+    write(hooks, json.dumps({"hooks": {e: [{"hooks": [GOOD_HOOK]}] for e in events}}))
+    write(config, "[hooks.state]\n" + "".join('%s = "x"\n' % json.dumps("%s:%s:0:0" % (hooks, k)) for k in events.values()))
+    untrusted = md.codex_untrusted_hooks(config, hooks)[0]
+    if untrusted:
+        failures.append("trusted hooks of every event: %r" % untrusted)
+
     # With `codex_harness` true a hook in the manifest with no trust record WARNs (control: it is not "never
     # warn"; set explicitly here, the case used to lean on the harness(True) left by the block above).
     harness(True)

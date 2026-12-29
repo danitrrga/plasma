@@ -165,12 +165,6 @@ def load_toml(path: str) -> dict:
         return {}
 
 
-# Codex normalises the manifest's CamelCase event names into snake_case for its trust keys.
-CODEX_EVENT_KEY = {"SessionStart": "session_start", "UserPromptSubmit": "user_prompt_submit",
-                   "PreToolUse": "pre_tool_use", "PostToolUse": "post_tool_use",
-                   "Stop": "stop", "SessionEnd": "session_end", "PreCompact": "pre_compact"}
-
-
 def codex_untrusted_hooks(config_path: str, manifest_path: str) -> tuple[list[str], int, str | None]:
     """Hooks registered in a manifest that carry no trust record, so they never fire.
 
@@ -203,7 +197,8 @@ def codex_untrusted_hooks(config_path: str, manifest_path: str) -> tuple[list[st
         return [], 0, "%d entr%s of the wrong shape" % (malformed, "y" if malformed == 1 else "ies")
     out = []
     for event, gi, hi, hook in entries:
-        key = "%s:%s:%d:%d" % (manifest_path, CODEX_EVENT_KEY.get(event, event), gi, hi)
+        # Codex writes the manifest's CamelCase event name in snake_case into its trust keys
+        key = "%s:%s:%d:%d" % (manifest_path, re.sub(r"(?<!^)(?=[A-Z])", "_", event).lower(), gi, hi)
         if key not in state:
             cmd = hook.get("command")
             out.append("%s %s" % (event, (cmd if isinstance(cmd, str) else "")[:70]))
