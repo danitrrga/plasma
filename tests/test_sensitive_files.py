@@ -127,6 +127,15 @@ RUNS += [(B, c) for c in (
 REFUSED += [(B, c) for c in (
     "env $(cat .env)", "env $(cat .env | xargs) printenv", "env $(cat .env) env", "env $(cat .env) set", "declare -p $(cat .env)",
     "export -p $(cat .env)", "export K=$(cat .env); echo $K")]
+# Nothing of the file reaches the agent: the output goes to /dev/null, a comparison only says whether two differ (`diff -s` still
+# prints the lines), and jq's --arg and yq's `eval` are no file.
+RUNS += [(B, c) for c in (
+    "cat .env > /dev/null", "grep KEY .env >/dev/null 2>&1", "diff .env .env.example > /dev/null && echo same", "diff -q .env .env.example",
+    "diff --brief .env .env.example", "cmp -s .env .env.example", "cmp --silent .env .env.example", "jq --arg k v '.env' package.json",
+    "jq --argjson k 1 '.env' package.json", "yq e '.env' values.yaml", "yq eval '.services.app.env' compose.yml", "yq ea '.env' values.yaml")]
+REFUSED += [(B, c) for c in (
+    "cat .env 2>/dev/null", "diff -s .env .env.example", "cmp .env .env.example", "jq --arg k v .x secrets.json",
+    "yq e '.a' secrets.yaml", "yq . secrets.yaml")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
