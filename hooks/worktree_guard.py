@@ -46,7 +46,7 @@ Changed, each on purpose:
     rm, touch, truncate, mkdir, sed -i, dd of=, a nested `sh -c '...'`, downloads and unpacks
     (curl -o/-O/--output-dir, wget -O/-P/-o and a bare wget, tar -x into -C or the cwd and
     tar -c into -f, unzip -d or the cwd), commands inside $(...), backticks, <(...) and >(...),
-    quoted or not, and an interpreter's inline code or heredoc (python, node, perl, ruby, deno,
+    in double quotes too, and an interpreter's inline code or heredoc (python, node, perl, ruby, deno,
     bun, php) that writes a literal absolute or ~ path (see interpreter_writes).
   * GSD compares `git rev-parse --show-toplevel` of the file and the worktree, two git
     spawns a call. Here the worktree is read from its `.git` file and the target is
@@ -82,11 +82,12 @@ Changed, each on purpose:
   * Folders outside the worktree are writable only when the project's write_roots names
     them. Claude's memory folder stays blocked.
 
-The Bash reading mirrors the shell parser of guard_tool_use.py (quote-aware segment cut, pipes,
-prefix words, nested shells, `cd` and `NAME=` followed within one command; wrappers with their
-options such as `timeout 5`, `nice -n 5`, `command -p`, `stdbuf -oL`, `env -i`, `sudo -u root`).
-It is self-contained rather than imported so this hook stands alone. Like the command guard,
-it is a pattern check and does not close every shape.
+The Bash reading is one scan for quotes, comments, here-strings, heredocs and substitutions
+(read_shell), then a quote-aware segment cut, pipes, prefix words and wrappers with their options
+(`timeout 5`, `nice -n 5`, `command -p`, `stdbuf -oL`, `env -i`, `sudo -u root`), and one walk that
+follows `cd` and `NAME=` as far as the shell keeps them: a subshell, a substitution and a nested
+shell have their own (walk). It is self-contained rather than imported so this hook stands alone.
+Like the command guard, it is a pattern check and does not close every shape.
 
 Where the line is. This hook stops an agent's mistakes, not an adversary: the case it exists
 for is a path copied from the main checkout into a write. So it reads every shape an agent
@@ -100,13 +101,15 @@ Known limits:
   * Not seen, so allowed: an interpreter writing a path it computes (`open(base + '/x', 'w')`,
     a variable, an argv) or a script file it runs (`python3 tool.py`, `node x.mjs`); a path
     method on an expression (`Path(a).rename('/x')`); other archivers and downloaders (7z,
-    rsync's remote form, scp, git clone into a path); a `cd` inside a command substitution;
-    git acting on the main checkout (`git -C <main> reset --hard`, and `checkout`, `commit` or
-    `stash` there; `git --work-tree=`); a target that starts with a variable set outside the
-    command; `find -exec`; and a `cd` in an earlier Bash call when the harness keeps the
-    shell's directory. Claude Code resets a subagent's directory between calls, and refuses
-    git commands aimed outside an isolated worktree on its own. A text guard cannot close
-    these: real containment requires an OS sandbox.
+    rsync's remote form, scp, git clone into a path); `patch`, `sort -o` and a redirect in an
+    awk program; the body of a heredoc, so what a shell reads from one (`bash <<'EOF'`) and a
+    substitution in one; the folder `env -C` or `sudo -D` moves to; a `cd` behind a shell
+    keyword (`then cd x`); git acting on the main checkout (`git -C <main> reset --hard`, and
+    `checkout`, `commit` or `stash` there; `git --work-tree=`); a target that starts with a
+    variable set outside the command; `find -exec`; and a `cd` in an earlier Bash call when
+    the harness keeps the shell's directory. Claude Code resets a subagent's directory between
+    calls, and refuses git commands aimed outside an isolated worktree on its own. A text guard
+    cannot close these: real containment requires an OS sandbox.
   * Refused, though it may be meant: a `node_modules` (or any folder) symlinked into the
     worktree from the main checkout. The target is compared by realpath, so a write
     through the link lands in the main checkout and is blocked, as the `link-to-main`
