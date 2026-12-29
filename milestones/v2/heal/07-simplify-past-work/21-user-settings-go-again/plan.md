@@ -12,7 +12,7 @@
       "part": 1,
       "type": "bug",
       "wave": 1,
-      "files": ["plasma/hooks.py", "plasma/uninstall.py", "plasma/lib.py", "tests/test_lib.py", "tests/test_owned_user_settings.py", "tests/test_hook_identity.py", "tests/test_adapter_claude.py"],
+      "files": ["plasma/hooks.py", "plasma/uninstall.py", "plasma/lib.py", "plasma/adapters/agy.py", "tests/test_lib.py", "tests/test_secret_deny.py", "tests/test_adapter_agy.py", "tests/test_owned_user_settings.py", "tests/test_hook_identity.py", "tests/test_adapter_claude.py"],
       "depends_on": [],
       "tests": [
         {"run": "python3 tests/test_owned_user_settings.py", "measures": "which keys of a toy ~/.claude/settings.json go when they are no longer declared", "red": "on the base: model and env X are still there after they were removed from user_settings"}
@@ -41,6 +41,8 @@ One commit for each line, the first with its test before it.
 3. code-13: the clean-up of an emptied deny list in `prune_deny`, which cannot run, goes.
 4. pony-9: the script only the first author had leaves `HOOK_WARDS`.
 5. A project file whose `hooks` hold something else than lists of groups, or whose `permissions` hold something else than lists of strings, is refused by `lib.project_error` with the name of the field. Today it passes, and the sync ends in a traceback or reads a rule letter by letter. Seen by calling the function with `{"hooks": {"PreToolUse": "x"}}` and `{"permissions": {"allow": "Bash(ls)"}}`.
+6. `_secret_deny_soft` drops only the paths that have no rule form: root, stack and machine go one by one through `sysutil.rule_path`, so a `)` in the path of the stack no longer takes the rules of the two others along, and the "!" line names only what is left out.
+7. In `plasma/adapters/agy.py` the unused import in `uninstall` and the wrapper `secret_deny_gaps` go; its tests read `_deny_plan`.
 
 ## Size
-Five small commits.
+Seven small commits.

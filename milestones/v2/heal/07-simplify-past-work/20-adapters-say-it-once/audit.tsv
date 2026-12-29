@@ -1,2 +1,4 @@
 date	kind	sha	detail	rc
 2026-12-29T01:25:58Z	evidence	d80e1cf3f805999f5ffff7099d0043f13bca5424	{"sha": "d80e1cf3f805999f5ffff7099d0043f13bca5424", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52424273012", "rc": 0}], "rc": 0}	0
+2026-12-29T01:52:22Z	evidence	28c78d1ebe28b5d2f8c8251eccbddf536dbbe39d	{"sha": "28c78d1ebe28b5d2f8c8251eccbddf536dbbe39d", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52427866735", "rc": 0}], "rc": 0}	0
+2026-12-29T02:00:09Z	evidence	fe92a6f402f5cda5799e7464aa6a7cf93fb80769	{"sha": "fe92a6f402f5cda5799e7464aa6a7cf93fb80769", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52428832919", "rc": 0}], "rc": 0}	0
