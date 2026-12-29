@@ -1159,6 +1159,34 @@ try:
     write(toolchain.MANIFEST, good)
     run_cli("plugin", "remove", "pinned6")
 
+    # A pin is written alone: mise's file holds no plugin, so one that is not plasma's stops no plugin command. Red on the base: "FAIL a
+    # foreign plasma.toml stops no plugin command: add -- (1, '! ...plasma.toml is not plasma's: plasma left it alone\n')".
+    write(toolchain.mise_file(), "# mine\n")
+    write(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "1.0.0", "why": "toy"}], "pip": []}))
+    for argv in (("plugin", "add", "owner/pinned7@" + old), ("plugin", "update", "pinned7", "--apply"), ("plugin", "remove", "pinned7")):
+        code, out = run_cli(*argv)
+        check("a foreign plasma.toml stops no plugin command: %s" % argv[1], code == 0 and "left it alone" not in out, (code, out))
+    check("the foreign plasma.toml is as it was", lib.read_text(toolchain.mise_file()) == "# mine\n", lib.read_text(toolchain.mise_file()))
+    os.remove(toolchain.mise_file())
+    os.remove(toolchain.MANIFEST)
+    # A pin move writes the pin after the install, so one that is cut short (Ctrl+C) leaves the old pin. Red on the base: "FAIL an update cut
+    # short during the download leaves the old pin -- c0ffeec...".
+    run_cli("plugin", "add", "owner/pinned8@" + old)
+
+    def cut_short(url, token):
+        raise KeyboardInterrupt
+
+    plugins._get = cut_short
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            plugins.move_pin("pinned8", True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        plugins._get = fake_get
+    check("an update cut short during the download leaves the old pin", plugins.pins()["pinned8"]["version"] == old, plugins.pins()["pinned8"]["version"])
+    run_cli("plugin", "remove", "pinned8")
+
     # Smart App Control: a program it blocks (WinError 4551) is named as such, with what it means for plasma.
     # Seen failing before: "FAIL a program Smart App Control blocks is named so" (the line was 'OSError: blocked').
     import subprocess as _sp  # noqa: E402

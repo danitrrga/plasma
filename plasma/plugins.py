@@ -1138,20 +1138,10 @@ def pin_problem(name, entry):
 
 
 def _write_pins(doc):
-    """Write config/toolchain.json and mise's plasma.toml from it; the lines to print are returned, an error as its own `!` line."""
+    """Write config/toolchain.json. mise's plasma.toml holds no plugin (toolchain.mise_tools), so it is neither read nor written here."""
     from plasma import toolchain
     lib.makedirs(os.path.dirname(toolchain.MANIFEST))
     lib.write_text(toolchain.MANIFEST, lib.dumps(doc) + "\n")
-    tools = toolchain.mise_tools(doc.get("tools", []))
-    text = toolchain.render_mise(tools)
-    state = toolchain.file_state(toolchain.mise_file(), text)
-    if not tools and state in ("missing", "foreign", "unreadable"):  # nothing for mise to install: no file is needed, and a foreign one is not plasma's to judge
-        return None
-    if state in ("foreign", "unreadable"):
-        return "%s is %s: plasma left it alone" % (toolchain.mise_file(), "not plasma's" if state == "foreign" else "unreadable")
-    if state != "current":
-        toolchain.write_files([("file:mise", toolchain.mise_file(), text)])
-    return None
 
 
 def _link(name, target):
@@ -1459,11 +1449,11 @@ def newest(name, sha=None):
 
 def move_pin(name, apply, sha=None):
     """One plugin's lines of `plasma update NAME` and `plasma plugin update NAME`; the exit code. A pin moves to its repository's newest
-    commit (`newest`, which takes `sha`): the pin is written, plasma downloads it with the key as at `plugin add`, the link follows the install;
-    an install that fails puts the old pin back, so nothing is half moved. A pin that is already the newest is still installed and linked (`ensure`): one that
+    commit (`newest`, which takes `sha`): plasma downloads it with the key as at `plugin add`, then the pin is written and the link follows the install;
+    an install that fails, or is cut short, writes nothing, so nothing is half moved. A pin that is already the newest is still installed and linked (`ensure`): one that
     came with the stack, or an update that went back, leaves the link on an older install. What is the person's own is left alone."""
-    from plasma import toolchain
-    if _manifest() is None:
+    doc = _manifest()
+    if doc is None:
         return 1
     old, sha, why = newest(name, sha)
     if old is None:
@@ -1487,17 +1477,12 @@ def move_pin(name, apply, sha=None):
     if not apply:
         print(move + ", would move; pass --apply")
         return 0
-    before = lib.read_json(toolchain.MANIFEST)
-    moved = copy.deepcopy(before)
-    moved["tools"] = [dict(t, version=sha) if t.get("name") == entry["name"] else t for t in moved["tools"]]
-    why = _write_pins(moved)
-    path = None
-    if not why:
-        path, why = _install(dict(entry, version=sha))
+    path, why = _install(dict(entry, version=sha))
     if why:
-        _write_pins(before)
-        print("! plugin %s: %s (the pin is back at %s)" % (name, why, old[:7]))
+        print("! plugin %s: %s (the pin stays at %s)" % (name, why, old[:7]))
         return 1
+    doc["tools"] = [dict(t, version=sha) if t.get("name") == entry["name"] else t for t in doc["tools"]]
+    _write_pins(doc)
     why = _link(name, path)
     if why:
         print("! plugin %s: %s" % (name, why))
@@ -1554,10 +1539,7 @@ def _add(a):
     if not why:
         doc["tools"] = [t for t in doc.get("tools", []) if t.get("name") != entry["name"]] + [entry]
         doc.setdefault("pip", [])
-        why = _write_pins(doc)
-        if why:
-            print("! " + why)
-            return 1
+        _write_pins(doc)
         if earlier and earlier[0].get("track") == "frozen":
             print("plugin %s: its pin is no longer frozen, and updates move it again; it was held at %s: %s" % (
                 name, earlier[0].get("version", "")[:7], earlier[0].get("why")))
@@ -1616,10 +1598,7 @@ def _remove(name):
     if entry:
         from plasma import toolchain
         doc["tools"] = [t for t in doc["tools"] if t.get("name") != entry["name"]]
-        why = _write_pins(doc)
-        if why:
-            print("! " + why)
-            return 1
+        _write_pins(doc)
         if not any(doc.values()):  # it pins nothing and holds no note of the person's
             lib.unlink(toolchain.MANIFEST)
     print("removed plugin %s%s" % (name, " and its pin" if entry else ""))
