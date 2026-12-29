@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from urllib.parse import quote
 
 from plasma import lib, plugins, sysutil
@@ -321,7 +322,19 @@ class Step:
         self.text, self.fn = text, fn
 
 
+_LOADING = threading.Lock()
+
+
 def _catalogue_code(provider):
+    """_load_catalogue_code, once for a provider: the doctor row judges repositories at the same time, and a load replaces the package in
+    sys.modules."""
+    with _LOADING:
+        if not hasattr(provider, "code"):
+            provider.code = _load_catalogue_code(provider)
+        return provider.code
+
+
+def _load_catalogue_code(provider):
     """The provider's catalogue code, (tags, globs): the `core.tags` and `core.globs` modules of the one package in the library folder its
     `gate` section names, which is the provider's contract (what it validates, classifies and matches with). Imported late, only a plan that
     builds a catalogue needs it; a library folder with no such package or with several is a GuardError."""
