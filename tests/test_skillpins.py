@@ -158,7 +158,8 @@ want("a renamed pin's folder line: the group as it was", tree(FDEST), dict(OWNER
 # 'skills/first already holds beta, which this pin did not put there ..." and the suite was refused for good.
 put(os.path.join(FDEST, "NOTICE.md"), STALE.replace(b"alpha", b"beta"))
 code, out = run(apply=True)
-want("a renamed pin's own folder: restored under the new name", (code, get(os.path.join(FDEST, "beta", "SKILL.md"))), (0, b"beta\n"))
+want("a renamed pin's own folder: restored under the new name", (code, get(os.path.join(FDEST, "beta", "SKILL.md"))),
+     (0, get(os.path.join(src, "skills", "eng", "beta", "SKILL.md"))))
 shutil.rmtree(FDEST)
 for rel, data in OWNERS.items():
     put(os.path.join(FDEST, rel), data)
