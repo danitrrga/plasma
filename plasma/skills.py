@@ -705,24 +705,6 @@ def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
     if unguarded and errors is not None:
         errors.append("%s: hooks has the wrong shape, left alone, so there is no %s" % (lib.short(slp), " and no ".join(unguarded)))
 
-    # What the project declared last time and no longer does goes, if it is still what plasma wrote: plasma
-    # cannot tell its leftovers from the user's in-session approvals in the same lists, so only an element
-    # it claimed (plasma/owned.py) is ever removed, and only unchanged. A hook entry edited since stays and
-    # is named. With no record nothing is stale. Runs after both merges, so a rule still declared stays.
-    claim_prof = dict(prof, permissions={k: v for k, v in perms.items() if k not in unmerged}) if unmerged else prof
-    now = _claims(claim_prof, written)
-    slp_short = lib.short(slp)
-    pruned = 0
-    for c in owned.stale(prev, now):  # a `key` claim is not pruned: those keys already go by declaration, above
-        if c["kind"] == "item" and len(c["at"]) == 3 and c["at"][0] == "permissions":
-            pruned += _prune_item(sl, c)
-        elif c["kind"] == "hook" and len(c["at"]) == 3 and c["at"][0] == "hooks":
-            pruned += _prune_hook(sl, c, slp_short)
-        elif c["kind"] == "key" and (c["at"] in (["worktree", "baseRef"], ["claudeMdExcludes"]) or len(c["at"]) == 2 and (
-                c["at"][0] == "extraKnownMarketplaces" or c["at"][0] == "enabledPlugins" and keep is None)):
-            pruned += _prune_key(sl, c, slp_short)
-    pruned_summary = (", pruned %d" % pruned if pruned else "") + market_summary
-
     # .mcp.json approval, owned by the project when it declares `mcpjson_approved` (the list) or
     # `enableAllProjectMcpServers` (that key alone, with or without a list). Claude Code
     # reads enableAllProjectMcpServers and enabledMcpjsonServers from settings.local.json, and
@@ -758,7 +740,24 @@ def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
         written.append(("key", ["disabledMcpjsonServers"], sl["disabledMcpjsonServers"], None))
         mcp_summary += ", .mcp.json disabled %d" % len(disabled)
 
-    now = _claims(claim_prof, written)  # again, now that the .mcp.json keys are written too
+    # What the project declared last time and no longer does goes, if it is still what plasma wrote: plasma
+    # cannot tell its leftovers from the user's in-session approvals in the same lists, so only an element
+    # it claimed (plasma/owned.py) is ever removed, and only unchanged. A hook entry edited since stays and
+    # is named. With no record nothing is stale. Runs after both merges, so a rule still declared stays.
+    claim_prof = dict(prof, permissions={k: v for k, v in perms.items() if k not in unmerged}) if unmerged else prof
+    now = _claims(claim_prof, written)
+    slp_short = lib.short(slp)
+    pruned = 0
+    for c in owned.stale(prev, now):  # of the `key` claims only the ones below: the others go by declaration, above
+        if c["kind"] == "item" and len(c["at"]) == 3 and c["at"][0] == "permissions":
+            pruned += _prune_item(sl, c)
+        elif c["kind"] == "hook" and len(c["at"]) == 3 and c["at"][0] == "hooks":
+            pruned += _prune_hook(sl, c, slp_short)
+        elif c["kind"] == "key" and (c["at"] in (["worktree", "baseRef"], ["claudeMdExcludes"]) or len(c["at"]) == 2 and (
+                c["at"][0] == "extraKnownMarketplaces" or c["at"][0] == "enabledPlugins" and keep is None)):
+            pruned += _prune_key(sl, c, slp_short)
+    pruned_summary = (", pruned %d" % pruned if pruned else "") + market_summary
+
     # A key plasma wrote and the project stopped declaring may stay in the file (the .mcp.json keys and the
     # permissions keys are never taken out), so its claim is carried forward while the file still holds exactly
     # what plasma wrote; an edited or removed one is the user's and drops out. The claim of the whole enabledPlugins map ends here:
