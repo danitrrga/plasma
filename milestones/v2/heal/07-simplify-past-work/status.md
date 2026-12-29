@@ -4,9 +4,9 @@
 All nine areas are reviewed and verified. On 2026-12-29 the owner decided: the clean-up stops after the real faults, and up to two parts run at once.
 
 Next steps, in this order:
-1. `21-user-settings-go-again`: pull request 639 at fb6c7939, built, in its closing review.
-2. `32-servers-answer-right`: being built. It holds the faults of `27` that give a person a wrong answer.
-3. `33-plugins-answer-right`: the same for `28`; its build starts when `21` is through its review.
+1. `32-servers-answer-right`: being built. It holds the faults of `27` that give a person a wrong answer.
+2. `33-plugins-answer-right`: being built. The same for `28`.
+3. When both builds have ended, a gap: this computer installs the new master before any other run starts. Then the two closing reviews.
 4. The final report, and the end of this heal.
 
 Not built: `24`, `29`, and what only made `27` and `28` shorter. It is kept in issue 640.
@@ -14,6 +14,7 @@ Not built: `24`, `29`, and what only made `27` and `28` shorter. It is kept in i
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `21-user-settings-go-again`: pull request 639, merged as b03b9a0f. What is taken out of `user_settings` leaves the settings file too.
 - `14-worktree-guard-follows-the-shell`: pull request 626, merged as 2bff7a7b. The worktree guard follows the folder the shell stands in.
 - `31`: pull request 629, merged as c936f965. The Codex guard keeps its place in every Codex home of Orca.
 - `22-lint-reads-what-is-published`: pull request 633, merged as c4ab2e6c. The lint reads what is published, and the doctor's `pr guard` row takes 9 s in place of 20.
