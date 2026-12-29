@@ -2036,24 +2036,32 @@ def pushed_name_cases():
 
 
 def linked_hook_cases():
-    """A commit in a linked worktree: git hands its hook GIT_DIR and GIT_INDEX_FILE, and the check still reads the main checkout's private
-    list and the worktree's staged files.
-    Control: with main_checkout given the hook's GIT_DIR, "a commit in a linked worktree, a private word = (exit, moved) = (0, True),
-    want (1, False)"."""
+    """A commit in a linked worktree of another repository, whose hooks are the ones of a linked engine worktree: git hands them GIT_DIR, and
+    the check still asks the engine's own repository for the main checkout, which holds the private list, and reads the staged files.
+    Control: with main_checkout() left on the hook's environment, "a commit in a linked worktree, a staged private word = (exit, moved) =
+    (0, True), want (1, False)" and the same for the message."""
     word = j("zq", "xv-linked")
-    root = toy("linked-hook")
-    write(root, "config/publish-deny.txt", word + "\n")
-    git_out(root, "add", "bin", "plasma", "githooks")
-    git_out(root, "commit", "-q", "-m", "base")
-    git_out(root, "config", "core.hooksPath", os.path.join(root, "githooks"))
+    main = toy("linked-hook")
+    write(main, "config/publish-deny.txt", word + "\n")
+    git_out(main, "add", "bin", "plasma", "githooks")
+    git_out(main, "commit", "-q", "-m", "base")
+    engine = os.path.join(TMP, "linked-hook-engine-%d" % _n[0])
+    git_out(main, "worktree", "add", "-q", "-b", "wt", engine)
+    other = os.path.join(TMP, "linked-hook-other-%d" % _n[0])
+    git_out(TMP, "init", "-q", other)
+    git_out(other, "commit", "-q", "--allow-empty", "-m", "base")
+    git_out(other, "config", "core.hooksPath", os.path.join(engine, "githooks"))
     tree = os.path.join(TMP, "linked-hook-tree-%d" % _n[0])
-    git_out(root, "worktree", "add", "-q", "-b", "wt", tree)
-    write(tree, "a.txt", "clean\n")
-    git_out(tree, "add", "a.txt")
-    before = head(tree)
-    code, out = g(tree, "commit", "-q", "-m", "about " + word)
-    want("a commit in a linked worktree, a private word = (exit, moved)", (code, head(tree) != before), (1, False))
-    has("a commit in a linked worktree, a private word", out, "(message):1 [private list]", "commit-msg: refused")
+    git_out(other, "worktree", "add", "-q", "-b", "wt", tree)
+    for label, text, message, needles in (
+            ("a staged private word", word, "x", ("a.txt:1 [private list]", "pre-commit: refused")),
+            ("a private word in the message", "clean", "about " + word, ("(message):1 [private list]", "commit-msg: refused"))):
+        write(tree, "a.txt", text + "\n")
+        git_out(tree, "add", "a.txt")
+        before = head(tree)
+        code, out = g(tree, "commit", "-q", "-m", message)
+        want("a commit in a linked worktree, %s = (exit, moved)" % label, (code, head(tree) != before), (1, False))
+        has("a commit in a linked worktree, " + label, out, *needles)
 
 
 def tag_message_cases():
