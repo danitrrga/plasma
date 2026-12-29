@@ -1,18 +1,19 @@
 # Status: 07-simplify-past-work
 
 ## Now
-All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
+All nine areas are reviewed and verified. One part at a time since 2026-12-29, and one heavy suite at a time.
 
 Next steps, in this order:
 1. `14`: pull request 626 at 02815a17, critical, reviewed, its record valid. It waits for the owner.
-2. `31`: pull request 629, critical, in its closing review (worktree `heal07-codex`).
-3. `22-lint-reads-what-is-published`: being built (worktree `heal07-lint`).
-4. `18-core-says-it-once`: pull request 628 at af9e4fa3, built and green. Next: `apex wave close` in `heal07-core`.
-5. Then the parts `21`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`.
+2. `31`: pull request 629 at 72fd548a, critical, reviewed, its record valid. It waits for the owner.
+3. `22-lint-reads-what-is-published`: pull request 633, critical, in its closing review (worktree `heal07-lint`).
+4. `26-small-edges-of-the-writers`: being built (worktree `heal07-writers`).
+5. Then `21` (after 629 is merged), `28`, `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `18-core-says-it-once`: pull request 628, merged as da3f5dbe. The core is 108 lines shorter with the same output.
 - `23-benches-keep-their-sandbox`: pull request 627, merged as f9042cbc. `skill-bench` runs and grades in the sandbox, or stops and says so.
 - `19-hooks-read-the-shell`: pull request 625, merged as a3c891e7. The two hooks stop less ordinary work and read more of the everyday shell; the command guard loads 54 modules in place of 78.
 - `17-accents-and-line-ends`: pull request 623, merged as 006309f8. A project in a folder with an accent in its name syncs on Windows, and one added line changes one line of a file. Seen beside it and still to do: `plasma lint --all` skips a tracked file whose name Windows cannot open, without saying so (with `22`).
