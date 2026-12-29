@@ -103,37 +103,50 @@ def _write_settings(p, inputs):
     return out, settings_ok, bool(ov) and taken
 
 
-def _write_plugins(p):
-    """The lines of the plugins the project file lists."""
-    from plasma import plugins
+def _write_plugins(p, first=()):
+    """The lines of the plugins the project file lists, then of the install of each (Plan, folder) of `first`, which needs the marketplace
+    those lines registered."""
+    from plasma import marketplace, plugins
     untouched = _run["cj"].untouched()
     out = list(plugins.write(p.ctx, p.name, p.prof, p.secrets))
-    if untouched and not _run["cj"].untouched():  # registering a plugin starts `claude`, which writes the file too
+    for plan, folder in first:
+        out += marketplace.install("plugin " + plan.name, plan.plugin, folder)
+    if untouched and not _run["cj"].untouched():  # registering or installing a plugin starts `claude`, which writes the file too
         _run["cj"] = _run["cj"].reopened(p.ctx)
     return out
 
 
 def _sync_bots(p):
     """The lines of a bots file: the settings file of each folder of lib.setup_folders, the plugins' marketplaces once, and no key in
-    ~/.claude.json, where a project's empty server list would switch off the servers the agents have there."""
-    from plasma import lib, owned, plugins, sync
+    ~/.claude.json, where a project's empty server list would switch off the servers the agents have there. The folder of a chat that is
+    starting, when this run is its first setup, gets its plugins installed too (marketplace.install)."""
+    from plasma import lib, owned, plugins, sync, sysutil
     base = lib.short(p.prof["project_path"])
     try:
         folders, left = lib.setup_folders(p.prof, lib.projects())
     except OSError as e:
         return ["   ! %s cannot be listed (%s) -- nothing written below it" % (base, e.strerror or e)]
     refused, out = plugins.refused(p.prof), []
+    chat, first = os.environ.get("CLAUDE_PROJECT_DIR"), []  # Claude Code sets it for its hooks only: a sync by hand has none
     for folder in folders:
-        if refused and owned.previous(os.path.join(folder, ".claude", "settings.local.json"))[0]:
+        slp = os.path.join(folder, ".claude", "settings.local.json")
+        if refused and owned.previous(slp)[0]:
             out.append("   %s: what the last sync wrote stays until the plugin is fixed" % lib.short(folder))
             continue
         try:
             inputs = sync.settings_inputs(p.ctx, p.name, dict(p.prof, project_path=folder), p.pf, p.sel, p.registry, p.secrets)
-            out += [inputs] if isinstance(inputs, str) else inputs.notes + _write_settings(p, inputs)[0]
+            if isinstance(inputs, str):
+                out.append(inputs)
+                continue
+            new = not owned.previous(slp)[0]  # asked before the write, which records the file
+            lines, _, written = _write_settings(p, inputs)
+            out += inputs.notes + lines
+            if p.ctx.apply and written and new and chat and sysutil.same(folder, chat):
+                first = [(plan, folder) for plan in inputs.plans]
         except Exception as e:  # an agent writes in its own folder: whatever is wrong there must not keep the setup from the others
             out.append("   ! %s: not set up (%s: %s)" % (lib.short(folder), type(e).__name__, e))
     out.append("   %s below %s%s" % ("%d folder(s)" % len(folders) if folders else "no folder", base, lib.left_alone(left)))
-    return out + _write_plugins(p)
+    return out + _write_plugins(p, first)
 
 
 def finish(ctx):
