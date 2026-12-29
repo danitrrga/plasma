@@ -520,7 +520,7 @@ With Antigravity on: plasma's PreToolUse entry in `~/.gemini/config/hooks.json` 
 must not pass). A WARN while `plasma secrets off` holds. Fix: `plasma sync --apply --all`. A SKIP while agy is off.
 
 ### doctor: agy deny
-With Antigravity on: every secret-read deny rule is in `~/.gemini/antigravity-cli/settings.json`. Fix: `plasma sync --apply --all`.
+With Antigravity on: every secret-read deny rule is in `~/.gemini/antigravity-cli/settings.json`. Fix: `plasma sync --apply --all`. A WARN says a path of plasma's holds a character no deny rule can name (a `)`); move that folder.
 
 ### doctor: agy apex
 With Antigravity on and a project that lists a plugin agy loads: the plugin is registered in `~/.gemini/config/plugins.json`, and its agents are translated into `~/.gemini/config/agents/`. Fix: `plasma sync --apply --all`; a translated
