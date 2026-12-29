@@ -50,7 +50,8 @@ INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 KEYWORDS = set("then do else if while until ! {".split())  # a command stands behind one
 LOADERS = set("export local declare readonly".split())  # what they are given goes into the environment, and only `-p` prints it
-WRAPPERS = set("sudo env time nohup command exec timeout".split()) | KEYWORDS | LOADERS
+PASSERS = set("nice xargs".split())  # wrappers that often carry a search for a text, so the switch is theirs only with `plasma` a word of its own
+WRAPPERS = set("sudo env time nohup command exec timeout".split()) | KEYWORDS | LOADERS | PASSERS
 PRINTS = set("echo printf write-output write-host".split())
 # A pipe into one of these shows nothing.
 SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
@@ -138,6 +139,11 @@ def loads(words):
     return bool(words) and words[0] in LOADERS and not any(re.match(r"-[a-zA-Z]*p", w) for w in words)
 
 
+def listed(words, bad):
+    """Whether the words of a `find` or an `ls` name a sensitive file that it does not leave out (`! -name`, `-not`, `-prune`)."""
+    return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 2] == ["-prune"]) and (bad(a) or globbed(a)) for i, a in enumerate(words))
+
+
 def shown(cmd, cwd, windows=False, depth=0, held=()):
     """The sensitive file (or login) this command shows, or None. `windows`: PowerShell or cmd runs it, where `\\` is a separator.
     `held`: what a variable took from such a file, {its name: the file}."""
@@ -165,7 +171,10 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
         inner.append(next(filter(None, m.groups()), ""))
         return "__%d__" % (len(inner) - 1)
     text = re.sub(r"'[^'\n]*'|" + (r"(?:\$|(?<==)|(?<== ))\(([^()]*)\)" if windows else r"\$\(([^()]*)\)|(?<!\\)`([^`\n]*)`"), taken, text)
+    piped = False  # names of sensitive files come to this stage's `xargs` through the pipe
     for words, into, bracket in stages(text):
+        words = words + [".env"] * piped
+        piped = into == "xargs" and any(program(w) in ("find", "ls") for w in words) and listed(words, lambda w: sensitive(w, cwd))
         hit = stage(words, cwd, values, windows, depth)
         within = [shown(inner[int(n)], cwd, windows, depth + 1, held) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
         if SWITCH in [hit] + within:
@@ -197,7 +206,8 @@ def stage(words, cwd, values, windows, depth):
     if m and (m.group(1) or words[1:2] == ["="]):  # PowerShell's `$x = ...`
         words = [m.group(2)] * bool(m.group(2)) + words[1 if m.group(1) else 2:]
     first = program(next((w for w in words if not re.match(r"\w+=", w)), ""))
-    if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (first in {"plasma"} | WRAPPERS or INTERPRETER.match(first)):
+    if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (
+            first in {"plasma"} | WRAPPERS - PASSERS or INTERPRETER.match(first) or first in PASSERS and "plasma" in map(program, words)):
         return SWITCH
     reads = [words[i + 1] for i, w in enumerate(words[:-1]) if w == "<"]
     if any(f == "/dev/null" or bad(f) for f in to_file(words)):
@@ -243,7 +253,7 @@ def stage(words, cwd, values, windows, depth):
         at = next((i for i, a in enumerate(args) if re.match(r"-(exec|ok)(dir)?$", a)), None)
         if at is None:
             return None
-        hit = any(not {"!", "-not"} & set(args[max(0, i - 2):i]) and (bad(a) or globbed(a)) for i, a in enumerate(args[:at]))
+        hit = listed(args[:at], bad)
         run = [".env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
         return stage(run, cwd, values, windows, depth) if run else None
     elif verb not in READERS:
