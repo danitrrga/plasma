@@ -1457,7 +1457,26 @@ def case_catalogue_path():
     check(ctl.stdout.strip() == "imported", "control: a module beside the package is not importable once its folder is on sys.path: %s" % ctl.stderr[-200:])
 
 
-for case in (case_find, case_stages, case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder, case_name_not_utf8, case_guard_branch_in_use, case_provider, case_own_gate, case_catalogue_path, case_writes, case_sync_calls, case_row, case_row_no_provider, case_row_open_guard_pr, case_unreadable, case_stage2_late, case_pin, case_bad_catalogue, case_policy):
+def case_git_env():
+    """A git of the guard reads the folder it is asked about, whatever repository the environment names.
+    Control: with the caller's environment passed on, "slug_of with GIT_DIR at another repository: got o/other"."""
+    top, _, _ = toy()
+    here = project_repo(top, "here", "https://github.com/o/here.git")
+    other = project_repo(top, "other", "https://github.com/o/other.git")
+    check(guard.slug_of(here) == "o/here", "control: slug_of without GIT_DIR: got %s" % guard.slug_of(here))
+    saved = os.environ.get("GIT_DIR")
+    os.environ["GIT_DIR"] = os.path.join(other, ".git")
+    try:
+        got = guard.slug_of(here)
+        check(got == "o/here", "slug_of with GIT_DIR at another repository: got %s" % got)
+    finally:
+        if saved is None:
+            del os.environ["GIT_DIR"]
+        else:
+            os.environ["GIT_DIR"] = saved
+
+
+for case in (case_git_env, case_find, case_stages, case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder, case_name_not_utf8, case_guard_branch_in_use, case_provider, case_own_gate, case_catalogue_path, case_writes, case_sync_calls, case_row, case_row_no_provider, case_row_open_guard_pr, case_unreadable, case_stage2_late, case_pin, case_bad_catalogue, case_policy):
     try:
         case()
     except Exception as exc:  # a case that raises is a failure, with where
