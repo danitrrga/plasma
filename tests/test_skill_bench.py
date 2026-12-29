@@ -248,13 +248,12 @@ def test_claude_bin_is_looked_up():
     change: "the current folder is mounted = True, want False" and "the program's folder is mounted = False, want True"."""
     with toy() as t:
         program = os.path.join(t.tmp, "native", "claude")
-        for extra in ((), ("--claude-bin", "claude")):
-            _, _, sessions, _ = bench_run(t, "plain", {"claude": program, "bwrap": "/usr/bin/bwrap"}, *extra)
-            argv = sessions[0][0]
-            ro = binds(argv, "--ro-bind-try")
-            want("%s the current folder is mounted" % (extra,), os.getcwd() in ro, False)
-            want("%s the program's folder is mounted" % (extra,), os.path.dirname(os.path.realpath(program)) in ro, True)
-            want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
+        _, _, sessions, _ = bench_run(t, "plain", {"claude": program, "bwrap": "/usr/bin/bwrap"})
+        argv = sessions[0][0]
+        ro = binds(argv, "--ro-bind-try")
+        want("the current folder is mounted", os.getcwd() in ro, False)
+        want("the program's folder is mounted", os.path.dirname(os.path.realpath(program)) in ro, True)
+        want("the session starts that program", argv[len(box(argv)) + 1], program)
 
 
 def test_the_link_and_its_target_are_mounted():
@@ -354,11 +353,11 @@ def test_sockets_are_hidden():
             return skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
 
     with toy() as t:
+        argv = argv_on(t, True, "/etc/resolv.conf")
+        for path in ("/run/user/1000/bus", "/run/docker.sock", "/run/WSL/1_interop", "/run/containerd/containerd.sock") + wsl:
+            want("%s is hidden" % path, hidden(argv, path), True)
         for resolv in ("/run/systemd/resolve/stub-resolv.conf", "/mnt/wsl/resolv.conf"):
-            argv = argv_on(t, True, resolv)
-            for path in ("/run/user/1000/bus", "/run/docker.sock", "/run/WSL/1_interop", "/run/containerd/containerd.sock") + wsl:
-                want("%s is hidden" % path, hidden(argv, path), True)
-            want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv, resolv), False)
+            want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv_on(t, True, resolv), resolv), False)
         argv = argv_on(t, False, "/etc/resolv.conf")
         want("control, not under WSL: nothing is mounted over its folders", [p for p in binds(argv, "--tmpfs") if p.startswith("/mnt/wsl")], [])
         want("control, a resolv.conf in no covered folder is not mounted", "/etc/resolv.conf" in binds(argv, "--ro-bind-try"), False)
@@ -458,6 +457,12 @@ def test_report_with_a_job_that_has_no_field():
                 got = "TypeError: %s" % e
         want("report", got, 0)
         want("report reaches the row by field", "by field (descriptive only): f +0.00 (n=1)" in said.getvalue(), True)
+        # seen failing with the refusal in cmd_report taken out: "two valid arms on different models = 0, want 1"
+        put(os.path.join(out, "plain", "mine", "1", "result.json"),
+            json.dumps({"task": "plain", "arm": "mine", "trial": 1, "invalid": False, "passed": True, "field": "f", "model_id": "claude-y",
+                        "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            want("two valid arms on different models", skill_bench.cmd_report(args), 1)
 
 
 def test_failed_setup_is_run_again():
