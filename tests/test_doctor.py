@@ -2,9 +2,7 @@
 """The rows of `plasma doctor` and the shape a row can have. Each case builds its own world: nothing here reads or writes the real
 machine's projects, skills or HOME.
 
-1. A CHECKS row that is a Python callable returning a lib.Result, so a check can be a WARN: a
-   command row maps exit code to PASS/FAIL only, and hindsight_doctor exits with its failure
-   count, argparse with 2.
+1. A CHECKS row is a Python callable returning a lib.Result, so a check can be a WARN.
 2. skill_name_clashes: a project skill named like a global skill (plasma's skills/ or ~/.claude/skills) is a WARN.
 
 Seen failing on the code before the change, as the cases printed it:
@@ -235,12 +233,9 @@ def row_cases():
     want("the SKIP row's line", fields(lines, 0), ["SKIP", "s", "left out here"])
     code, lines, err = doctor([("b", boom, "see the error")])
     want("doctor with a raising row", (code, err, fields(lines, 0)), (1, None, ["FAIL", "b", "OSError: unreadable -- see the error | doc: docs/agent-guide.md#doctor-b"]))
-    # The command rows are unchanged: exit code 0 is PASS, anything else FAIL with the last line.
-    code, lines, err = doctor([("c0", ["-c", "print('all good')"], "fix"),
-                               ("c2", ["-c", "import sys; print('bad'); sys.exit(2)"], "fix it")])
-    want("command rows", (code, [fields(lines, 0), fields(lines, 1)]),
-         (1, [["PASS", "c0", "all good"], ["FAIL", "c2", "bad -- fix it | doc: docs/agent-guide.md#doctor-c2"]]))
     rows = {name: cmd for name, cmd, _ in cli.CHECKS}
+    # cmd_doctor calls every row: there is no command shape left for one to be.
+    want("every row of the doctor is a callable", [n for n, c in rows.items() if not callable(c)], [])
     want("the skill names row", rows.get("skill names"), getattr(cli, "skill_name_clashes", None))
     # The two rows that came from the code's table now come from config/plasma.json's doctor_extra.
     want("the hindsight and design rows left CHECKS", [n for n in ("hindsight", "design") if n in rows], [])

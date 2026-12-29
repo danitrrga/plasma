@@ -18,6 +18,7 @@ and likewise: additionalDirectories entry stays, hook entry stays, no ', pruned 
 dry-run's 'would write' line has no ', pruned 1', no claim recorded, the registry never written.
 Negative controls on the finished code, each put back from a copy of plasma/skills.py: see the commit
 message that added this file."""
+import collections
 import contextlib
 import io
 import json
@@ -344,6 +345,68 @@ line, errors = run_errors(p, **perms(allow=["Bash(ls)"]))
 check("a .claude that links inside the project is written through", os.path.exists(slp(p)) and doc(p)["permissions"]["allow"] == ["Bash(ls)"], line)
 line, _ = run(p, **perms(allow=["Bash(ls)"]))
 check("a .claude that links inside the project gets no secret", "NOT written: it resolves to" in line and "TOKEN" not in doc(p)["env"], line)
+
+# 17. The keys that go once the project stops declaring them (a listed plugin's two rows, worktree.baseRef, claudeMdExcludes), line by line:
+# an unchanged one goes with the object it empties, an edited one stays and is named, and a file they were all of is left an empty
+# document. A characterization of the three functions that became one; red with that one deleting the document itself for a key without a table:
+# "FAIL only claudeMdExcludes: an empty document is left -- "raised KeyError: 'claudeMdExcludes'"".
+Plan = collections.namedtuple("Plan", "plugin name source worktrees")
+PLANS = [Plan("toy@mk", "mk", {"source": "github", "repo": "toy/mk"}, True)]
+EXCLUDES = ["/toy/upper/CLAUDE.md"]
+
+
+def sync(p, plans=(), **keys):
+    """(the line or the exception, the '  ! ' lines printed, without the path): a project with no env, so the file can empty."""
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            line = skills.write_settings_local(APPLY, dict({"project": "toy", "project_path": p}, **keys), {}, [], plans)
+    except Exception as e:  # a crash is a red check, not a traceback
+        line = "raised %s: %s" % (type(e).__name__, e)
+    return line, sorted(l.replace(lib.short(slp(p)), "SLP") for l in out.getvalue().splitlines() if l.startswith("  ! "))
+
+
+drop_registry()
+p = project()
+sync(p, claude_md_excludes=EXCLUDES)
+line, said = sync(p)
+check("only claudeMdExcludes: an empty document is left", os.path.exists(slp(p)) and doc(p) == {} and ", pruned 1)" in line and not said,
+      line)
+
+drop_registry()
+p = project()
+sync(p, PLANS, claude_md_excludes=EXCLUDES)
+check("the four keys are written (the control for the next checks)", doc(p) == {
+    "enabledPlugins": {"toy@mk": True}, "extraKnownMarketplaces": {"mk": {"source": PLANS[0].source}},
+    "worktree": {"baseRef": "head"}, "claudeMdExcludes": EXCLUDES}, doc(p))
+line, said = sync(p)
+check("all four undeclared: each goes, and each object it emptied", doc(p) == {} and ", pruned 4)" in line and not said, (doc(p), line, said))
+
+drop_registry()
+p = project()
+sync(p, PLANS, claude_md_excludes=EXCLUDES)
+d = doc(p)
+d["enabledPlugins"]["mine@x"] = True  # beside plasma's rows: the objects stay with the user's own
+d["extraKnownMarketplaces"]["x"] = {}
+d["worktree"]["symlinkDirectories"] = []
+lib.write_json(slp(p), d)
+line, said = sync(p)
+check("the user's rows keep their objects", doc(p) == {"enabledPlugins": {"mine@x": True}, "extraKnownMarketplaces": {"x": {}},
+                                                       "worktree": {"symlinkDirectories": []}} and ", pruned 4)" in line, (doc(p), line))
+
+drop_registry()
+p = project()
+sync(p, PLANS, claude_md_excludes=EXCLUDES)
+d = doc(p)
+d["enabledPlugins"]["toy@mk"] = False
+d["extraKnownMarketplaces"]["mk"] = {}
+d["worktree"]["baseRef"] = "fresh"
+d["claudeMdExcludes"] = []
+lib.write_json(slp(p), d)
+line, said = sync(p)
+check("edited by hand: all four stay", doc(p) == d and "pruned" not in line, (doc(p), line))
+check("edited by hand: each is named on its own line", said == ["  ! SLP: %s was edited by hand, left in place" % at for at in (
+    "claudeMdExcludes", "enabledPlugins.toy@mk", "extraKnownMarketplaces.mk", "worktree.baseRef")], said)
 
 print("%d checks, %d failed" % (n_checks[0], len(failures)))
 sandbox.cleanup(bool(failures))

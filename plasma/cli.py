@@ -902,19 +902,8 @@ def hook_scripts(command):
     """The files a hook command names: every word after the first that is a path (has a `/` or ends in
     a script extension, and is not an option), plus the first word when it is itself a path. The
     interpreter (`python3`, `node`) is not one. A command that does not split (an open quote) names none."""
-    # Windows: POSIX splitting reads a path's backslashes as escapes (C:\x\y.py became C:xy.py), so split as Windows quotes and
-    # take the quotes off; a path there may hold either slash.
-    posix = os.name != "nt"
-    words = lib.hook_parts(command)  # an exec form's identity (lib.hook_line)
-    if words is not None:
-        posix = True
-    else:
-        try:
-            words = shlex.split(command, posix=posix)
-        except ValueError:
-            return []
-    if not posix:
-        words = [w[1:-1] if len(w) > 1 and w[0] == w[-1] and w[0] in "\"'" else w for w in words]
+    # an exec form's identity (lib.hook_line), else the shell line's words as this system quotes them; a path there may hold either slash on Windows
+    words = lib.hook_parts(command) or skills.shell_words(command)
     is_path = lambda w: "/" in w or os.sep in w  # noqa: E731
     found = [w for w in words[1:] if not w.startswith("-") and (is_path(w) or w.endswith((".py", ".js", ".mjs", ".sh")))]
     if words and is_path(words[0]):
@@ -1389,7 +1378,7 @@ def owned_row():
 def doctor_extra_row():
     """config/plasma.json's `doctor_extra`: [name, argv, fix] rows, each a Python script and its arguments (a `python3` or
     `python` before it is this interpreter), run from ROOT, that exits 0 when healthy, shown as a row of its own named `name` (the last line of its output, and the
-    fix when it fails), exactly as a command row of CHECKS is. Each argv word has `<ROOT>` and a leading `~`
+    fix when it fails). Each argv word has `<ROOT>` and a leading `~`
     expanded, so one shared file names this machine's paths. An optional fourth element, `needs` (a program or
     a path, plasma.hooks.missing_need), makes the row a SKIP (NOT RUN, NOT ARMED) where this machine lacks it: its
     command never runs. A row that is not that shape is a FAIL line, never skipped. None configured: no line."""
@@ -1545,10 +1534,6 @@ def local_plugins_row():
                       "plugin folder of your own; then empty local_plugins")
 
 
-# (name, command, fix). A command exits 0 when healthy. A callable returns a lib.Result instead,
-# which is how a check can be a WARN: a command's exit code is only ever PASS or FAIL
-# (argparse exits with 2). The fix is appended to the
-# detail of any result that is not a PASS.
 def devmode_row():
     """The `developer mode` row: on Windows, FAIL when this process may not make a symbolic link (Developer Mode off and not an
     administrator), naming how to turn it on: plasma links each skill and the projects' AGENTS.md, and nothing stands in for a link.
@@ -1943,15 +1928,6 @@ def stale_root_row():
     return lib.Result("PASS", "stale engine path", "read %d file(s), no <ROOT>/config/ or <ROOT>/skills/ reference" % len(docs))
 
 
-def prune_module():
-    """scripts/maintenance/prune_worktrees.py loaded fresh (its caches are module globals), for the `orca leftovers` row."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("prune_worktrees", os.path.join(lib.ROOT, "scripts", "maintenance", "prune_worktrees.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def offline_merge(mod):
     """mod.pr_list and mod.default_branch answering from local git alone, so the dry-run's own rules run with no `gh` call: a branch is
     merged when its HEAD is an ancestor of origin/<default> and the branch has a commit of its own (a fresh branch is not)."""
@@ -1984,7 +1960,8 @@ def orca_leftovers_row():
     name = "orca leftovers"
     if not shutil.which("orca"):
         return lib.Result("SKIP", name, NOT_ARMED + "orca is not on PATH")
-    mod = prune_module()
+    # loaded afresh: its caches are module globals
+    mod = lib.load_module("prune_worktrees", os.path.join(lib.ROOT, "scripts", "maintenance", "prune_worktrees.py"))
     offline_merge(mod)
     out = io.StringIO()
     try:
@@ -2021,6 +1998,7 @@ def toolchain_row():
                          "reported)")
 
 
+# (name, check, fix). A check returns a lib.Result, or a list of them; the fix is appended to the detail of a WARN or a FAIL.
 CHECKS = [
     ("skill refs", skill_refs_row, "fix the project's skills_keep, or install the skill on this machine if it is meant to be here"),
     ("skills", skills_row, None),  # each problem carries its own fix
@@ -2227,8 +2205,9 @@ def run_script(script, argv, env, world):
     return code or 0
 
 
-def run_steps(command, steps, apply, scope):
-    """`plasma <command>`: each of `steps` as its script, in order, one run at a time. Returns 1 when a step failed."""
+def run_steps(command, steps, apply, scope, reads=contextlib.nullcontext):
+    """`plasma <command>`: each of `steps` as its script, in order, one run at a time. Returns 1 when a step failed.
+    `reads` is opened once the lock is held, so what it keeps (plugins.one_run) was read under the lock."""
     failed = []
     log = None
     world = worlds.World()
@@ -2236,7 +2215,7 @@ def run_steps(command, steps, apply, scope):
         fd, log = tempfile.mkstemp(prefix="plasma-writes-")
         os.close(fd)
     try:
-        with lib.lock() if apply else contextlib.nullcontext():
+        with lib.lock() if apply else contextlib.nullcontext(), reads():
             for name, script, apply_flag, extra in steps:
                 flag = apply_flag if apply else None
                 print("== plasma: %s ==" % name, flush=True)
@@ -2258,7 +2237,6 @@ def run_steps(command, steps, apply, scope):
     return 1 if failed else 0
 
 
-@plugins.one_run()
 def cmd_sync(a):
     """plasma sync [NAME | --all] [--apply]. A NAME no project has is refused here, before any generator runs: only some
     generators refuse a name they do not know, so without this a misspelling would run the others for nothing.
@@ -2270,7 +2248,8 @@ def cmd_sync(a):
         return 2
     if a.project:
         skipped = []
-        known = lib.projects(skipped)
+        with plugins.one_run():
+            known = lib.projects(skipped)
         if a.project not in known:
             print("! plasma sync: " + lib.no_project(a.project, known, skipped))
             return 1
@@ -2278,7 +2257,7 @@ def cmd_sync(a):
     # once in each generator.
     skills.with_defaults({}, lib.settings().get("skill_keep"))
     steps = [("system doc migration", "scripts/sync/sync_system_doc.py", "--apply", ["--migrate"])] if getattr(a, "migrate", False) else SYNC
-    return run_steps("sync", steps, a.apply, (["--project", a.project] if a.project else []) + (["--all"] if a.all else []))
+    return run_steps("sync", steps, a.apply, (["--project", a.project] if a.project else []) + (["--all"] if a.all else []), plugins.one_run)
 
 
 def cmd_prune(a):
@@ -2443,25 +2422,17 @@ def cmd_doctor(a):
             return 1
         rows = project_checks(project, known.get(project), unreadable.get(project))
     results = []
-    for name, cmd, fix in rows:
+    for name, check, fix in rows:
         if linux_only(name):
             results.append(linux_only(name))
             continue
-        if callable(cmd):
-            try:
-                res = cmd()
-            except Exception as e:  # a check that cannot run is a failure, and must not hide the rest
-                res = lib.Result("FAIL", name, "%s: %s" % (type(e).__name__, e))
-            # A callable gives one result, or a list of them (one line per guarded project).
-            results += pointed(name, [r._replace(detail="%s -- %s" % (r.detail, fix)) if fix and r.level in ("WARN", "FAIL") else r
-                                      for r in (res if isinstance(res, list) else [res])])
-            continue
-        r = lib.run(cmd, capture=True)
-        last = ((r.stdout or r.stderr).strip().splitlines() or [""])[-1].strip()
-        # A script that looked at nothing ends in NOT RUN, NOT ARMED: neither a PASS nor a FAIL (a SKIP row).
-        level = "SKIP" if r.returncode == 0 and last.startswith(NOT_ARMED) else "PASS"
-        results += pointed(name, [lib.Result(level, name, last) if r.returncode == 0
-                                  else lib.Result("FAIL", name, "%s -- %s" % (last, fix))])
+        try:
+            res = check()
+        except Exception as e:  # a check that cannot run is a failure, and must not hide the rest
+            res = lib.Result("FAIL", name, "%s: %s" % (type(e).__name__, e))
+        # A check gives one result, or a list of them (one line per guarded project).
+        results += pointed(name, [r._replace(detail="%s -- %s" % (r.detail, fix)) if fix and r.level in ("WARN", "FAIL") else r
+                                  for r in (res if isinstance(res, list) else [res])])
     return lib.report(results)
 
 
@@ -2664,17 +2635,14 @@ def init_choices(yes, with_names, without_names, have, ask):
     both = sorted(set(with_names) & set(without_names))
     if both:
         return None, "%s is in both --with and --without" % ", ".join(both)
-    harnesses = [a for a in adapters.registry() if a.OPTIONAL]
-    found = {a.NAME: have[a.NAME] for a in harnesses}
-    needs = {a.NAME: a.TOOL for a in harnesses}
-    titles = {a.NAME: a.TITLE for a in harnesses}
+    harnesses = {a.NAME: a for a in adapters.registry() if a.OPTIONAL}
     for n in with_names:
-        if n in found and not found[n]:
-            return None, "--with %s needs %s on PATH, and it is not" % (n, needs[n])
+        if n in harnesses and not have[n]:
+            return None, "--with %s needs %s on PATH, and it is not" % (n, harnesses[n].TOOL)
     out = {n: n in with_names for n in lib.INTEGRATIONS}
-    for n in found:
-        if n not in with_names and n not in without_names and found[n]:
-            q = QUESTIONS.get(n, "%s found: manage its config too? [Y/n]" % titles[n])
+    for n, a in harnesses.items():
+        if n not in with_names and n not in without_names and have[n]:
+            q = QUESTIONS.get(n, "%s found: manage its config too? [Y/n]" % a.TITLE)
             out[n] = True if yes else bool(ask(q))
     return out, None
 
@@ -2734,10 +2702,9 @@ def init_write(integrations):
         lib.write_text(path, text, mode=mode)
         print("wrote  %s" % rel(path))
     plasma_json = json.loads(example_text("plasma.json"))
-    detected = {a.NAME: a.detect().level == "PASS" for a in adapters.registry() if a.OPTIONAL}
-    merged = dict(detected)
-    merged.update(integrations or {})
-    plasma_json["integrations"].update(merged)
+    chosen = integrations or {}
+    detected = {a.NAME: a.detect().level == "PASS" for a in adapters.registry() if a.OPTIONAL and a.NAME not in chosen}
+    plasma_json["integrations"].update(detected, **chosen)
     plasma_json["codex_harness"] = bool(plasma_json["integrations"].get("codex"))
     lost = not os.path.lexists(lib.SETTINGS) and lib.projects(raw=True)
     put(lib.SETTINGS, lib.dumps(plasma_json) + "\n")
