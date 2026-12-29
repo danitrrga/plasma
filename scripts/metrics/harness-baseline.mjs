@@ -155,7 +155,7 @@ for (const doc of documents) {
     const p = resolve(dirname(doc), at.replace(/^~(?=[\\/])/, () => homedir()));
     if (!isFile(p) || counted.has(realpathSync.native(p))) continue;
     counted.add(realpathSync.native(p));
-    const agents = p === join(REPO, 'AGENTS.md') && doc === join(REPO, 'CLAUDE.md');
+    const agents = p === join(REPO, 'AGENTS.md') && claude.some((f) => f.p === doc);
     instructions[agents ? agentsLabel : `${p} (@ import)`] = size(p);
   }
 }
