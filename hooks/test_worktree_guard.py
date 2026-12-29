@@ -391,6 +391,8 @@ WT_BLOCK = [
     # An option of cd is not its folder.
     bash("cd -P %s && echo x > f" % MAIN) + ("outside this worktree",),
     bash("cd -- %s && echo x > f" % MAIN) + ("outside this worktree",),
+    # Behind `--` a folder may start with a dash (red before: "SHOULD BLOCK but rc=0").
+    bash("cd -- -x/../.. && echo x > main/.claude/worktrees/agent-a/f") + ("outside this worktree",),
     # A quoted operator is an argument of the download: the output option after it counts.
     bash("curl -d ';' -o %s/x https://x" % MAIN) + ("outside this worktree",),
     bash("curl -d '|' -o %s/x https://x" % MAIN) + ("outside this worktree",),
@@ -651,6 +653,7 @@ WT_ALLOW = [
     # Options skipped, the folder after them is inside the worktree; `cd -` is taken for no move.
     bash("cd %s && cd -P %s && echo x > f" % (MAIN, WT)),
     bash("cd -- %s && echo x > f" % WT),
+    bash("cd -- -dir && echo x > f"),   # red before: "SHOULD ALLOW but rc=2", read as a bare cd
     bash("cd - && echo x > f"),
     bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
     bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),
