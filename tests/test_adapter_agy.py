@@ -1094,7 +1094,7 @@ def test_each_step(agy):
     os.umask(umask)
 
 
-# --------------------------------------------------------------------------------------------- 11. Two faults
+# --------------------------------------------------------------------------------- 11. An unnameable root, an old .bak
 def test_unnameable_root(agy):
     """A ')' ends a permission rule early, so hooks.secret_deny has no rule for such a path: the sync goes on, with a '!' line."""
     bad = os.path.join(TOY, "plasma (1)")
@@ -1117,8 +1117,11 @@ def test_unnameable_root(agy):
         set_plasma_json(agy_on=True)
 
 
-def test_old_bak_goes(agy):
-    """A `.bak` an earlier plasma left beside the MCP file holds resolved secrets: the next sync removes it, and says so once."""
+def test_old_bak_stays(agy):
+    """A `.bak` beside the MCP file can be the person's own first version of it: the sync never removes it. One that others can read
+    gets mode 600 with one line, and the next sync says nothing of it.
+    Seen failing while the sync removed it: "old .bak: a dry-run names its mode, and leaves it -- ... (1 server(s)); would remove stale
+    .bak (already current)" and "old .bak: a sync keeps it, private, and says so -- ...; removed stale .bak (already current)"."""
     proj = os.path.join(TOY, "proj-oldbak")
     git_repo(proj)
     seed(os.path.join(proj, ".gitignore"), ".agents/\n")
@@ -1131,15 +1134,23 @@ def test_old_bak_goes(agy):
 
     set_plasma_json(agy_on=True)
     write()
-    seed(bak, '{"mcpServers": {}}\n')
+    own = '{"mcpServers": {}}\n'
+    seed(bak, own)
+    os.chmod(bak, 0o644)
+
+    def kept():
+        return os.path.exists(bak) and read(bak) == own
+
+    check("old .bak: others can read it before the sync", lib.readable_by_others(bak), "private already: these rows would prove nothing")
     line = write(apply=False)
-    check("old .bak: a dry-run says it would go, and keeps it -- %s" % line,
-          line.endswith("; would remove stale .bak (already current)") and os.path.exists(bak), line)
+    check("old .bak: a dry-run names its mode, and leaves it -- %s" % line,
+          line.endswith(" (would chmod 600 mcp_config.json.bak)") and kept() and lib.readable_by_others(bak), line)
     line = write()
-    check("old .bak: gone after one sync, named once -- %s" % line,
-          line.endswith("; removed stale .bak (already current)") and not os.path.exists(bak), line)
+    check("old .bak: a sync keeps it, private, and says so -- %s" % line,
+          line.endswith(" (content current, chmod 600 mcp_config.json.bak)") and kept() and not lib.readable_by_others(bak), line)
     line = write()
-    check("old .bak: the next sync says nothing of it -- %s" % line, "stale .bak" not in line, line)
+    check("old .bak: the next sync says nothing of it -- %s" % line,
+          line.endswith(" (already current)") and ".bak" not in line and kept(), line)
 
 
 def main():
@@ -1160,7 +1171,7 @@ def main():
         test_agy_only_skills_and_gap_row(agy)
         test_each_step(agy)
         test_unnameable_root(agy)
-        test_old_bak_goes(agy)
+        test_old_bak_stays(agy)
     sandbox.cleanup(failed=bool(failures))
 
 
