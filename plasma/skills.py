@@ -434,6 +434,14 @@ def _prune_excludes(sl, c, slp_short):
 Settings = collections.namedtuple("Settings", "path doc before claims summary from_secrets held")
 
 
+def _line_pending(ppath):
+    """Whether an --apply would still add the ignore line of the settings file (_hide_local_settings)."""
+    try:
+        return "would add" in lib.ensure_ignored(False, mcp.repo_path(ppath), LOCAL_SETTINGS + "*", True)[1]
+    except lib.Unreadable:  # --apply cannot add it either
+        return False
+
+
 def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
     """What <project>/.claude/settings.local.json should hold, built in memory and written nowhere (write_settings_local
     writes it; the frozen drift row of `plasma doctor` compares it): everything the project says goes there, merged
@@ -500,7 +508,7 @@ def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
         where = os.path.realpath(slp)
         if where != os.path.join(os.path.realpath(ppath), ".claude", "settings.local.json"):
             return "   ! overrides -> %s NOT written: it resolves to %s" % (lib.short(slp), lib.short(where))
-        _, held = mcp.secrets_for(apply, ppath, LOCAL_SETTINGS, secrets, refs)
+        _, held = mcp.secrets_for(apply or not _line_pending(ppath), ppath, LOCAL_SETTINGS, secrets, refs)
         if held:
             got = {}
             if errors is not None:
