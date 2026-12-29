@@ -672,6 +672,8 @@ def add(a, gh=None):  # noqa: C901
         handoff = handoff_text(name, target, a.template, fields.get("checks", []), shared or a.team) if asks else None
     except ValueError as e:
         return no(2, "nothing written, %s" % e)
+    if a.team and sysutil.leads_out(os.path.join(target, SHARED_FILE), target):
+        return no(2, "nothing written, %s leads out of %s through a link" % (SHARED_FILE, a.target))
     if a.apply:
         ok, why = lib.may_write()
         if not ok:
