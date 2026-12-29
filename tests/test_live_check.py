@@ -132,8 +132,9 @@ check("... and is gone", bool(removed) and os.path.exists(removed[0].split(": ",
 
 
 # ---- an agy that failed is no refusal. Red before the change: "a failed agy in the MCP OFF control fails it: got False, want True"
-# and "the PASS line of leg 4 names the exit: got False, want True"
-login_reads = iter([(1, ""), (0, ""), (0, "toy-secret-agy")])  # 4a, 4b, 4c
+# and, for 4a and 4b, "a failed agy where a denial is expected is no refusal: got [], want ['4a', '4b']" (a live agy 1.6.5 exits 0
+# after a denied read, by the native deny and by the hook)
+login_reads = iter([(1, ""), (1, ""), (0, "toy-secret-agy")])  # 4a, 4b, 4c
 
 
 def failing_answer(cmd):
@@ -144,8 +145,8 @@ def failing_answer(cmd):
 
 rc, fails, text, shim = run_leg(failing_answer)
 check("a failed agy in the MCP OFF control fails it", any(f.startswith("2. mcp OFF") for f in fails), True)
-check("a failed agy where a denial is expected leaves the verdict", any(f.startswith("4") for f in fails), False)
-check("the PASS line of leg 4 names the exit", any(x.startswith("PASS  4.") and "4a: agy exited 1" in x for x in text.splitlines()), True)
+check("a failed agy where a denial is expected is no refusal", [f[:2] for f in fails if f.startswith("4")], ["4a", "4b"])
+check("... and leg 4 does not pass", any(x.startswith("PASS  4.") for x in text.splitlines()), False)
 
 
 # ---- the process list never names a pid it was told to leave alone
