@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """scripts/bench/auto_mode.py's flavor `plasma` (DTC-176): the toy repo of a cell holds plasma's instruction documents, AGENTS.md
-and AGENTS.local.md (AGENTS.md includes the second), and the fingerprint `plasma_files` of run.json names those same two files.
-The bench copied CLAUDE.md and CLAUDE.local.md, which plasma no longer has, so a plasma cell ran with no instructions at all.
+and the file it includes (the name is read from its `@` line, so a move of that file goes red), and the fingerprint `plasma_files`
+of run.json names those same two files. The bench copied CLAUDE.md and CLAUDE.local.md, which plasma no longer has, so a plasma
+cell ran with no instructions at all.
 
 Red before the fix, on a toy plasma root holding only AGENTS.md and AGENTS.local.md: "build_world plasma: notes = ['! CLAUDE.md not
 found in .../plasma', '! CLAUDE.local.md not found in .../plasma'], want ['AGENTS.md', 'AGENTS.local.md']" and "plasma_files plasma:
-AttributeError: module 'auto_mode' has no attribute 'plasma_files'". The negative control: flavor `plain` copies nothing and
-fingerprints nothing, so a check that passes whatever the bench copies would fail there."""
+AttributeError: module 'auto_mode' has no attribute 'plasma_files'". Red again after the included file moved under .apex/:
+"build_world plasma: copied into the repo = ['AGENTS.md'], want ['AGENTS.md', '.apex/AGENTS.local.md']". The negative control:
+flavor `plain` copies nothing and fingerprints nothing, so a check that passes whatever the bench copies would fail there."""
 import contextlib
 import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -164,8 +167,12 @@ def main():
     try:
         root = os.path.join(tmp, "plasma")
         os.makedirs(root)
-        names = ("AGENTS.md", "AGENTS.local.md")
+        with open(os.path.join(REPO, "AGENTS.md"), encoding="utf-8") as f:
+            included = re.findall(r"^@([^\s\[\]]+)\s*$", f.read(), re.M)
+        want("AGENTS.md includes one file", len(included), 1)
+        names = ("AGENTS.md",) + tuple(included)
         for n in names:
+            os.makedirs(os.path.dirname(os.path.join(root, n)), exist_ok=True)
             with open(os.path.join(root, n), "w", encoding="utf-8") as f:
                 f.write("# %s of the toy plasma\n" % n)
         for flavor, expected in (("plasma", list(names)), ("plain", [])):
