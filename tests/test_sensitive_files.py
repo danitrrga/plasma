@@ -228,6 +228,31 @@ RUNS += [(B, c) for c in ("cat .env >/dev/null", "cat .env 1>/dev/null", "cat .e
 seed("k[1]/secrets.yaml")
 RUNS += [(B, "yq 'select(.kind == \"Deployment\").spec.env' deploy.yaml"), (B, "yq 'to_entries[].env' values.yaml")]
 REFUSED += [(B, "yq e 'k[1]/secrets.yaml'")]
+# A shell joins a line that ends in a backslash with the next one, so what stands there is the same command; a comment does not go on.
+# Negative control, the hook that ended the command there: "FAIL Bash `cat \\n  .env` is refused None".
+REFUSED += [(B, c) for c in (
+    "cat \\\n  .env", "cat \\\r\n  .env", "grep -n KEY \\\n  .env", "find . -name .env \\\n  -exec cat {} +", "cat \\\\\\\n  .env", "ls # a note \\\ncat .env")]
+RUNS += [(B, "cat \\\n  README.md"), (B, "ls \\\n .env"), (B, "cat \\\\\nls .env")]
+# A group of `find` that is left out as a whole is judged by nothing: behind `!` or `-not`, or pruned before `-o`. The group beside it is.
+# Negative control, the hook that took the brackets away and judged each name alone: "FAIL Bash `find . -type f ! \( -path
+# '*/node_modules/*' -o -name '.env*' \) | xargs grep -n x` runs .env*".
+RUNS += [(B, c) for c in (
+    "find . -type f ! \\( -path '*/node_modules/*' -o -name '.env*' \\) | xargs grep -n x",
+    "find . \\( -name .git -o -name '.env*' -o -name dist \\) -prune -o -type f -print | xargs grep -n x",
+    "find . -type f -not '(' -name x -o -name .env ')' -exec cat {} +", "find . \\! \\( -name .env \\) -exec cat {} +",
+    "find . ! \\( \\( -name x \\) -o -name .env \\) -exec cat {} +", "find . \\( -name .env \\) -prune -or -type f -exec cat {} +")]
+REFUSED += [(B, c) for c in (
+    "find . ! \\( -name dist \\) \\( -name .env -o -name x \\) -exec cat {} +", "find . ! \\( -name dist \\) -name .env -exec cat {} +",
+    "find . -name .env \\( -name dist \\) -exec cat {} +", "find . \\( -name .env \\) -prune -exec cat {} +")]
+# The session token is a login too, and a profile may stand before the key. Negative control, the hook that named the secret key only:
+# "FAIL Bash `aws configure get aws_session_token` is refused None".
+REFUSED += [(B, "aws configure get " + c) for c in (
+    "aws_session_token", "default.aws_secret_access_key", "profile.dev.aws_session_token", "--profile dev aws_secret_access_key")]
+RUNS += [(B, "aws configure get --profile dev region"), (B, "aws configure get default.region")]
+# A shell reads one digit before `>` as a descriptor; a longer number is a word of the command. Negative control, the hook that took
+# every number for one: "FAIL Bash `K=$(grep KEY .env); echo $K 3000 >> out.txt` runs .env".
+RUNS += [(B, "K=$(grep KEY .env); echo $K 3000 >> out.txt")]
+REFUSED += [(B, "K=$(grep KEY .env); echo $K 2>> out.txt")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

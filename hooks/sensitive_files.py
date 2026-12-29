@@ -64,13 +64,16 @@ SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangle
 SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
 TOKENS = re.compile(r"^(gh auth status\b.* (--show-token\b|-[^-hf\s]*t)|(gh auth token|gcloud auth (print-(access|identity)-token|application-default print-access-token)|"
-                    r"aws configure (export-credentials|get aws_secret_access_key)|kubectl config view\b.* --raw|git credential(-\S+)? (fill|get)|claude mcp get)\b)")
+                    r"aws configure (export-credentials|get (--profile[ =]\S+ )?(\S+\.)?aws_(secret_access_key|session_token))|kubectl config view\b.* --raw|git credential(-\S+)? (fill|get)|claude mcp get)\b)")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|require|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
 # Group 1 is what holds a `#` that starts no comment: an escape, a quoted text, a `(#` inside a word (a regex group, an extended glob), a `[[ ... ]]`.
 COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=[^\s;&|()<>$=])\(#|\[\[(?=\s)(?:\\.|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|(?!\s(?:\]\]|\[\[\s))[^\n'"\\])*\s\]\])"""
                      r"""|(?<![^\s;&|(])#[^\n]*""", re.S)
+BRACKET = re.compile(r"""(?<!\S)(\\[()]|'[()]'|"[()]")(?![^\s;&|<>])""")  # `find`'s, which group its names
+NEGATED = re.compile(r"""(?<!\S)(\\?!|'!'|"!"|-not)\s+$""")
+PRUNED = re.compile(r"\s+-prune\s+-(o|or)(?!\S)")
 
 
 def full(word, cwd):
@@ -134,7 +137,7 @@ def stages(cmd):
 
 def to_file(words):
     """The files the output of a command goes into: `>` of the first descriptor, or `&>` of both."""
-    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("&>", "&>>") or w in (">", ">>") and (words[i - 1] == "1" or not words[i - 1].isdigit())]
+    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("&>", "&>>") or w in (">", ">>") and (words[i - 1] == "1" or not re.match(r"\d$", words[i - 1]))]
 
 
 def loads(words):
@@ -146,6 +149,22 @@ def loads(words):
         run = next((program(w) for w in words[subs[-1] + 1:] if not re.match(r"-|\w+=", w)), "") if subs else ""
         return run not in ("", "env", "printenv", "set")
     return bool(words) and words[0] in LOADERS and not any(re.match(r"-[a-zA-Z]*p", w) for w in words)
+
+
+def ungrouped(text):
+    """The line without the brackets that group `find`'s names, which end no command, and without a group that `find` leaves out as a whole:
+    behind `!` or `-not`, or pruned before `-o`."""
+    out, marks, last = "", [], 0
+    for m in BRACKET.finditer(text):
+        out, last = out + text[last:m.start()], max(last, m.end())
+        if "(" in m.group():  # whether `!` stands before it is read in the line: in `out`, a bracket taken away may have stood between
+            marks.append((len(out), NEGATED.search(text, 0, m.start())))
+        elif marks:
+            at, negation = marks.pop()
+            negated, pruned = negation and NEGATED.search(out, 0, at), PRUNED.match(text, last)
+            if negated or pruned:
+                out, last = out[:negated.start() if negated else at], pruned.end() if pruned else last
+    return out + text[last:]
 
 
 def listed(words, bad):
@@ -173,8 +192,9 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     text = COMMENT.sub(lambda m: m.group(1) or "", HEREDOC.sub(body, cmd))
     if any(hits):
         return next(filter(None, hits))
-    if re.search(r"\bfind\b", text):  # the brackets that group `find`'s names end no command; a grep pattern keeps its own
-        text = re.sub(r"""(?<!\S)(\\[()]|'[()]'|"[()]")(?![^\s;&|<>])""", "", text)
+    text = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1 ", text)  # the line goes on; after the comments, since one does not
+    if re.search(r"\bfind\b", text):  # a grep pattern keeps its brackets
+        text = ungrouped(text)
     values, inner, held = {}, [], dict(held)
 
     def taken(m):  # what `$(...)` gives goes to a program or a variable, so it is shown only behind echo and the like, or alone
