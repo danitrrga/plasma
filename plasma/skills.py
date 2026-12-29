@@ -877,19 +877,22 @@ def write_settings_local(ctx, prof, secrets=None, errors=None, plans=()):
         keep_bak = hidden and not held  # no .bak where git cannot hide it, nor one that keeps the values this write takes out
     # The file carries resolved secrets from here on, so it is 0600 (mcp.loose_secrets, the rule
     # ~/.claude.json follows): set when written, and corrected when the content is current but the
-    # mode is not, since Claude Code rewrites this file too.
-    loose = [os.path.basename(p) for p in mcp.loose_secrets(slp)] if from_secrets else []
+    # mode is not, since Claude Code rewrites this file too. Where the values stay out, a .bak of an earlier sync may hold them.
+    loose = mcp.loose_secrets(slp) if from_secrets else mcp.loose_files((slp + ".bak",)) if held else []
+    names = ", ".join(os.path.basename(p) for p in loose)
     if lib.dumps(sl) == sl_before and os.path.exists(slp):
         if not loose:
             owned.record(slp, now, ctx.apply)
             return "   %s (already current)" % summary
         if ctx.apply:
-            for p in mcp.loose_secrets(slp):
+            for p in loose:
                 lib.chmod(p, 0o600)
         owned.record(slp, now, ctx.apply)
-        return "   %s (content current, %schmod 600 %s)" % (summary, "" if ctx.apply else "would ", ", ".join(loose))
+        return "   %s (content current, %schmod 600 %s)" % (summary, "" if ctx.apply else "would ", names)
     if ctx.apply:
         lib.write_json(slp, sl, mode=0o600 if from_secrets else ("keep" if os.path.exists(slp) else None), backup=keep_bak)
+        for p in loose:  # without `backup` write_json leaves the .bak's mode
+            mcp.owner_only(p)
         owned.record(slp, now, ctx.apply)
         return "   " + summary
     return "   would write " + summary

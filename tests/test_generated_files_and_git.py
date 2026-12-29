@@ -34,6 +34,10 @@ and, for the dry run of a file let back in, before it asked git with the ignore 
   let back in, dry run (all three): the line of --apply -- lines []; the exit code of --apply -- exit 0
 and, with the dry run reading .gitignore and not yet catching what --apply catches, 1 of 169:
   an unreadable .gitignore, dry run: asks git -- raised 'utf-8' codec can't decode byte 0xff in position 65
+and, for the mode of settings.local.json.bak where the values stay out, 3 of 178:
+  a readable .bak, settings.local.json: private after the sync that takes the values out -- others can still read it
+  a readable .bak, settings.local.json: private after a sync with nothing to write -- others can still read it
+  a readable .bak, dry run: each is named with its mode -- only config.toml.bak and mcp_config.json.bak are named
 """
 import contextlib
 import io
@@ -402,20 +406,40 @@ for label in ("ignored", "tracked"):
                                     [l for l in out.splitlines() if "codex mcp" in l]))
 
 # 9. Where the values stay out, a .bak others can read still gets the mode the line says, so the next sync says nothing of it.
+# Twice: with the file rewritten, then with its content current.
+def loosen(proj):
+    """Each file's .bak anew, one that others can read (a new file: on Windows 644 does not loosen a private one)."""
+    for rel in FILES:
+        bak = os.path.join(proj, rel + ".bak")
+        if os.path.exists(bak):
+            os.remove(bak)
+        seed(bak, "\n")
+        os.chmod(bak, 0o644)
+        check("a readable .bak, %s: others can read it before the sync" % rel, lib.readable_by_others(bak),
+              "private already, so this row would prove nothing")
+
+
+def private(proj, label):
+    for rel in FILES:
+        check("a readable .bak, %s: private after %s" % (rel, label),
+              not lib.readable_by_others(os.path.join(proj, rel + ".bak")), "others can still read it")
+
+
 proj, cfg = project("bak-mode")
 run(cfg)
-for rel in (CODEX, AGY):
-    seed(os.path.join(proj, rel + ".bak"), "\n")
-    os.chmod(os.path.join(proj, rel + ".bak"), 0o644)
-    check("a readable .bak, %s: others can read it before the sync" % rel, lib.readable_by_others(os.path.join(proj, rel + ".bak")),
-          "private already, so this row would prove nothing")
-git(proj, "add", "-f", CODEX, AGY)
+loosen(proj)
+git(proj, "add", "-f", *FILES)
 run(cfg)
-for rel in (CODEX, AGY):
-    check("a readable .bak, %s: private after the sync" % rel, not lib.readable_by_others(os.path.join(proj, rel + ".bak")),
-          "others can still read it")
+private(proj, "the sync that takes the values out")
 code, out = run(cfg)
 check("a readable .bak: the next sync names no mode", "chmod" not in out, "lines %r" % [l for l in out.splitlines() if "chmod" in l])
+loosen(proj)
+code, out = run(cfg, apply=False)
+check("a readable .bak, dry run: each is named with its mode",
+      all("would chmod 600 %s.bak" % os.path.basename(rel) in out for rel in FILES),
+      "lines %r" % [l for l in out.splitlines() if "chmod" in l])
+run(cfg)
+private(proj, "a sync with nothing to write")
 
 sandbox.cleanup(bool(failures))
 if failures:
