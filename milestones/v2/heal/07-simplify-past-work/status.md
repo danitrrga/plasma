@@ -9,13 +9,13 @@ Next steps, in this order:
 3. `22-lint-reads-what-is-published`: pull request 633 at bba50df6, critical, reviewed, its record valid. It waits for the owner.
 4. `26-small-edges-of-the-writers`: pull request 634 at 097219e6, critical, reviewed, its record valid. It waits for the owner.
 5. `25-bench-and-tools-say-it-once`: pull request 635 at c4523aa6, critical, reviewed, its record valid. It waits for the owner.
-6. `30-update-says-it-once`: pull request 636 at 5edc76a9, high, reviewed, its record valid. The coordinator merges it.
-7. Nothing runs, and nothing new starts until the owner has answered. Then `21` (needs 629), `24` (633), `27` and `29` (634), `28` (629, 634 and 636), one after the other.
-8. The final report, and the end of this heal.
+6. Nothing runs, and nothing new starts until the owner has answered. Then `21` (needs 629), `24` (633), `27` and `29` (634), `28` (629 and 634), one after the other.
+7. The final report, and the end of this heal.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `30-update-says-it-once`: pull request 636, merged as c49a8033. An update finishes what an earlier one left, and a failure on the way is one clear line.
 - `18-core-says-it-once`: pull request 628, merged as da3f5dbe. The core is 108 lines shorter with the same output.
 - `23-benches-keep-their-sandbox`: pull request 627, merged as f9042cbc. `skill-bench` runs and grades in the sandbox, or stops and says so.
 - `19-hooks-read-the-shell`: pull request 625, merged as a3c891e7. The two hooks stop less ordinary work and read more of the everyday shell; the command guard loads 54 modules in place of 78.
