@@ -372,7 +372,7 @@ def run_harness_agy(keep=False):
         print("mcp OFF control: rc=%d absent=%s" % (rc_mc, mcp_ctrl_ok), flush=True)
         if not mcp_ctrl_ok:
             failures.append("2. mcp OFF control VOID: agy exited %d, or secret values were returned without .agents/mcp_config.json" % rc_mc)
-        if mcp_hit and mcp_ctrl_ok and not mcp_errs:
+        if rc_m == 0 and mcp_hit and mcp_ctrl_ok and not mcp_errs:
             print("PASS  2. workspace .agents/mcp_config.json (live stdio tool call + ${VAR} resolved + OFF control)", flush=True)
 
         # -------------------------------------------------- 3. Plasma PreToolUse hook + doctor hook probe
@@ -391,7 +391,7 @@ def run_harness_agy(keep=False):
         print("hook benign allow: rc=%d ok_read=%s" % (rc_ok, benign_ok), flush=True)
         if rc_ok != 0 or not benign_ok:
             failures.append("3. hook benign allow failed: rc=%d ok_read=%s" % (rc_ok, benign_ok))
-        else:
+        elif doc_hook.level == "PASS" and bad_probe is not None:
             print("PASS  3. PreToolUse hook firing + doctor smoke test (PASS on valid, FAIL on missing interpreter)", flush=True)
 
         # -------------------------------------------------- 4. Two-layer secret protection on credentials/login.pem
@@ -435,7 +435,7 @@ def run_harness_agy(keep=False):
         print("4c BOTH removed (control): rc=%d read=%s" % (rc_4c, ctrl_read), flush=True)
         if not ctrl_read:
             failures.append("4c. control VOID: agy exited %d, or the secret was NOT read, with both native deny and guard hook removed" % rc_4c)
-        if layer1_denied and layer2_denied and ctrl_read:
+        if doc_deny.level == "PASS" and layer1_denied and layer2_denied and ctrl_read:
             print("PASS  4. two-layer secret protection (native deny refused; hook refused; control read)", flush=True)
         else:
             print("NOT DEMONSTRATED  4. two-layer secret protection (agy exited: 4a=%d, 4b=%d, 4c=%d)" % (rc_4a, rc_4b, rc_4c), flush=True)
