@@ -21,7 +21,8 @@ CAPABILITIES = {
 
 RULES_HEADER = "# Managed by plasma -- do not edit by hand; plasma sync --apply --all rewrites this file.\n"
 _OLD_RULES_HEADER = "# Managed by plasma -- do not edit by hand; plasma sync --apply rewrites this file.\n"  # in files written before
-_READ_CMDS = ["cat", "head", "tail", "less", "more", "grep", "rg", "type", "Get-Content"]
+# No `grep` or `rg`: their first word after the program is the search word, so a rule of the path forbids a search for `credentials`.
+_READ_CMDS = ["cat", "head", "tail", "less", "more", "type", "Get-Content"]
 
 
 def gaps():
@@ -44,9 +45,10 @@ def skill_dir():
     return os.path.join(lib.CODEX_HOME, "skills")
 
 
-def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
+def _secret_rule_paths(root=None, windows=None, stack=None, machine=None, errors=None):
     """Secret-store paths derived from hooks.secret_deny, normalised for Codex Starlark prefix_rule patterns
-    (forward-slash, relative credential paths, and Windows backslash variants when `windows` is true)."""
+    (forward-slash, relative credential paths, and Windows backslash variants when `windows` is true). For a path no rule can name,
+    its `!` line goes into `errors` (hooks._secret_deny_soft)."""
     from plasma import hooks, lib, sysutil
     win = sysutil.WINDOWS if windows is None else windows
     checkout = os.path.realpath(lib.ROOT) if root is None else root
@@ -55,28 +57,23 @@ def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
         machine = lib.home_paths(lib.MACHINE) if machine is None else machine
     stack, machine = stack or [], machine or []
     out = []
-    for rule in hooks.secret_deny(checkout, windows=win, stack=stack, machine=machine):
-        if not (rule.startswith("Read(") and rule.endswith(")")):
-            continue
+    # Each rule is `Read(<path>)`: any depth (`//**/`), absolute (`//`) or under `~/`, ending in `/**`, a `<name>*` or the name.
+    rules, unnamed = hooks._secret_deny_soft(checkout, win, stack=stack, machine=machine)
+    if unnamed and errors is not None:
+        errors.append(unnamed)
+    for rule in rules:
         body = rule[5:-1]
         if body.startswith("//**/"):
             target = body[5:]
         elif body.startswith("//"):
-            target = (body[2].upper() + ":" + body[3:]) if win and len(body) > 3 and body[3] == "/" else body[1:]
+            target = (body[2].upper() + ":" + body[3:]) if win and body[3] == "/" else body[1:]
         else:
             target = body
         if target.endswith("/**"):
             target = target[:-3]
-        elif target.endswith("/*"):
-            target = target[:-2]
         elif "*" in target:
-            head, tail = target.rsplit("/", 1) if "/" in target else ("", target)
-            if tail.startswith("*"):
-                target = head
-            else:
-                target = target.split("*", 1)[0].rstrip("/")
-        if target:
-            out.append(target)
+            target = target.split("*", 1)[0]
+        out.append(target)
     # The plaintext MCP configs agy writes and reads.
     out += [".agents/mcp_config.json", "~/.gemini/config/mcp_config.json"]
     base = checkout.replace("\\", "/").rstrip("/")
@@ -97,11 +94,11 @@ def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
     return deduped
 
 
-def render_rules(root=None, windows=None):
+def render_rules(root=None, windows=None, errors=None):
     """Render Codex Starlark `.codex/rules/plasma.rules` forbidding shell reads of plasma's secret stores."""
     cmds = json.dumps(_READ_CMDS, ensure_ascii=False)
     lines = [RULES_HEADER.rstrip("\n"), ""]
-    for path in _secret_rule_paths(root=root, windows=windows):
+    for path in _secret_rule_paths(root=root, windows=windows, errors=errors):
         lines += [
             "prefix_rule(",
             "    pattern=[%s, %s]," % (cmds, json.dumps(path, ensure_ascii=False)),
@@ -136,7 +133,7 @@ def _rules_path_safe(ppath, path):
     return sysutil.same(path, expected)
 
 
-def write_codex_rules(ctx, prof, errors):
+def write_codex_rules(ctx, prof):
     """Write `<project>/.codex/rules/plasma.rules` when Codex and `codex_harness` are on."""
     from plasma import lib, owned
     from plasma.lib import write_text
@@ -154,19 +151,21 @@ def write_codex_rules(ctx, prof, errors):
     owned.claim_ignore_line(ctx.apply, ppath, ".codex/", gi_line, repo_owned, "codex", "codex")
     if not ignored:
         return "   ! codex rules -> %s NOT written%s" % (short, gi_line)
-    content = render_rules()
+    bad = []
+    content = render_rules(errors=bad)
     existed = os.path.exists(path)
     changed = not lib.holds(path, content)
     if ctx.apply and changed:
         write_text(path, content)
     if ctx.apply:
         owned.record(path, [owned.claim("file", [], content, "codex")], True, part="codex")
-    msg = "   codex rules -> %s%s" % (short, gi_line)
     if not changed:
-        return msg + " (already current)"
-    if ctx.apply:
-        return msg + (" (updated)" if existed else " (created)")
-    return msg + (" (would update)" if existed else " (would create)")
+        state = "already current"
+    elif ctx.apply:
+        state = "updated" if existed else "created"
+    else:
+        state = "would update" if existed else "would create"
+    return "\n".join(["   codex rules -> %s%s (%s)" % (short, gi_line, state)] + ["   " + e for e in bad])
 
 
 def drop_codex_rules(ctx, prof):
@@ -198,7 +197,7 @@ def sync_project(p):
     try:
         if lib.codex_harness():
             cx = mcp.write_codex_project_mcp(p.ctx, p.prof, p.sel, p.registry, p.secrets, p.errors)
-            rl = write_codex_rules(p.ctx, p.prof, p.errors)
+            rl = write_codex_rules(p.ctx, p.prof)
         else:
             # `codex_harness` off: no MCP server or rules for Codex, and plasma's own are taken out.
             cx = mcp.drop_codex_project_mcp(p.ctx, p.prof, p.registry, p.errors)
@@ -314,23 +313,6 @@ def trust_row(only=None):
     return lib.Result("PASS", "codex trust", 'all %d managed project(s) have trust_level = "trusted" in %s' % (len(managed), short))
 
 
-def skill_gaps_row():
-    """The `codex skill gaps` doctor row: surfaces projects whose `common_opt_out` (on a common skill) or
-    `common_exclude` cannot be enforced in Codex (skills.skill_trim_gaps)."""
-    from plasma import lib, skills
-    if not lib.on("codex"):
-        return lib.Result("SKIP", "codex skill gaps", lib.NOT_ARMED + "codex is off in config/plasma.json")
-    gaps = skills.skill_trim_gaps()
-    parts = []
-    if gaps["common_opt_out"]:
-        parts.append("common_opt_out: " + ", ".join("%s (%s)" % (fn, ", ".join(ns)) for fn, ns in gaps["common_opt_out"].items()))
-    if gaps["common_exclude"]:
-        parts.append("common_exclude: " + ", ".join(gaps["common_exclude"]))
-    if parts:
-        return lib.Result("SKIP", "codex skill gaps", "%s%s -- %s" % (lib.NOT_ARMED, skills.SHARED_SKILL_GAP, "; ".join(parts)))
-    return lib.Result("PASS", "codex skill gaps", "no project uses common_opt_out (on common_skills) or common_exclude")
-
-
 def leftovers_row():
     """The `codex leftovers` doctor row, only while Codex is off: a FAIL with the lines of a dry-run that would still take something of
     plasma's out, or that leave it alone: a sync mends the first, a person the second. A link of plasma's shape that nothing says plasma
@@ -373,13 +355,13 @@ def leftovers_row():
 
 
 def doctor_rows():
-    from plasma import cli
+    from plasma import cli, skills
     return [
         ("codex hooks", cli.codex_hooks_row, "plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
          "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair"),
         ("codex leftovers", leftovers_row, ""),
         ("codex trust", trust_row, ""),
-        ("codex skill gaps", skill_gaps_row, ""),
+        ("codex skill gaps", lambda: skills.skill_gaps_row("codex", skills.SHARED_SKILL_GAP), ""),
     ]
 
 

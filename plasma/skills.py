@@ -890,6 +890,23 @@ def skill_trim_gaps(skill_keep=None):
     return {"common_opt_out": opt_out, "common_exclude": exclude}
 
 
+def skill_gaps_row(harness, cannot):
+    """The `<harness> skill gaps` doctor row of a harness without per-project global-skill hiding: the projects whose lists it cannot
+    enforce (skill_trim_gaps), with `cannot` saying why."""
+    name = harness + " skill gaps"
+    if not lib.on(harness):
+        return lib.Result("SKIP", name, lib.NOT_ARMED + "%s is off in config/plasma.json" % harness)
+    gaps = skill_trim_gaps()
+    parts = []
+    if gaps["common_opt_out"]:
+        parts.append("common_opt_out: " + ", ".join("%s (%s)" % (fn, ", ".join(ns)) for fn, ns in gaps["common_opt_out"].items()))
+    if gaps["common_exclude"]:
+        parts.append("common_exclude: " + ", ".join(gaps["common_exclude"]))
+    if parts:
+        return lib.Result("SKIP", name, "%s%s -- %s" % (lib.NOT_ARMED, cannot, "; ".join(parts)))
+    return lib.Result("PASS", name, "no project uses common_opt_out (on common_skills) or common_exclude")
+
+
 def _agents_link(name):
     """The target of our link .agents/skills/<name> for a project's own skill: relative, so a clone
     of the repo anywhere still resolves. The create check and the prune check both ask this, so they
