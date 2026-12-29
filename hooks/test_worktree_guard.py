@@ -102,6 +102,9 @@ TOY_HOOK = J(ENGINE, "hooks", "worktree_guard.py")
 APEX = J(MAIN, ".apex")              # apex's documents, in the main checkout
 LINKED = J(BASE, "linked")          # a repository whose .apex is itself a link to the checkout
 LINKED_WT = J(LINKED, ".claude", "worktrees", "agent-l")
+OTHER_WT = J(OTHER, ".claude", "worktrees", "agent-o")
+NESTED = J(MAIN, "nested")          # a repository of its own inside the checkout, as in a workspace
+NESTED_WT = J(NESTED, ".claude", "worktrees", "agent-n")
 PARKED = J(BASE, "parked")           # an extra worktree_dirs folder of project `toy`
 SV = J(BASE, "sv-")                  # a worktree_dirs prefix of project `toy`, like GSD's /tmp/sv-
 PROJECTS = {
@@ -122,6 +125,8 @@ PROJECTS = {
     # A project that lists apex, in its own file or in the file its team shares: its main checkout's .apex/ is writable too.
     "apexed": {"project_path": MAIN, "worktree_guard": True, "plugins": ["apex"]},
     "apexshared": {"project_path": MAIN, "worktree_guard": True, "shared": "team.json"},
+    "apexabs": {"project_path": MAIN, "worktree_guard": True, "shared": J(MAIN, "team.json")},
+    "apexup": {"project_path": MAIN, "worktree_guard": True, "shared": "../outside.json"},
     "apexlinked": {"project_path": LINKED, "worktree_guard": True, "plugins": ["apex"]},
     # Guard off, its parameters declared (plasma's own project): the hook reads them alike.
     "off": {"project_path": MAIN, "worktree_guard": {"on": False, "worktree_dirs": [{"path": PARKED, "why": "w"}]}},
@@ -191,6 +196,12 @@ def build_fixture():
     git("init", "-q", LINKED, cwd=BASE)
     git("commit", "-qm", "init", "--allow-empty", cwd=LINKED)
     git("worktree", "add", "-q", "-b", "agent-l", LINKED_WT, cwd=LINKED)
+    with open(J(BASE, "outside.json"), "w") as fh:
+        json.dump({"plugins": ["apex"]}, fh)
+    git("init", "-q", NESTED, cwd=MAIN)
+    for repo, tree in ((OTHER, OTHER_WT), (NESTED, NESTED_WT)):
+        git("commit", "-qm", "init", "--allow-empty", cwd=repo)
+        git("worktree", "add", "-q", "-b", os.path.basename(tree), tree, cwd=repo)
     link_folder(MAIN, J(APEX, "out"))
     link_folder(LINKED, J(LINKED, ".apex"))
     for d, body in ((HALF, b"gitd"), (NOT_UTF8, b"gitdir: \xff\xfe\n"), (BROKEN_ELSEWHERE, b"gitd")):
@@ -238,12 +249,27 @@ def apex_cases():
     # .apex is itself a link to its checkout: nothing of the checkout opens through it.
     for path in (J(LINKED, ".apex", "x"), J(LINKED, "x")):
         out.append(("block", "Write", {"file_path": path, "content": "x"}, LINKED_WT, why, None, ("--project", "apexlinked")))
+    # What the shell makes of a word only when it runs may be .apex, its .git or a file beside it: an unset variable, a
+    # command's output, braces, a glob that reaches dot names or leads into a folder. Red: "SHOULD BLOCK but rc=0".
+    for cmd in ("rm -rf %s/$DIR", 'rm -rf "%s/${SLUG}/"', "rm -rf %s/$(cat x)", "rm -rf %s/.[!.]*", "rm -rf %s/.g*",
+                "rm -rf %s/{.git,project.md}", "rm -f %s/{old.md,../AGENTS.md}", "echo x > %s/$X/../AGENTS.md",
+                "echo x > %s/o*/AGENTS.md", "cd %s && rm -rf * .[!.]*", "cp -r .git %s/milestones",
+                "cp -r /tmp/r/.git %s/milestones/"):
+        out.append(("block", "Bash", {"command": cmd % APEX}, WT, why, None, apexed))
+    for cmd in ("rm -f %s/milestones/*.tmp", "rm -rf %s/*", "D=v1; echo x > %s/milestones/$D"):
+        out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
+    # A worktree of another repository is another project's; one of a repository nested in the checkout is not.
+    out.append(("block", "Write", {"file_path": doc, "content": "x"}, OTHER_WT, why, None, apexed))
+    out.append(("allow", "Write", {"file_path": doc, "content": "x"}, NESTED_WT, None, None, apexed))
+    # A shared file plasma refuses opens nothing.
+    for name in ("apexabs", "apexup"):
+        out.append(("block", "Write", {"file_path": doc, "content": "x"}, WT, why, None, ("--project", name)))
     if WIN:
         for spell in (backslashed, str.lower, str.upper, msys):
             out.append(("allow", "Write", {"file_path": spell(doc), "content": "x"}, WT, None, None, apexed))
             out.append(("block", "Write", {"file_path": spell(J(APEX, ".git")), "content": "x"}, WT, "git", None, apexed))
         out.append(("allow", "Bash", {"command": "echo x > %s" % msys(doc)}, WT, None, None, apexed))
-        for name in (".git.", ".git ", ".git::$DATA", ".git./config"):
+        for name in (".git.", ".git ", ".git::$DATA", ".git./config", "new/.git::$INDEX_ALLOCATION/config"):
             out.append(("block", "Write", {"file_path": J(APEX, name), "content": "x"}, WT, "git", None, apexed))
     else:   # another folder where case counts
         out.append(("block", "Write", {"file_path": J(MAIN, ".APEX", "x"), "content": "x"}, WT, why, None, apexed))

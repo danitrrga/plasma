@@ -21,9 +21,11 @@ Run as `python3 <plasma>/hooks/worktree_guard.py --project NAME`, the entry the 
     Paths are absolute or ~/..., compared resolved, so a symlink inside one that points out is
     refused like any other outside write.
   * plugins, and the plugins of the file `shared` names: with `apex` among them, everything under
-    <main checkout>/.apex/ is writable too, where apex's agents keep the documents all worktrees share.
-    Not the folder itself (removing or moving it takes its git file along), nothing named .git in it,
-    and nothing a link in it, or .apex itself as a link, leads to.
+    <main checkout>/.apex/ is writable too, where apex's agents keep the documents all worktrees share,
+    from a worktree of the checkout's repository or of one nested in it. Not the folder itself (removing
+    or moving it takes its git file along), nothing named .git in it, and nothing a link in it, or .apex
+    itself as a link, leads to. A shell word must spell where it writes there: no $, backtick or {, no
+    glob that reaches dot names or leads into a folder, and no .git named in the same command.
 A project that cannot be read or has a wrong shape is a crash of this hook: refused inside a
 worktree, allowed outside.
 
@@ -296,9 +298,12 @@ def lists_apex(prof, checkout):
     """Whether the project's own `plugins`, or those of the file it shares with its team, name apex. A shared
     file that cannot be read names nothing: plasma says what is wrong with it."""
     listed = [prof.get("plugins")]
-    if isinstance(prof.get("shared"), str):
+    rel = prof.get("shared")
+    # As plasma reads it (lib.shared_fields): a relative path without .. that stays in the checkout.
+    if (isinstance(rel, str) and not os.path.isabs(rel) and ".." not in rel.replace("\\", "/").split("/")
+            and inside(os.path.realpath(os.path.join(checkout, rel)), os.path.realpath(checkout))):
         try:
-            with open(os.path.join(checkout, prof["shared"]), encoding="utf-8") as fh:
+            with open(os.path.join(checkout, rel), encoding="utf-8") as fh:
                 listed.append(json.load(fh).get("plugins"))
         except (OSError, ValueError, AttributeError):
             pass
@@ -309,7 +314,20 @@ def in_documents(real):
     """`real` is under the main checkout's .apex/ and is none of git's files there."""
     if not CFG.documents or same(real, CFG.documents) or not inside(real, CFG.documents):
         return False
-    return ".git" not in canon(real)[len(canon(CFG.documents)):].lower().split("/")
+    below = real[len(CFG.documents):]
+    if not WINDOWS:
+        return ".git" not in below.lower().split("/")
+    # A stream may follow a folder that does not exist yet (`.git::$INDEX_ALLOCATION`), and dots and spaces before it.
+    return ".git" not in [n.split(":", 1)[0].rstrip(" .") for n in canon(real)[len(canon(CFG.documents)):].split("/")]
+
+
+def spelled(word):
+    """The shell word says where it lands: nothing the shell still expands, and a glob only in the last name,
+    one that no dot name answers to."""
+    names = word.replace("\\", "/").rstrip("/").split("/")
+    return not (any(c in word for c in "$`{")
+                or any(c in n for n in names[:-1] for c in "*?[")
+                or (names[-1].startswith((".", "[")) and any(c in names[-1] for c in "*?[")))
 
 
 def guard_folders(params):
@@ -426,8 +444,9 @@ def resolve(p, base):
     return os.path.realpath(os.path.join(native(base), native(tilde(p))))
 
 
-def outside_reason(raw, base, wt):
-    """Why writing `raw` (relative to `base`) leaves worktree `wt`; None when it does not."""
+def outside_reason(raw, base, wt, documents=None):
+    """Why writing `raw` (relative to `base`) leaves worktree `wt`; None when it does not. `documents` says
+    whether .apex/ may be the reason to allow it (None: it may)."""
     if not raw:
         return None
     if DEV_SINKS.match(raw):
@@ -439,8 +458,12 @@ def outside_reason(raw, base, wt):
                 "worktree from its repository and switch this guard off." % raw)
     if (inside(real, root) or any(inside(real, r) for r in CFG.write_roots)
             or any(in_prefix(real, p) for p in CFG.write_prefixes)
-            or any(inside(real, s) for s in scratch_roots()) or in_documents(real)):
+            or any(inside(real, s) for s in scratch_roots())
+            or (documents is not False and in_documents(real))):
         return None
+    if CFG.documents and inside(real, CFG.documents):
+        return ("%s resolves to %s, outside this worktree. In the main checkout's .apex/ only a file or folder under it, spelled "
+                "out and none of git's, is written from a worktree." % (raw, real))
     return ("%s resolves to %s, outside this worktree (%s). An agent in a worktree writes "
             "only inside it, to /tmp scratch or to a folder the project's worktree_guard.write_roots "
             "names. If the path came from the main checkout, rebuild it from this worktree's root."
@@ -1224,8 +1247,10 @@ def check_shell(cmd, cwd, wt):
             if m:   # a command's output: where its path words point, else a name in the folder it is written from
                 paths = bytes.fromhex(m.group(1)).decode("utf-8", "surrogatepass").split("\0")
                 named = [(p or "./<output>") + t[m.end():] for p in paths]
+            # A piece that names a .git may be bringing one along (cp -r .git <documents>/x).
+            gitish = any(os.path.basename(w.rstrip("/\\")).lower() == ".git" for w in split_words(part) or [])
             for t2 in (expand(n, env) for n in named):
-                why = outside_reason(t2, base, wt) if t2 is not None else None
+                why = outside_reason(t2, base, wt, spelled(t2) and not gitish) if t2 is not None else None
                 if why:
                     deny("shell write: " + why)
         check_worktree_location(part, base, env)
@@ -1319,6 +1344,7 @@ def main(argv=None):
             deny("the guard could not judge this call (%r), so it is refused inside a worktree" % e)
         return
     wt = (repo[0], repo[1]) if repo and repo[3] else None
+    home = wt and main_root(repo[2])
     # The main checkout, a submodule and a folder in no repository: no containment, only
     # the placement of this repository's worktrees, and a crash there allows.
     if not wt:
@@ -1334,6 +1360,9 @@ def main(argv=None):
         return
     try:
         CFG = load_config(argv)
+        # .apex/ belongs to this project's repository and those nested in it, not to another's worktree.
+        if not inside(os.path.realpath(home), os.path.realpath(CFG.root)):
+            CFG = CFG._replace(documents=None)
     except Exception as e:
         deny("the project cannot be used (%s), so every call is refused inside a worktree" % e)
     try:
