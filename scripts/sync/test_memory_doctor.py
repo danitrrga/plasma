@@ -86,7 +86,7 @@ def _invoke(hook=False):
     """main() once, with its state cleared and colour off. Returns (exit code or the traceback's last line, lines)."""
     md.COLOR = {k: "" for k in md.COLOR}
     md.DIM = md.OFF = ""
-    for state in (md.fails, md.warns, md.backlog, md.known_still_failing, md.not_armed, md.looked, md.unstaged):
+    for state in (md.fails, md.warns, md.backlog, md.known_passed, md.known_still_failing, md.not_armed, md.looked, md.unstaged):
         state.clear()
     sys.argv = ["memory_doctor.py"] + (["--hook"] if hook else [])
     out = io.StringIO()
@@ -221,6 +221,17 @@ def backend_cases(failures, cases):
         rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}}, skipped=[("broken.claude.json", "invalid JSON")])
         expect("an unreadable project file: the row FAILs", rc == 1 and has(
             lines, "FAIL", "memory-one-backend", "1 project file(s) could not be read: broken.claude.json"), rc, lines)
+        # A declared entry is out of date only when its check ran and passed. Red on ffd37099: "a check that did not run: no STALE:
+        # exit 0; ['STALE toy/lite-store-has-rows no longer fails ...']".
+        rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}}, known={"toy/lite-store-has-rows": {"why": "empty", "since": "then"}})
+        cases[0] += 1
+        stale = [ln for ln in lines if ln.startswith("STALE")]
+        if rc != 0 or stale:
+            failures.append("a check that did not run: no STALE: exit %r; %r" % (rc, [ln.split(" from ")[0] for ln in stale]))
+        rc, lines = mb_run({"toy": {"project_path": "toy", "plugins_keep": [LITE]}},
+                           known={"toy/memory-backend": {"why": "none", "since": "then"}, "machine/memory-one-backend": {"why": "x", "since": "then"}})
+        expect("a check that ran and passed: STALE (control)", has(lines, "STALE", "toy/memory-backend")
+               and has(lines, "STALE", "machine/memory-one-backend"), rc, [ln for ln in lines if "STALE" in ln] or lines)
     finally:
         md.KNOWN, md.CODEX_HOME, md.HOME, md.lib.projects = real
         integration("codex", True)

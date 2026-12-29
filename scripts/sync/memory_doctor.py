@@ -108,6 +108,7 @@ warns: list[str] = []
 backlog: list[str] = []      # failures declared in config/memory-known-empty.json
 known_map: dict[str, dict] = {}
 known_still_failing: set[str] = set()
+known_passed: set[str] = set()   # the keys whose check ran and passed: a declared one among them is out of date
 not_armed: list[bool] = []   # check_one_backend found no project granting a backend: the run looked at no memory
 looked: list[str] = []       # the projects whose memory was really looked at (a Hindsight project with no client staged is not one)
 unstaged: list[str] = []     # the Hindsight projects that were NOT RUN for want of the client
@@ -124,6 +125,7 @@ def check(scope: str, name: str, ok: bool, detail: str = "", declarable: bool = 
     cannot excuse this failure (a project declared empty that has two backends)."""
     key = "%s/%s" % (scope, name)
     if ok:
+        known_passed.add(key)
         emit("PASS", name, detail)
         return True
     if key in known_map and declarable and not SHOW_ALL:
@@ -268,6 +270,7 @@ def check_one_backend(projects: list, unreadable: list, armed: bool) -> None:
     for name, prof in projects:
         have = backends_of(prof)
         if len(have) == 1:
+            known_passed.add("%s/memory-backend" % name)  # no check() of its own when it has one
             good += 1
             continue
         if have:  # two memories write the same session twice and answer from either: never declarable as known-empty
@@ -549,12 +552,12 @@ def main() -> int:
     else:
         note("codex checks -> NOT RUN, NOT ARMED: codex is off in config/plasma.json")
 
-    # A declared backlog entry that stopped failing is a stale declaration. Reporting it is
+    # A declared backlog entry whose check ran and passed, with none of its checks failing, is a stale declaration. Reporting it is
     # what stops config/memory-known-empty.json from outliving its reasons. Only meaningful
     # on a full sweep -- a --project run never visits the other entries.
     # --all deliberately routes every known entry through the FAIL path, so nothing is ever
     # recorded as still-failing and every entry would look stale. Skip the report there.
-    stale_known = [] if (args.project or SHOW_ALL) else sorted(set(known_map) - known_still_failing)
+    stale_known = [] if (args.project or SHOW_ALL) else sorted(set(known_map) & known_passed - known_still_failing)
 
     if fails or warns or stale_known or (backlog and not QUIET):
         if QUIET:
