@@ -549,6 +549,34 @@ if CAN_SYMLINK:
 else:
     UNARMED.append('a config.toml or .codex that is a symlink')
 
+# 8b. An ignore line has no effect on a file git tracks, so a tracked config.toml gets the project's servers without the secret,
+# keeps its own keys, and the '!' line names the command that takes it out of git: after that command the value is written.
+# Control, without the question to git: "a tracked config.toml, apply True: exit 0, ... no value False".
+# Red on the branch before, which left the whole file unwritten: "a tracked config.toml, apply True: exit 1, merged False".
+reset_home()
+d = os.path.join(TOY, "codex-tracked", "projects", "a")
+repo(d)
+toml, committed = os.path.join(d, ".codex", "config.toml"), 'model = "x"\n'
+seed(toml, committed)
+subprocess.run(["git", "-C", d, "add", ".codex/config.toml"], check=True)
+subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "x"], check=True)
+toy = {"registry": json.dumps({"servers": {"s": {"command": sys.executable, "env": {"KEY": "${TOY_KEY}"}}}}),
+       "secrets": {"TOY_KEY": "toy-value"}}
+for apply in (False, True):
+    run_ctx = run_ctx._replace(apply=apply)
+    code, out, _ = case("codex-tracked", {"a": {"servers": ["s"]}}, **toy)
+    said = [l for l in out.splitlines() if "TOY_KEY" in l and ".codex/config.toml" in l]
+    now = read(toml)
+    merged = committed.strip() in now and ('[mcp_servers."s"]' in now) == apply
+    check(code == 1 and merged and "toy-value" not in now and not os.path.exists(toml + ".bak")
+          and len(said) == 1 and said[0].startswith("   ! ") and "git rm --cached -f .codex/config.toml" in said[0],
+          "a tracked config.toml, apply %s: exit %r, merged %s, no value %s, lines %r"
+          % (apply, code, merged, "toy-value" not in now, said))
+subprocess.run(["git", "-C", d, "rm", "-q", "-f", "--cached", ".codex/config.toml"], check=True)
+code, out, _ = case("codex-tracked", {"a": {"servers": ["s"]}}, **toy)
+check(code == 0 and "toy-value" in read(toml) and committed.strip() in read(toml),
+      "the same config.toml, no longer tracked: exit %r, lines %r" % (code, [l for l in out.splitlines() if "codex mcp" in l]))
+
 # 9. A .gitignore that cannot be read (not UTF-8, a directory) is that project's error, reported,
 # with nothing written under .codex/ or .agents/; it used to abort the run before the next project.
 for label, make in (("not UTF-8", lambda gi: open(gi, "wb").write(b"*.pyc\n\xff\xfe\n")), ("a directory", os.makedirs)):

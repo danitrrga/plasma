@@ -172,7 +172,8 @@ def ratchet(src):
         failures.append("ratchet: a rerun over the suppressed code: exit %d, want 0: %s" % (rc, out.strip()[-600:]))
     write(d, "src/New.jsx", 'export const N = () => <div style={{ color: "#abc" }} />;\n')
     rc, out = eslint(d, "src")
-    if rc != 1 or "src/New.jsx" not in out or "design/no-raw-colour" not in out:
+    # eslint names a file the system's way. Red on Windows before: "exit 1, want 1 naming src/New.jsx: ...\src\New.jsx".
+    if rc != 1 or "src/New.jsx" not in out.replace("\\", "/") or "design/no-raw-colour" not in out:
         failures.append("ratchet: a new file with a raw colour: exit %d, want 1 naming src/New.jsx: %s" % (rc, out.strip()[-600:]))
     os.remove(os.path.join(d, "src", "New.jsx"))
     write(d, "src/Colour.jsx", 'export const C = () => <div style={{ color: "#fff" }} className="bg-blue-500 text-white" />;\n')
