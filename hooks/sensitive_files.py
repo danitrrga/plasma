@@ -47,7 +47,9 @@ LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-n
 LONG_RG = re.compile(r"--(color|colors|sort|sortr|max-depth|max-columns|max-filesize|threads|replace|encoding|engine)$")
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
-WRAPPERS = set("sudo env time nohup command exec timeout then do else if while until ! { export local declare readonly".split())
+KEYWORDS = set("then do else if while until ! {".split())  # a command stands behind one
+LOADERS = set("export local declare readonly".split())  # what they are given goes into the environment, and only `-p` prints it
+WRAPPERS = set("sudo env time nohup command exec timeout".split()) | KEYWORDS | LOADERS
 PRINTS = set("echo printf write-output write-host".split())
 # A pipe into one of these shows nothing.
 SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
@@ -124,6 +126,17 @@ def to_file(words):
     return [words[i + 1] for i, w in enumerate(words[:-1]) if w in (">", ">>") and words[i - 1] != "2"]
 
 
+def loads(words):
+    """Whether what `$(...)` gives goes into the environment and is not printed: `export` and the like without `-p`, or `env` before a program
+    that does not print it. `env $(...)` alone prints it."""
+    words = words[next((i for i, w in enumerate(words) if w not in KEYWORDS), len(words)):]
+    if words[:1] == ["env"]:
+        subs = [i for i, w in enumerate(words) if re.match(r"__\d+__$", w)]
+        run = next((program(w) for w in words[subs[-1] + 1:] if not re.match(r"-|\w+=", w)), "") if subs else ""
+        return run not in ("", "env", "printenv", "set")
+    return bool(words) and words[0] in LOADERS and not any(re.match(r"-[a-zA-Z]*p", w) for w in words)
+
+
 def shown(cmd, cwd, windows=False, depth=0, held=()):
     """The sensitive file (or login) this command shows, or None. `windows`: PowerShell or cmd runs it, where `\\` is a separator.
     `held`: what a variable took from such a file, {its name: the file}."""
@@ -161,7 +174,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
         if m and (m.group(2) or m.group(3) or words[1:2] == ["="]):  # `x=$(...)`, `$x = ...`: it shows nothing yet
             held[(m.group(1) or m.group(3)).lower()], hit = next(filter(None, [m.group(1) and hit] + within), None), None if m.group(1) else hit
         elif not hit and not (windows and bracket and bracket not in PRINTS):  # a printing program, or a value alone, which PowerShell shows (`if ($x)` does not)
-            line = first if re.match(r"__\d+__$|\$", first) or windows and " " in first else " ".join(words) if first.lower() in PRINTS and not to_file(words) else ""
+            line = "" if loads(words) else first if re.match(r"__\d+__$|\$", first) or windows and " " in first else " ".join(words) if first.lower() in PRINTS and not to_file(words) else ""
             hit = next((h for h in within if h and "__" in line), None) or next((held[n.lower()] for n in re.findall(r"(?i)\$(?:env:|\{)?(\w+)\b(?!:?\+)", line) if held.get(n.lower())), None)
         if hit and into not in SILENT:
             return hit
