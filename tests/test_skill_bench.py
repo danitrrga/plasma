@@ -198,6 +198,15 @@ def test_temp_folder_is_the_sandbox_own():
             want("%s: TMPDIR in the sandbox" % label, set_to.get("TMPDIR"), "/tmp")
 
 
+def test_ipc_is_not_shared():
+    """What runs in the sandbox reaches no shared memory, semaphore or message queue of the machine's processes. Red before the
+    change: "session: an IPC namespace of its own = False, want True" and the same for the grader."""
+    with toy() as t:
+        _, _, sessions, graders = bench_run(t, "plain", {"claude": "/opt/claude/bin/claude", "bwrap": "/usr/bin/bwrap"})
+        for label, argv in (("session", sessions[0][0]), ("grader", graders[0][0])):
+            want("%s: an IPC namespace of its own" % label, "--unshare-ipc" in box(argv), True)
+
+
 def test_overlay_stays_in_the_tree():
     """A link the agent leaves where the overlay is copied does not carry the hidden tests out of the work dir. Red before the
     change: "through a directory link: new files outside = ['test_x.py'], want []", "through a file link: the file outside =

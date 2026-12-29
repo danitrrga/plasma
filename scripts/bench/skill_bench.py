@@ -558,7 +558,7 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     if resolv.startswith(("/run/", "/mnt/wsl/")):
         covers += ["--ro-bind-try", resolv, resolv]
     return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + covers
-            + binds + ["--setenv", "TMPDIR", "/tmp", "--unshare-pid", "--die-with-parent", "--chdir", work, "--"] + cmd)
+            + binds + ["--setenv", "TMPDIR", "/tmp", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--chdir", work, "--"] + cmd)
 
 
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
