@@ -45,6 +45,7 @@ PATTERN_FIRST = set("grep egrep fgrep rg ag sed awk gawk jq yq tr findstr select
 VALUES = {"sed": "l", "awk": "Fv", "gawk": "Fv", "git": "SG", "rg": "ABCmgtdMTjrE"}  # the short options whose next word is a value; a search's: ABCmgtd
 LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-not|max-count|(after-|before-)?context)$")
 LONG_RG = re.compile(r"--(color|colors|sort|sortr|max-depth|max-columns|max-filesize|threads|replace|encoding|engine)$")
+QUIET = {"diff": r"-[a-zA-Z]*q|--brief$", "cmp": r"-[a-zA-Z]*s|--(quiet|silent)$"}  # a comparison that says only whether the files differ
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 KEYWORDS = set("then do else if while until ! {".split())  # a command stands behind one
@@ -199,8 +200,8 @@ def stage(words, cwd, values, windows, depth):
     if re.search(r"\bplasma(\.py)?\b.* secrets\b.*\boff\b", " ".join(words)) and (first in {"plasma"} | WRAPPERS or INTERPRETER.match(first)):
         return SWITCH
     reads = [words[i + 1] for i, w in enumerate(words[:-1]) if w == "<"]
-    if any(map(bad, to_file(words))):
-        return None  # it goes into such a file, not to the agent
+    if any(f == "/dev/null" or bad(f) for f in to_file(words)):
+        return None  # it goes into such a file, or nowhere, not to the agent
     words = [w for i, w in enumerate(words) if not (w and set(w) <= set("<>")) and not (i and words[i - 1] and set(words[i - 1]) <= set("<>"))]
     if words[:1] == ["for"] and words[2:3] == ["in"] and words[1].isidentifier():
         values[words[1]] = words[3:]
@@ -252,6 +253,8 @@ def stage(words, cwd, values, windows, depth):
         return None  # it counts or names, and shows no line
     if verb == "sed" and any(re.match(r"-[nErs]*i|--in-place", a) for a in args):
         return None  # it changes the file
+    if verb in QUIET and any(re.match(QUIET[verb], a) for a in args):
+        return None
     files, pattern, words = [], verb not in PATTERN_FIRST, iter(args)
     for a in words:
         m = re.match(r"(-g|--i?glob|--include)=?(.*)$", a) if search else None
@@ -265,6 +268,10 @@ def stage(words, cwd, values, windows, depth):
             pattern = next(words, "") is not None
         elif verb in PATTERN_FIRST and re.match(r"-e.|--(regexp|expression|file)=", a):
             pattern = True
+        elif verb == "jq" and a in ("--arg", "--argjson"):
+            next(words, None), next(words, None)  # a name and its value
+        elif verb == "yq" and not pattern and a in ("e", "eval", "ea", "eval-all"):
+            continue  # yq's subcommand, before the expression
         elif a.startswith("-"):
             if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)
