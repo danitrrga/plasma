@@ -118,6 +118,8 @@ def outputs(top, rev, plant=False):
         text = r.stdout
         for path, name in names:
             text = text.replace(path, name)
+        if r.returncode:   # both revisions failing alike would compare as identical
+            die("dryrun_cmp: %s of %s exited %d:\n%s" % (label, rev, r.returncode, text.decode(errors="replace")[-2000:]))
         out[label] = text + b"exit %d\n" % r.returncode
     return out
 
