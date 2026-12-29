@@ -828,7 +828,7 @@ code, out = run({"config/a.json": "2\n"})
 check("S2: the next save opens one", (len(w.prs()), w.shows(w.branch(), "config/b.json"), w.shows(w.branch(), "config/a.json")), (1, "2\n", "2\n"))
 
 # S3: merged and not pulled is refused, so nothing is built on the older HEAD; after `plasma update` the next save takes it along.
-MERGED = "its pull request is merged: run `plasma update`, the next save takes this along"
+MERGED = "its pull request is merged: run `plasma update`, the next save takes this along (an undo has to be made again)"
 w = World(protected=True)
 old = w.head()
 run({"config/a.json": "ON\n"})
@@ -845,7 +845,7 @@ run({"config/a.json": "ON\n"})
 w.merge()
 code, out = run({"config/a.json": ORIGINAL})
 check("S3: an undo of it is not taken for saved", (out, len(w.branches())),
-      ("! not saved: config/a.json: %s; make again what you undid" % MERGED, 1))
+      ("! not saved: config/a.json: " + MERGED, 1))
 
 # review 4, F1: the index takes the files before the branch moves, so another git holding index.lock leaves nothing half saved. Before:
 # "F1: a held index.lock moves nothing: got (False, ['MM config/b.json'], True), want (True, [' M config/b.json'], True)".

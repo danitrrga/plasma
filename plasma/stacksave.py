@@ -26,7 +26,7 @@ LEFT = "stack-left.json"  # in plasma's state folder
 SHOWN = 5
 TIMEOUT = 60
 LOCK_WAIT = 60  # for another command's save to end
-MERGED = "its pull request is merged: run `plasma update`, the next save takes this along"
+MERGED = "its pull request is merged: run `plasma update`, the next save takes this along (an undo has to be made again)"
 GITLEAKS = "gitleaks@8.30.1"  # githooks/gitleaks.sh's
 
 
@@ -280,8 +280,6 @@ def _save(a, lines, before, why):
                 say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
             if mine:
                 if refusal:
-                    if refusal == MERGED and any(now.get(p) == held.get(p) for p in mine):  # the update brings the merged content back
-                        refusal += "; make again what you undid"
                     raise Unsaved("%s: %s" % (_names(mine), refusal))
                 if settled:
                     line = _pull_request(a.cmd, remote, settled, mine, say)
@@ -417,7 +415,9 @@ def _where():
 def _settle(branch, remote):
     """A protected stack, before what is unsaved is read: REF stays only while its pull request is open and the branch on the remote is
     where plasma left it. Returns (gh, the remote's default branch, that pull request or None)."""
-    m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
+    ref, name, opened = _rev(REF), _memory().get("branch"), None
+    listed = _git("ls-remote", "--symref", remote, "HEAD", "refs/heads/%s" % (name or "plasma-saved"))  # one call for both answers
+    m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", listed, re.M)
     if not m:
         raise Unsaved("cannot tell the default branch of %s" % remote)
     default = m[1]
@@ -429,15 +429,14 @@ def _settle(branch, remote):
     gh = sysutil.which("gh")
     if not gh:  # nothing is pushed without a pull request to show for it
         raise Unsaved("gh is not on PATH, and a protected stack is saved by a pull request")
-    ref, name, opened = _rev(REF), _memory().get("branch"), None
     # Asked before the first push too: a gh that cannot answer (logged out, no GitHub remote) would leave a branch behind each time.
     r = _run([gh, "pr", "list", "--head", name or "plasma-saved", "--state", "all", "--json", "url,state,mergeCommit"], lib.STACK)
     if r.returncode:
         raise Unsaved("gh said %s" % _said(r))
     if ref and name:
         prs = json.loads(r.stdout or b"[]")
-        there = (_git("ls-remote", remote, "refs/heads/" + name).split() or [None])[0]
-        opened = next((p["url"] for p in prs if p["state"] == "OPEN" and there == ref), None)
+        there = "%s\trefs/heads/%s" % (ref, name) in listed.splitlines()
+        opened = next((p["url"] for p in prs if p["state"] == "OPEN" and there), None)
         # Built on a HEAD that lacks them, the next pull request could silently undo what the merged one changed.
         if not opened and any(p["state"] == "MERGED" and _try("merge-base", "--is-ancestor", p["mergeCommit"]["oid"], "HEAD").returncode
                               for p in prs):
