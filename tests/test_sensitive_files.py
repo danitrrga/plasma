@@ -15,6 +15,7 @@ HOOK = os.path.join(ROOT, "hooks", "sensitive_files.py")
 TOY = os.path.realpath(tempfile.mkdtemp(prefix="plasma-sensitive-"))
 HOME, APP = os.path.join(TOY, "home"), os.path.join(TOY, "home", "code", "app")
 os.environ.update(HOME=HOME, USERPROFILE=HOME)
+os.environ.pop("CODEX_HOME", None)  # a terminal of Orca sets it
 sys.path.insert(0, os.path.join(ROOT, "hooks"))
 sys.dont_write_bytecode = True
 FAILS, COUNT = [], [0]
@@ -55,7 +56,7 @@ src/environment.ts src/env.ts src/keyboard.key.ts docs/credentials.md docs/secre
 ~/.ssh/config ~/.ssh/known_hosts ~/.ssh/id_ed25519.pub ~/.codex/hooks.json ~/.claude/settings.json ~/stack/config/plasma.json ~/.config/gh/config.yml""".split()
 # The homes Orca builds for Codex, apart from the file name: written together they read as a person's home to `plasma lint`.
 ORCA_HOMES = ("~/orca-data/codex-accounts/a1/home", "~/orca-data/codex-runtime-home/home")
-CLOSED += [home + "/config.toml" for home in ORCA_HOMES] + [ORCA_HOMES[0] + "/config.toml.bak"]
+CLOSED += [home + "/config.toml" for home in ORCA_HOMES] + [ORCA_HOMES[0] + "/config.toml.bak", ORCA_HOMES[1] + "/auth.json"]
 READABLE += [ORCA_HOMES[1] + "/hooks.json", ORCA_HOMES[1] + "-of-mine/config.toml"]
 for want, names in ((True, CLOSED), (False, READABLE)):
     for name in names:
@@ -267,6 +268,22 @@ for want, cases in ((True, REFUSED), (False, RUNS)):
         else:
             want_ok = bool(got) == want
         check("%s `%s` %s" % (tool, cmd.replace("\n", "\\n"), "is refused" if want else "runs"), want_ok, got)
+
+# A path may be spelled with CODEX_HOME, which a terminal of Orca sets to a home it built; unset, it stands for ~/.codex. Negative control,
+# the hook that did not read the variable: "FAIL CODEX_HOME an Orca home: Bash `cat "$CODEX_HOME/config.toml"` is refused None"; and the
+# list that named no auth.json of the home without an account: "FAIL Read <ORCA_HOMES[1]>/auth.json is refused None".
+NAMED = [(B, c) for c in (
+    "cat \"$CODEX_HOME/config.toml\"", "cat \"$CODEX_HOME/auth.json\"", "cat ${CODEX_HOME}/config.toml", "cd \"$CODEX_HOME\" && cat auth.json")] + [(P, c) for c in (
+    "Get-Content $env:CODEX_HOME\\config.toml", "Get-Content \"$env:CODEX_HOME\\auth.json\"", "Get-Content ${env:CODEX_HOME}\\config.toml", "type %CODEX_HOME%\\auth.json")]
+OTHER = [(B, "cat \"$CODEX_HOME/hooks.json\""), (B, "cat \"$CODEX_HOME_OLD/config.toml\""), (B, "ls \"$CODEX_HOME\""), (B, "CODEX_HOME=src; cat $CODEX_HOME/config.toml")]
+for label, value in (("unset", None), ("an Orca home", os.path.join(HOME, "orca-data", "codex-runtime-home", "home"))):
+    if value:
+        os.environ["CODEX_HOME"] = value
+    for want, cases in ((True, NAMED), (False, OTHER)):
+        for tool, cmd in cases:
+            got = hook.judge({"tool_name": tool, "tool_input": {"command": cmd}, "cwd": APP})
+            check("CODEX_HOME %s: %s `%s` %s" % (label, tool, cmd, "is refused" if want else "runs"), bool(got) == want, got)
+os.environ.pop("CODEX_HOME")
 
 for cmd, want in (("cat .env", True), ("tail -f .env", True), ("echo \"$(cat .env)\"", True), ("# let's look\ncat .env", True), ("cat .env  # it's the key", True), ("tail -f app.log  # it's not .env", False), ("until test -f .env; do sleep 1; done; echo there", False)):
     check("Monitor `%s` %s" % (cmd, "is refused" if want else "runs"), bool(hook.judge({"tool_name": "Monitor", "tool_input": {"command": cmd, "description": "x", "persistent": False}, "cwd": APP})) == want)
