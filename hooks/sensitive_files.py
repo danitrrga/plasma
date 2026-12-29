@@ -71,6 +71,9 @@ HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t
 # Group 1 is what holds a `#` that starts no comment: an escape, a quoted text, a `(#` inside a word (a regex group, an extended glob), a `[[ ... ]]`.
 COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=[^\s;&|()<>$=])\(#|\[\[(?=\s)(?:\\.|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|(?!\s(?:\]\]|\[\[\s))[^\n'"\\])*\s\]\])"""
                      r"""|(?<![^\s;&|(])#[^\n]*""", re.S)
+BRACKET = re.compile(r"""(?<!\S)(\\[()]|'[()]'|"[()]")(?![^\s;&|<>])""")  # `find`'s, which group its names
+NEGATED = re.compile(r"""(?<!\S)(\\?!|'!'|"!"|-not)\s+$""")
+PRUNED = re.compile(r"\s+-prune\s+-(o|or)(?!\S)")
 
 
 def full(word, cwd):
@@ -148,6 +151,22 @@ def loads(words):
     return bool(words) and words[0] in LOADERS and not any(re.match(r"-[a-zA-Z]*p", w) for w in words)
 
 
+def ungrouped(text):
+    """The line without the brackets that group `find`'s names, which end no command, and without a group that `find` leaves out as a whole:
+    behind `!` or `-not`, or pruned before `-o`."""
+    out, marks, last = "", [], 0
+    for m in BRACKET.finditer(text):
+        out, last = out + text[last:m.start()], max(last, m.end())
+        if "(" in m.group():  # whether `!` stands before it is read in the line: in `out`, a bracket taken away may have stood between
+            marks.append((len(out), NEGATED.search(text, 0, m.start())))
+        elif marks:
+            at, negation = marks.pop()
+            negated, pruned = negation and NEGATED.search(out, 0, at), PRUNED.match(text, last)
+            if negated or pruned:
+                out, last = out[:negated.start() if negated else at], pruned.end() if pruned else last
+    return out + text[last:]
+
+
 def listed(words, bad):
     """Whether the words of a `find` or an `ls` name a sensitive file that it does not leave out (`! -name`, `-not`, `-prune`)."""
     return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 3] in (["-prune", "-o"], ["-prune", "-or"])) and (bad(a) or globbed(a))
@@ -174,8 +193,8 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     if any(hits):
         return next(filter(None, hits))
     text = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n", r"\1 ", text)  # the line goes on; after the comments, since one does not
-    if re.search(r"\bfind\b", text):  # the brackets that group `find`'s names end no command; a grep pattern keeps its own
-        text = re.sub(r"""(?<!\S)(\\[()]|'[()]'|"[()]")(?![^\s;&|<>])""", "", text)
+    if re.search(r"\bfind\b", text):  # a grep pattern keeps its brackets
+        text = ungrouped(text)
     values, inner, held = {}, [], dict(held)
 
     def taken(m):  # what `$(...)` gives goes to a program or a variable, so it is shown only behind echo and the like, or alone
