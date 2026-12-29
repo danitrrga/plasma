@@ -124,17 +124,25 @@ def _stage(entries, **env):
     _git("update-index", "-z", "--index-info", data=b"".join(os.fsencode("%s\t%s\0" % (v or zero, p)) for p, v in entries.items()), **env)
 
 
+def _since(ref):
+    """(where HEAD left the history of the commit `ref`, the paths HEAD's own commits have touched since); (None, set()) without one."""
+    base = ref and _try("merge-base", ref, "HEAD")
+    if not ref or base.returncode:
+        return None, set()
+    base = os.fsdecode(base.stdout).strip()
+    log = _git("log", "-z", "--name-only", "--no-renames", "--format=", base + "..HEAD")
+    return base, {p.strip("\n") for p in log.split("\0")}
+
+
 def _waiting():
     """{path: (what it was, what it is)} of what the commits behind REF change, each "mode sha" or None for no file; what it was
     is False when HEAD has been through the change."""
     ref = _rev(REF)
-    base = ref and _try("merge-base", ref, "HEAD")
-    if not ref or base.returncode:
-        return {}
-    base = os.fsdecode(base.stdout).strip()
-    listed = _git("diff-tree", "-r", "-z", "--no-renames", base, ref).split("\0")
     # A path HEAD's own commits have touched since has been through the change already: what it was is no undoing of it.
-    passed = {p.strip("\n") for p in _git("log", "-z", "--name-only", "--no-renames", "--format=", base + "..HEAD").split("\0")}
+    base, passed = _since(ref)
+    if not base:
+        return {}
+    listed = _git("diff-tree", "-r", "-z", "--no-renames", base, ref).split("\0")
     out = {}
     for meta, path in zip(listed[::2], listed[1::2]):
         was, mode, old, sha = meta.lstrip(":").split()[:4]
@@ -484,6 +492,12 @@ def _pull_request(cmd, remote, settled, paths, say):
     undo what it changed. While the pull request is open the parent is its last commit (REF). No push is forced."""
     gh, default, opened = settled
     parent = _rev(REF) if opened else _rev("HEAD")
+    if opened:  # on that commit, a change HEAD has made to a path since would be undone, or an undo of it lost in the merge
+        passed = _since(parent)[1]
+        behind = [p for p in paths if p in passed]
+        if behind:
+            say("! not saved: %s: merge the open pull request and run `plasma update` first" % _names(behind))
+            paths = [p for p in paths if p not in passed]
     frozen = _scan(paths, say)
     if not frozen:
         return None

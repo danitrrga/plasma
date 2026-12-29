@@ -898,6 +898,20 @@ code, out = run({"config/b.json": "2\n"})
 check("F5: gh asked before the first push", (out, w.branches()), ("! not saved: config/b.json: gh said gh: HTTP 403: rate limit", []))
 doc_(fail=None)
 
+# F3: HEAD moved while the pull request stayed open: an undo of what HEAD turned on would be lost in the merge, so it is refused.
+# Before: "F3: refused: got 'saved  config/a.json, config/b.json in pull request https://github.example.test/o/stack/pull/1 (merge it)'".
+w = World(protected=True)
+run({"config/b.json": "2\n"})
+put(w.other, "config/a.json", "ON\n")
+git(w.other, "commit", "-q", "-am", "the other machine")
+git(w.other, "push", "-q")
+git(w.stack, "fetch", "-q")
+update.move_stack(w.head(), git(w.stack, "rev-parse", "origin/master"))
+code, out = run({"config/a.json": ORIGINAL, "config/b.json": "3\n"})
+check("F3: refused", out.splitlines(), ["! not saved: config/a.json: merge the open pull request and run `plasma update` first",
+      "saved  config/b.json in pull request https://github.example.test/o/stack/pull/1 (merge it)"])
+check("F3: and left for later", (w.shows(w.branch(), "config/a.json"), row()[0]), (ORIGINAL, "WARN"))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
