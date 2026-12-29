@@ -261,6 +261,13 @@ def apex_cases():
                 "rsync -a --exclude .git ./ %s/x", 'echo "leave .git" >> %s/r.md'):
         out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
     out.append(("block", "Bash", {"command": "cp -r .git/. %s/x" % APEX}, WT, why, None, apexed))
+    # A glob before a trailing slash leads into a folder; a command's output is unspelled from inside .apex too; and
+    # the .git a later stage of the pipe names is that command's. Red: the first six allowed, the last two refused.
+    for cmd in ("cp a %s/o*/", "rm -rf %s/*/", "cd %s && rm -rf $(cat x)", "cd %s && rm -rf `cat x`",
+                "cd %s && echo x > $(cat x)", "rm -rf $(find %s/milestones)"):
+        out.append(("block", "Bash", {"command": cmd % APEX}, WT, why, None, apexed))
+    for cmd in ("cp a %s/x | grep .git", "rsync -av src/ %s/x | grep -v .git"):
+        out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
     for cmd in ("rm -f %s/milestones/*.tmp", "rm -rf %s/*", "D=v1; echo x > %s/milestones/$D"):
         out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
     # A worktree of another repository is another project's; one of a repository nested in the checkout is not.

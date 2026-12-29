@@ -326,7 +326,7 @@ def in_documents(real):
 def spelled(word):
     """The shell word says where it lands: nothing the shell still expands, and a glob only in the last name,
     one that no dot name answers to."""
-    names = word.replace("\\", "/").rstrip("/").split("/")
+    names = word.replace("\\", "/").split("/")   # a trailing / leaves an empty name, so a glob before it counts as a folder's
     return not (any(c in word for c in "$`{")
                 or any(c in n for n in names[:-1] for c in "*?[")
                 or (names[-1].startswith((".", "[")) and any(c in names[-1] for c in "*?[")))
@@ -1243,7 +1243,7 @@ def interpreter_writes(cmd, cwd):
 
 def brings_git(piece):
     """A copy, move or link that names a .git as something to take along (cp -r .git <documents>/x)."""
-    words = strip_prefix(split_words(piece) or [])
+    words = strip_prefix(split_words(split_unquoted(piece, PIPE)[0]) or [])   # the later stages are their own commands
     return bool(words) and prog(words[0]) in RELOCATE_COMMANDS and any(
         before != "--exclude" and os.path.basename(os.path.normpath(word)).lower() == ".git"
         for before, word in zip(words, words[1:]))
@@ -1259,7 +1259,7 @@ def check_shell(cmd, cwd, wt):
                 named = [(p or "./<output>") + t[m.end():] for p in paths]
             gitish = brings_git(part)
             for t2 in (expand(n, env) for n in named):
-                why = outside_reason(t2, base, wt, spelled(t2) and not gitish) if t2 is not None else None
+                why = outside_reason(t2, base, wt, not m and spelled(t2) and not gitish) if t2 is not None else None
                 if why:
                     deny("shell write: " + why)
         check_worktree_location(part, base, env)
