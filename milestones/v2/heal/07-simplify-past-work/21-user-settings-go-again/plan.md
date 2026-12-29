@@ -85,6 +85,7 @@ One commit for each line, the first with its test before it.
 7. In `plasma/adapters/agy.py` the unused import in `uninstall` and the wrapper `secret_deny_gaps` go; its tests read `_deny_plan`.
 8. code-PS1 and code-PS2, one line each in `hooks/sensitive_files.py`, each with one row refused and one that runs. What they are stands in `heal07/leftovers-shell-readers.md` of the machine's temporary folder. This part starts after the pull requests 625 and 629 are merged.
 9. From the review of pull request 628: `config/plasma.json` is read before the lock and kept for the whole process, so a sync that waited for another one writes with old settings. It is read again once the lock is held. One case notes the order of the lock, the run and that reading; swapping two of them turns it red.
+10. link-left-3, a line or two with one row. What it is stands in `heal07/leftovers-links.md` of the machine's temporary folder.
 
 ## Size
 Nine small commits.

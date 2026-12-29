@@ -75,6 +75,7 @@ The ids are those of the two files named in `context.md`: `code-2` is the second
 9. pony-3: a template holds what is read; a test loads each shipped one.
 10. pony-10: the branch no caller reaches goes, and the refusal without termios stays.
 11. code-1 with code-V1: the shells complete `plasma project add` and no hidden flag.
+12. link-left-2, a line or two with one row. What it is stands in `heal07/leftovers-links.md` of the machine's temporary folder.
 
 ## Size
 11 small commits.
