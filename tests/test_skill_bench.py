@@ -227,6 +227,18 @@ def test_claude_bin_is_looked_up():
             want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
 
 
+def test_session_bus_is_hidden():
+    """A read-only mount does not stop a connection to a socket, so the folder of the user's session bus is covered. Red before
+    the change: "/run/user is covered = False, want True"."""
+    isdir = os.path.isdir
+    with toy() as t:
+        for there in (True, False):
+            with patched(os.path, "isdir", lambda p: there if p == "/run/user" else isdir(p)):
+                argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
+            covered = "/run/user" in binds(argv, "--tmpfs")
+            want("/run/user is covered" if there else "control, no /run/user on the machine: nothing covers it", covered, there)
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
