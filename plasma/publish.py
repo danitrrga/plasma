@@ -260,7 +260,7 @@ def scan(path, data, deny, docs=False):
     ext = os.path.splitext(path)[1].lower()
     pinned = data is not None and path in PUBLIC_ASSETS and PUBLIC_ASSETS[path] == hashlib.sha256(data).hexdigest()
     if data is not None and not pinned:
-        if ext in ASSET_EXT:
+        if ext in ASSET_EXT or (ext == ".excalidraw" and b"data:image/" in data):  # a drawing that holds a picture is one too
             out.append((0, "binary asset", ext))
         if len(data) > MAX_BYTES:
             out.append((0, "size", "%d bytes" % len(data)))

@@ -427,8 +427,16 @@ def pinned_board_cases(publish):
     board = ('{"text": "fine", "dataURL": "data:image/png;base64,zzforbidden' + "A" * publish.MAX_BYTES + '"}\n').encode()
     pin("b/x.excalidraw", board)
     want("a pinned board: no size rule, no private list over its picture data", rules("b/x.excalidraw", board), [])
-    want("the same bytes at another path", rules("b/y.excalidraw", board), ["private list", "size"])
-    want("one changed byte at the pinned path", rules("b/x.excalidraw", board + b" "), ["private list", "size"])
+    want("the same bytes at another path", rules("b/y.excalidraw", board), ["binary asset", "private list", "size"])
+    want("one changed byte at the pinned path", rules("b/x.excalidraw", board + b" "), ["binary asset", "private list", "size"])
+    # A drawing that holds a picture is an image, however small: a screenshot in it is read by no rule.
+    small = b'{"dataURL": "data:image/png;base64,AAAA"}\n'
+    want("a small unpinned board with a picture", rules("b/y.excalidraw", small), ["binary asset"])
+    want("a small unpinned drawing without one", rules("b/y.excalidraw", b'{"text": "fine"}\n'), [])
+    for path, data in (("b/x.excalidraw", b'{"dataURL": "data:image/png;base64,AAAA", "text": "zzforbidden"}\n'),
+                       ("b/x.svg", b'<svg><image href="data:image/png;base64,AAAA"/><text>zzforbidden</text></svg>\n')):
+        pin(path, data)
+        want("a private word after a picture on its line, pinned %s" % path, rules(path, data), ["private list"])
     for what, put, rule in (("the private list", "zzforbidden", "private list"), ("a key", "ghp_" + "a1B2" * 9, "GitHub token"),
                             ("a home path", HOME_DIR + "alice", "home path")):
         text = board.replace(b'"fine"', ('"%s"' % put).encode())
@@ -438,6 +446,8 @@ def pinned_board_cases(publish):
     pin("b/x.png", png)
     want("a pinned picture file is picture data as a whole", rules("b/x.png", png), [])
     want("the same picture file unpinned", rules("b/y.png", png), ["binary asset", "private list"])
+    pin("b/zzforbidden.png", b"\x89PNG")
+    want("the path of a pinned picture file is still read", rules("b/zzforbidden.png", b"\x89PNG"), ["private list"])
     # The lint itself reads through it: a pinned board over the size limit passes, an unpinned one does not.
     root = os.path.join(TMP, "boards")
     os.makedirs(root)
