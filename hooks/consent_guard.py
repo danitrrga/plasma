@@ -727,8 +727,8 @@ QUOTED_TOKEN = re.compile(r"\\\r?\n|\\." + _BACKTICKS + r"\$\(|\$\{|[^\\\"`$}]+|
 SUBSTITUTED = "$()"  # what read_shell leaves where a substitution stood
 
 
-# referent: substitution_spans and drop_comments of hooks/worktree_guard.py. Differs: one scan for quotes, comments and
-# substitutions, since what each character means depends on the ones open around it.
+# One scan for quotes, comments and substitutions, since what each character means depends on the ones open around it.
+# hooks/worktree_guard.py has its own read_shell.
 @functools.lru_cache(maxsize=4096)
 def read_shell(text, shell=False, expanded=False, clean=False):
     """(text without its comments and line continuations, each outermost substitution replaced by SUBSTITUTED; the same
