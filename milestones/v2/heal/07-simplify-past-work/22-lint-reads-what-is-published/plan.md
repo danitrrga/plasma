@@ -74,8 +74,9 @@ The ids are those of the two private files named in `context.md`: `code-S1` stan
 4. code-V3.
 5. code-S6, and code-S7 with code-11: one way to start git.
 6. code-S5: only when it takes a few lines; otherwise say so in the report.
+7. `plasma lint --all` on Windows: git lists a tracked file whose name the system cannot open as deleted, and the file leaves the count without a word. Say how many tracked files were left out as deleted, or read them from the index, whichever is shorter.
 
 Run `plasma lint --all` after each.
 
 ## Size
-Three engine files, six small commits.
+Three engine files, seven small commits.

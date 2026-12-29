@@ -4,9 +4,9 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `19-hooks-read-the-shell`: pull request 625, critical. Its closing review is done at cb90c49c; one small round for the light findings runs, then a fresh reviewer reads it and the record is posted.
-2. `23-benches-keep-their-sandbox`: being built.
-3. `14`: pull request 626 at e98d6bcf, critical, built. Next: `apex wave close`, when three seats are free.
+1. `14`: pull request 626, critical, in its closing review.
+2. `19-hooks-read-the-shell`: pull request 625 at f216d267, critical. A last short round starts when the first reviewer of 626 is done; then a fresh reviewer reads it and the record is posted.
+3. `23-benches-keep-their-sandbox`: pull request 627 at b1924d8c, built. Next: `apex wave close`.
 4. Then `18` and `21` (one after the other, they share a file), `22`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
