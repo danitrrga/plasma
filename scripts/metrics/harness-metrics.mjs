@@ -21,8 +21,8 @@
 // --events-until drops every transcript line (main and subagent) stamped after
 // the given instant, so a session that is still open cannot keep growing
 // inside a bucket that has already been measured.
-// --projects-dir (env HARNESS_METRICS_PROJECTS_DIR, default ~/.claude/projects) exists so the
-// test can point the script at fixtures.
+// --projects-dir (env HARNESS_METRICS_PROJECTS_DIR, default ~/.claude/projects) is passed by
+// `plasma metrics`.
 //
 // Node 24+, ESM, no dependencies. Never reads .env* files.
 

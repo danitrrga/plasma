@@ -970,7 +970,7 @@ def guard_off(st):
 
 
 # ------------------------------------------------------------------ evaluate: the rules, without the wiring
-SHELL_TOOLS = {"Bash", "run_shell_command", "shell"}
+SHELL_TOOLS = {"Bash", "Monitor", "run_shell_command", "shell"}
 # Claude Code's PowerShell tool is refused whatever it runs: the tokenizer models bash, and PowerShell's forms got past
 # it round after round. Claude uses the Bash tool (Git Bash on Windows) instead; part 5 renders the native deny too.
 POWERSHELL_TOOL = "PowerShell"

@@ -20,7 +20,7 @@ jobs:
       pull-requests: read
       issues: read
       statuses: write
-    uses: danitrrga/apex/.github/workflows/review-gate.yml@e6be50ec1d7e24903a61545898a6a0bf4735ed88
+    uses: danitrrga/apex/.github/workflows/review-gate.yml@9293dfac614e6d5093e571ba346f26d8cfe46fab
     with:
       engine_repo: danitrrga/apex
-      engine_sha: e6be50ec1d7e24903a61545898a6a0bf4735ed88
+      engine_sha: 9293dfac614e6d5093e571ba346f26d8cfe46fab

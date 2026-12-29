@@ -39,6 +39,57 @@ def resolve_secrets(env, secrets, errors, server, block="env"):
     return out
 
 
+def _references(value):
+    """The NAMEs of every `${NAME}` in the strings of `value` (a string, or lists and dicts of them)."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return {n for v in value for n in _references(v)}
+    return set(VARRE.findall(value)) if isinstance(value, str) else set()
+
+
+def repo_path(ppath):
+    """`ppath` as git is asked about it: its real path where a link is on the way (lib.in_git_repo walks the spelling it is given,
+    and a link to a subfolder of a repository has no .git above it), else as written."""
+    return os.path.realpath(ppath) if project_key(ppath) != written_key(ppath) else ppath
+
+
+def _holds_secret(path, secrets, names):
+    """Whether the file at `path` holds the value of one of `names`, as JSON or as TOML writes it."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return False
+    return any(form in text for n in names for form in (lib.dumps(str(secrets[n]))[1:-1], toml_str(secrets[n])[1:-1]))
+
+
+def secrets_for(in_place, ppath, rel, secrets, wanted):
+    """(the secrets that may be resolved into <ppath>/<rel>: `secrets` or none of them; why none, or None). `wanted` holds what the
+    caller would resolve there, and git is asked only when `secrets` has one of its `${NAME}`s. In a repository a file git does not
+    ignore gets none: an ignore line has no effect on a tracked file and a later line undoes it, so git is asked, with the line in
+    place (`in_place`). A dry run that would still add it cannot ask that, so there only a tracked file counts. Where git cannot
+    answer, the file gets none. With none, a .bak that holds a value is named and never removed: it may be the only copy of what the
+    person had."""
+    names = sorted(n for n in _references(wanted) if secrets.get(n) not in ("", None))
+    root = repo_path(ppath)
+    if not names or not lib.in_git_repo(root) or (lib.git_ignores(root, rel) if in_place else not lib.git_tracks(root, rel)):
+        return secrets, None
+    # -f: without it git refuses a file that is staged and differs from what is on the disk.
+    tracked = [p for p in (rel, rel + ".bak") if lib.git_tracks(root, p)]
+    fix = ("run `git rm --cached -f %s` in the project" % " ".join(tracked) if rel in tracked
+           else "run `git check-ignore -v %s` in the project to see why; once git ignores it" % rel)
+    why = "%s not written into %s, which git does not ignore: %s, and the next sync writes %s" % (
+        ", ".join(names), lib.short(os.path.join(ppath, *rel.split("/"))), fix, "it" if len(names) == 1 else "them")
+    if tracked and rel not in tracked:  # the .bak alone: what takes it out does not make git ignore the file
+        why += "; git tracks %s.bak: run `git rm --cached -f %s.bak` too" % (rel, rel)
+    if any(_holds_secret(os.path.join(ppath, p), secrets, names) for p in (rel, rel + ".bak")):
+        why += "; a value that was ever committed has to be replaced at its source"
+    if _holds_secret(os.path.join(ppath, rel + ".bak"), secrets, names):
+        why += "; %s.bak holds a value as well: delete it" % rel
+    return {}, why
+
+
 def written_key(path):
     """`path` in the form of a ~/.claude.json key: forward slashes, normalised, case kept. A project's `/x/proj/` used to become the
     key as written, which turned Claude Code's own `/x/proj` into the "duplicate" and deleted it every session."""
@@ -305,6 +356,11 @@ def loose_files(paths):
     return [p for p in paths if os.path.isfile(p) and not os.path.islink(p) and lib.readable_by_others(p)]
 
 
+def owner_only(path):
+    """Set a file that may carry resolved secrets to 600 (lib.chmod, which records it)."""
+    lib.chmod(path, 0o600)
+
+
 def loose_secrets(path):
     """`path` and its once-ever .bak, those whose mode a run must correct to 600: ~/.claude.json,
     which carries resolved secrets.
@@ -478,8 +534,9 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
     if sysutil.canonical(where) != sysutil.canonical(os.path.join(os.path.realpath(ppath), ".codex", "config.toml")):
         return "   ! codex mcp -> %s NOT written: it resolves to %s" % (short, lib.short(where))
     repo_owned = lib.repo_owns_tracked_files(prof)
-    ignored, gi_line = lib.ensure_ignored(ctx.apply, ppath, ".codex/", repo_owned)
-    owned.claim_ignore_line(ctx.apply, ppath, ".codex/", gi_line, repo_owned, "codex", "codex")
+    root = repo_path(ppath)
+    ignored, gi_line = lib.ensure_ignored(ctx.apply, root, ".codex/", repo_owned)
+    owned.claim_ignore_line(ctx.apply, root, ".codex/", gi_line, repo_owned, "codex", "codex")
     if not ignored:
         # It carries resolved secrets: never written where git would pick it up.
         return "   ! codex mcp -> %s NOT written%s" % (short, gi_line)
@@ -511,6 +568,9 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
                     "be merged safely (file left alone)" % short)
         preserved = kept
 
+    servers = [registry[n] for n in sel if isinstance(registry.get(n), dict)]
+    secrets, held = secrets_for("would add" not in gi_line, ppath, ".codex/config.toml", secrets,
+                                [prof.get("env")] + [s.get("env") for s in servers])
     old_pol = existing_doc.get(POLICY) if isinstance(existing_doc.get(POLICY), dict) else {}
     lines = ["[shell_environment_policy]", 'inherit = "core"']
     for k in sorted(k for k in old_pol if k not in ("inherit", "set") and not isinstance(old_pol[k], dict)):
@@ -551,8 +611,8 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
                 errors.append("codex mcp: registry entry '%s' is not an object (%r) -- skipped"
                               % (name, type(regdef).__name__))
             continue
-        d = resolved_server(name, regdef, secrets, errors)
-        if d.get("headers"):
+        d = resolved_server(name, regdef, secrets, [] if held else errors)  # held: none is missing from the store
+        if regdef.get("headers"):  # the entry's: held, the resolved ones are none
             skipped.append(name)
             continue
         old_srv = old_servers.get(name) if isinstance(old_servers.get(name), dict) else {}
@@ -604,22 +664,26 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
     # Mode is part of the contract, as for ~/.claude.json: the file and its once-ever .bak
     # hold the resolved secrets, and round 2 found both 644 in every project (the writer
     # was called without a mode). A loose one is corrected even when the content is current.
-    loose = [os.path.basename(p) for p in loose_files((path, path + ".bak"))]
+    loose = loose_files((path, path + ".bak"))
+    loose_names = ", ".join(os.path.basename(p) for p in loose)
     msg = "   codex mcp -> %s (%d servers%s)%s" % (
         short, len(sel) - len(skipped),
         ", skipped %s: unexpressable headers" % skipped if skipped else "",
         gi_line)
+    bang = "\n   ! " + held if held else ""
     if ctx.apply and (changed or loose):
-        lib.write_text(path, content, mode=0o600, backup=True)
+        lib.write_text(path, content, mode=0o600, backup=not held)  # held: the .bak would keep the values this write takes out
+        for p in loose:  # without `backup` write_text leaves the .bak's mode
+            owner_only(p)
     if ctx.apply:  # the file holds `content` now, whoever wrote it last: only its hash is kept
         owned.record(path, [owned.claim("file", [], content, "codex")], True, part="codex")
     if ctx.apply and (changed or loose):
         if not changed:
-            return msg + " (content current, chmod 600 %s)" % ", ".join(loose)
-        return msg + (" (updated)" if existed else " (created)")
+            return msg + " (content current, chmod 600 %s)" % loose_names + bang
+        return msg + (" (updated)" if existed else " (created)") + bang
     if not changed:
-        return msg + (" (would chmod 600 %s)" % ", ".join(loose) if loose else " (already current)")
-    return msg + (" (would update)" if existed else " (would create)")
+        return msg + (" (would chmod 600 %s)" % loose_names if loose else " (already current)") + bang
+    return msg + (" (would update)" if existed else " (would create)") + bang
 
 
 def _toml_header_path(line):
@@ -999,7 +1063,7 @@ class ClaudeJson:
         # the file a link resolves to; only its mode is read.
         for p in loose_secrets(path):
             if ctx.apply:
-                lib.chmod(p, 0o600)
+                owner_only(p)
             print("%schmod 600 %s (it carries resolved secrets)" % ("" if ctx.apply else "would ", lib.short(p)))
 
         mtime = os.stat(path).st_mtime_ns if os.path.exists(path) else None
