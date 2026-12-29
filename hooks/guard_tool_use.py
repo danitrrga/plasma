@@ -549,19 +549,23 @@ def parse(cmd, depth=0):
 # ------------------------------------------------------------------ K1: a credential store named
 #
 # A stage refuses when one of its words (not a message value) matches a store pattern and its command word is not
-# a metadata command. The exception reads only the command word, without stepping over wrappers (`sudo ls .env` is
-# refused), and no exception is granted when the command holds a substitution. `cd` is not metadata, so a `cd` into
-# a store directory is refused at the `cd`, with no cd tracking.
+# a metadata command. The exception reads only the command word, behind any shell keyword but without stepping over
+# wrappers (`sudo ls .env` is refused), and no exception is granted when the command holds a substitution. `cd` is not
+# metadata, so a `cd` into a store directory is refused at the `cd`, with no cd tracking.
 METADATA = {"ls", "stat", "test", "[", "du", "rm", "chmod", "mkdir"}
 METADATA_GIT = {"check-ignore", "ls-files", "status", "rm"}
+# What stands before a command inside a compound one: the command is the word behind it.
+KEYWORDS = {"then", "do", "else", "elif", "if", "while", "until", "!", "{", "time"}
 
 
 def metadata(st, cmd):
     if st.raw or SUBSTITUTION.search(cmd):
         return False
     i = st.command()
+    while i < len(st.words) and st.words[i] in KEYWORDS:
+        i += 1
     if i >= len(st.words):
-        return True  # a stage of redirects alone runs no command
+        return True  # a stage of redirects or keywords alone runs no command
     name = program(st.words[i])
     if name == "git":
         return git_parts(st.words[i + 1:])[2][:1] in [[g] for g in METADATA_GIT]
@@ -692,7 +696,7 @@ PLASMA_ABSOLUTE = re.compile("|".join(
 # `/tmp/` as written too: on Windows its realpath is C:\tmp, while Git Bash's /tmp is the user's temp directory.
 TEMP_DIRS = list(dict.fromkeys(["/tmp/"] + [norm(os.path.realpath(d)).rstrip("/") + "/" for d in
                                             ("/tmp", os.environ.get("TMPDIR") or "/tmp", tempfile.gettempdir())]))
-WRAPPERS = {"env", "timeout", "nice", "sudo", "command", "exec", "xargs"}
+WRAPPERS = {"env", "timeout", "nice", "sudo", "command", "exec", "xargs", "nohup"} | KEYWORDS
 WRAPPER_VALUES = {"nice": ("-n", "--adjustment"), "timeout": ("-s", "--signal", "-k", "--kill-after")}
 WRITE_VERBS = {"cp", "mv", "rm", "unlink", "touch", "tee", "chmod", "ln", "install", "truncate", "dd", "set-content",
                "add-content", "out-file", "remove-item", "move-item", "copy-item", "new-item", "del", "copy", "move"}
