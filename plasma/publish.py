@@ -316,8 +316,7 @@ def source_all(root=None):
         elif not os.path.isdir(full):  # a folder is a submodule, which has its own lint
             deleted = set(nul_list(git(["ls-files", "-d", "-z"], root=root))) if deleted is None else deleted
             if p not in deleted:
-                raise CheckError("%s is tracked and not deleted, but there is no file to read (a sparse checkout, or a name this system "
-                                 "cannot open), so it was not checked" % p)
+                raise CheckError("%s is tracked and not deleted, but there is no file to read (a sparse checkout), so it was not checked" % p)
     return items, 0
 
 

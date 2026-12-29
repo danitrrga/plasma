@@ -302,7 +302,8 @@ class Scope:
                 # An ignore line in a repository's .git/info/exclude: the owner's, like a block (the file is shared with the repository's
                 # other projects, whose own lines stay, a nested one's included).
                 repo = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(file))))
-                named = os.path.join(repo, str(c["at"][1]).strip("/").replace("/", os.sep), "x")
+                folder = re.sub(r"\\(.)", r"\1", str(c["at"][1]))  # the line holds the folder's name escaped (lib.exclude_site)
+                named = os.path.join(repo, folder.strip("/").replace("/", os.sep), "x")
                 if c["owner"] in self.owners:
                     return (any(_inside(p, repo) for p in self.real) or self.under(file)) and not self.theirs(named)
                 # An integration's line (/.codex/, /.agents/: the owner is codex or agy): by the folder the line names, which

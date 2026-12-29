@@ -864,6 +864,36 @@ check("one repository: the frozen project's folder and ignore lines stay -- exit
 check("one repository, control: the gone project's settings and ignore line go -- %s" % gone_lines,
       SETTINGS not in contents(w, a) and any(l.startswith("/a/") for l in gone_lines), out)
 
+# A project nested in a folder whose name is a gitignore pattern: its line in info/exclude is written escaped, and is still its own.
+# Red before the fix, on Windows:
+#   "FAIL folder app[1]: the nested project's uninstall takes its own line out -- exit 0 ['/app\\[1\\]/.claude/settings.local.json*', '/app\\[1\\]/.codex/']"
+#   "FAIL folder app[1]: the outer project's uninstall leaves the nested line -- exit 0 []"
+w = shared_world("bracket-nested")
+outer = folder(w, "outer")
+inner = os.path.join(outer, "app[1]")
+write(os.path.join(inner, "AGENTS.md"), "# part\n")
+for name, d in (("outer", outer), ("inner", inner)):
+    project(w, name, d, writes_tracked_files=False)
+sync(w, "a nested folder named as a pattern")
+exclude = os.path.join(outer, ".git", "info", "exclude")
+
+
+def inner_lines():
+    return sorted(l for l in read(exclude).splitlines() if l.startswith("/app\\[1\\]/"))
+
+
+had = inner_lines()
+check("control: the nested project has a line in the repository's exclude file -- %s" % had, had)
+project(w, "inner", inner, frozen=True)
+code, out = w.plasma("uninstall", "inner", "--apply")
+check("folder app[1]: the nested project's uninstall takes its own line out -- exit %d %s" % (code, inner_lines()), code == 0 and not inner_lines(), out)
+project(w, "inner", inner, frozen=False)
+sync(w, "a nested folder named as a pattern, again")
+check("control: the sync writes the nested line again -- %s" % inner_lines(), inner_lines() == had)
+project(w, "outer", outer, frozen=True)
+code, out = w.plasma("uninstall", "outer", "--apply")
+check("folder app[1]: the outer project's uninstall leaves the nested line -- exit %d %s" % (code, inner_lines()), code == 0 and inner_lines() == had, out)
+
 # A project at the home folder, or above it: the user-scope files under it are every project's.
 # Red on 9e5c0a2: "project at the home folder: the user-scope files and app's stay -- exit 0 ['.claude.json', '.claude.json.bak',
 # '.claude\\settings.json', '.codex\\hooks.json', '.gemini\\antigravity-cli\\settings.json', ..., 'app servers']", and above it: "no user-scope
