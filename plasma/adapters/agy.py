@@ -442,20 +442,22 @@ def drop_deny(ctx):
 # -------------------------------------------------------------------------------------- 4. Per-project MCP config
 
 def _resolve_string(val, secrets, errors, server, field):
-    """Resolve all `${VAR}` occurrences in string `val` fail-closed. Returns (resolved, ok)."""
+    """`val` with its `${VAR}` filled (mcp.fill: a value that is no string comes back as it is); each secret missing is a line in
+    `errors`, and the value comes back unfilled."""
     from plasma import mcp
     out, missing = mcp.fill(val, secrets)
     errors += ["agy mcp server '%s' %s -> secret %s is EMPTY/missing" % (server, field, var) for var in missing]
-    return out, not missing
+    return out
 
 
 def _resolve_agy_server(name, regdef, secrets, errors):
     """Resolve a registry server definition for `.agents/mcp_config.json`, fail-closed on ANY missing `${VAR}`
     across `command`, `args`, `cwd`, `url`, `serverUrl`, `env`, and `headers`. Returns dict or None on error."""
-    # `~` and `<ROOT>` in the program and its arguments, as mcp.resolved_server expands them
+    from plasma import mcp
     d = {k: copy.deepcopy(v) for k, v in regdef.items() if not str(k).startswith("_")}
     denied = d.pop("deny_tools", None)
     d.pop("type", None)
+    # `~` and `<ROOT>` in the program and its arguments, as mcp.resolved_server expands them
     if "command" in d:
         d["command"] = lib.expand(d["command"])
     if isinstance(d.get("args"), list):
@@ -463,34 +465,17 @@ def _resolve_agy_server(name, regdef, secrets, errors):
     srv_errors = []
 
     for scalar in ("command", "cwd", "url", "serverUrl"):
-        if isinstance(d.get(scalar), str):
-            val, _ = _resolve_string(d[scalar], secrets, srv_errors, name, scalar)
-            d[scalar] = val
+        if scalar in d:
+            d[scalar] = _resolve_string(d[scalar], secrets, srv_errors, name, scalar)
 
     if isinstance(d.get("args"), list):
-        new_args = []
-        for idx, item in enumerate(d["args"]):
-            if isinstance(item, str):
-                val, _ = _resolve_string(item, secrets, srv_errors, name, "args[%d]" % idx)
-                new_args.append(val)
-            else:
-                new_args.append(item)
-        d["args"] = new_args
+        d["args"] = [_resolve_string(a, secrets, srv_errors, name, "args[%d]" % i) for i, a in enumerate(d["args"])]
 
     for block in ("env", "headers"):
         if isinstance(d.get(block), dict):
-            resolved_block = {}
-            for k, v in d[block].items():
-                if isinstance(v, str):
-                    val, ok = _resolve_string(v, secrets, srv_errors, name, "%s.%s" % (block, k))
-                    if ok:
-                        resolved_block[k] = val
-                else:
-                    resolved_block[k] = v
-            if resolved_block:
-                d[block] = resolved_block
-            else:
-                d.pop(block, None)
+            d[block] = {k: _resolve_string(v, secrets, srv_errors, name, "%s.%s" % (block, k)) for k, v in d[block].items()}
+            if not d[block]:
+                del d[block]
 
     if isinstance(denied, list) and denied:
         d["disabledTools"] = list(denied)
@@ -500,9 +485,7 @@ def _resolve_agy_server(name, regdef, secrets, errors):
         return None
     # On Windows an absolute program, an npm shim as node plus its script, as resolved_server writes it; after the ${VAR}
     # substitution, so a secret is one argv word and never a shell's input.
-    from plasma import mcp
-    d = mcp.windows_form(d)
-    return d
+    return mcp.windows_form(d)
 
 
 def _realpath_safe(ppath, path):
