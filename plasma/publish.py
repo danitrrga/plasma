@@ -157,11 +157,6 @@ def public_hits(line):
     return out
 
 
-# What a git hook exports and a git call with -C must not inherit: git would take them over the -C repository.
-GIT_LOCATION_ENV = ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_NAMESPACE",
-                    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES")
-
-
 def main_checkout(root):
     """The main working tree of the repository `root` is a linked worktree of, else None (`root` is not a linked
     worktree, or the repository is bare and has no main tree). The common git dir's `core.worktree` names it
@@ -169,9 +164,8 @@ def main_checkout(root):
     Git records nothing else: after `git init --separate-git-dir` the main tree is known only to the `.git`
     file inside it, and `git worktree list` then reports the git dir itself as the main tree. A linked worktree
     of that layout cannot find its main tree and so cannot read the private list: that raises CheckError, never
-    a None the caller would take for "no private list". The inherited GIT_DIR and friends (a git hook sets
-    them) would make git ignore -C, so they are taken out of the environment."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
+    a None the caller would take for "no private list"."""
+    env = lib.git_env()
     try:
         r = subprocess.run(["git", "-C", root, "rev-parse", "--git-dir", "--git-common-dir"],
                            capture_output=True, env=env, **lib.GIT_TEXT)
@@ -475,10 +469,7 @@ def cmd_lint(a):
             for n, rule, text in found:
                 hits.append("FAIL %s%s [%s] %s" % (label, ":%d" % n if n else "", rule, text[:80]))
                 bad_files.add(label)
-    except CheckError as e:
-        print("plasma lint: %s" % e, file=sys.stderr)
-        return 2
-    except OSError as e:
+    except (CheckError, OSError) as e:
         print("plasma lint: %s" % e, file=sys.stderr)
         return 2
     lists = "public list" + (" + private list, %d pattern(s)" % len(deny) if deny else "")
