@@ -219,6 +219,10 @@ RUNS += [(B, "gcloud auth list"), (B, "aws configure get region")]
 # looked for `-prune` only: "FAIL Bash `find . -name .env -prune -exec cat {} +` is refused None".
 REFUSED += [(B, "find . -name .env -prune -exec cat {} +"), (B, "find . -name .env -prune -print | xargs cat")]
 RUNS += [(B, "find . -name .env -prune -o -name '*.py' -exec cat {} +"), (B, "find . -name .env -prune -or -name '*.py' -exec cat {} +")]
+# Output is gone only when the first descriptor or both go to /dev/null. Negative control, the hook that left out `2>` alone:
+# "FAIL Bash `cat .env 3>/dev/null` is refused None" and "FAIL Bash `cat .env &>/dev/null` runs .env".
+REFUSED += [(B, c) for c in ("cat .env 3>/dev/null", "cat .env 0>/dev/null", "echo \"$(cat .env)\" 3>/dev/null", "echo \"$(cat .env)\" >&2")]
+RUNS += [(B, c) for c in ("cat .env >/dev/null", "cat .env 1>/dev/null", "cat .env &>/dev/null", "cat .env &>>/dev/null")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

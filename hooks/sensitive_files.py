@@ -131,8 +131,8 @@ def stages(cmd):
 
 
 def to_file(words):
-    """The files the output of a command goes into, `2>` not counted."""
-    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in (">", ">>") and words[i - 1] != "2"]
+    """The files the output of a command goes into: `>` of the first descriptor, or `&>` of both."""
+    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("&>", "&>>") or w in (">", ">>") and (words[i - 1] == "1" or not words[i - 1].isdigit())]
 
 
 def loads(words):
