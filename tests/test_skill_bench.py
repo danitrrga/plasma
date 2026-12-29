@@ -237,16 +237,78 @@ def test_claude_bin_is_looked_up():
             want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
 
 
-def test_session_bus_is_hidden():
-    """A read-only mount does not stop a connection to a socket, so the folder of the user's session bus is covered. Red before
-    the change: "/run/user is covered = False, want True"."""
-    isdir = os.path.isdir
+def test_relative_paths_reach_the_sandbox():
+    """bubblewrap starts in the work dir and resolves what it mounts and runs from there, so a relative --out or --claude-bin is
+    made absolute first. Red before the change: "--out: every path mounted back is absolute = False, want True" and
+    "--claude-bin: the session starts an absolute path = False, want True"."""
+    found = os.path.join("native", "claude")
     with toy() as t:
-        for there in (True, False):
-            with patched(os.path, "isdir", lambda p: there if p == "/run/user" else isdir(p)):
-                argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
-            covered = "/run/user" in binds(argv, "--tmpfs")
-            want("/run/user is covered" if there else "control, no /run/user on the machine: nothing covers it", covered, there)
+        here = os.getcwd()
+        os.chdir(t.tmp)
+        try:
+            _, _, sessions, _ = bench_run(t, "plain", {found: found, "bwrap": "/usr/bin/bwrap"}, "--out", "rel", "--claude-bin", found)
+        finally:
+            os.chdir(here)
+        want("sessions started", len(sessions), 1)
+        argv, kw = sessions[0]
+        want("--out: every path mounted back is absolute", all(os.path.isabs(p) for p in binds(argv, "--bind") + [kw["cwd"]]), True)
+        want("--claude-bin: the session starts an absolute path", os.path.isabs(argv[len(box(argv)) + 1]), True)
+
+
+def hidden(argv, path):
+    """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
+    a, state = box(argv), False
+    for i, x in enumerate(a):
+        if x in ("--tmpfs", "--ro-bind", "--ro-bind-try", "--bind"):
+            src, dst = (None, a[i + 1]) if x == "--tmpfs" else (a[i + 1], a[i + 2])
+            if path == dst or path.startswith(dst.rstrip("/") + "/"):
+                state = src in (None, "/dev/null")
+    return state
+
+
+def test_sockets_are_hidden():
+    """A read-only mount does not stop a connection to a socket, and through these a program starts outside the sandbox. Name
+    resolution still finds its file, which on many machines is a link into one of the covered folders. Red before the changes:
+    "/run/user/1000/bus is hidden = False, want True", "/run/docker.sock is hidden = False, want True", "/run/WSL/1_interop is
+    hidden = False, want True" and, with each socket named one by one, "/run/containerd/containerd.sock is hidden = False, want
+    True", "/mnt/wsl/docker-desktop/docker.sock is hidden = False, want True" and "/mnt/wslg/distro/tmp/tmux-1000/default is
+    hidden = False, want True"."""
+    isdir, realpath = os.path.isdir, os.path.realpath
+    wsl = ("/mnt/wsl/docker-desktop/docker.sock", "/mnt/wslg/distro/tmp/tmux-1000/default")
+
+    def argv_on(t, under_wsl, resolv):
+        with patched(os.path, "isdir", lambda p: under_wsl if p in ("/mnt/wsl", "/mnt/wslg") else isdir(p)), \
+                patched(os.path, "realpath", lambda p: resolv if p == "/etc/resolv.conf" else realpath(p)):
+            return skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
+
+    with toy() as t:
+        for resolv in ("/run/systemd/resolve/stub-resolv.conf", "/mnt/wsl/resolv.conf"):
+            argv = argv_on(t, True, resolv)
+            for path in ("/run/user/1000/bus", "/run/docker.sock", "/run/WSL/1_interop", "/run/containerd/containerd.sock") + wsl:
+                want("%s is hidden" % path, hidden(argv, path), True)
+            want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv, resolv), False)
+        argv = argv_on(t, False, "/etc/resolv.conf")
+        want("control, not under WSL: nothing is mounted over its folders", [p for p in binds(argv, "--tmpfs") if p.startswith("/mnt/wsl")], [])
+        want("control, a resolv.conf in no covered folder is not mounted", "/etc/resolv.conf" in binds(argv, "--ro-bind-try"), False)
+
+
+def test_windows_drives_are_hidden():
+    """Under WSL the Windows drives, /mnt/<letter>, hold the Windows home. Each one there is covered, before the binds, so what
+    the bench needs from a drive is still mounted back. Red before the change: "/mnt/c/docs/note is hidden = False, want True"
+    and "/mnt/z/x is hidden = False, want True"."""
+    isdir = os.path.isdir
+
+    def there(p):
+        return p in ("/mnt/c", "/mnt/z") if p.startswith("/mnt/") else isdir(p)
+
+    with toy() as t:
+        with patched(os.path, "isdir", there):
+            argv = skill_bench.wrap(["claude"], "bwrap", "/mnt/c/work", os.path.join(t.tmp, "home"), "/opt/claude", ["/mnt/c/bench"])
+        for path in ("/mnt/c/docs/note", "/mnt/z/x"):
+            want("%s is hidden" % path, hidden(argv, path), True)
+        want("control, no drive d on the machine: nothing covers it", "/mnt/d" in binds(argv, "--tmpfs"), False)
+        for path in ("/mnt/c/work/a.txt", "/mnt/c/bench/task.json"):
+            want("%s, which the bench needs, is hidden" % path, hidden(argv, path), False)
 
 
 def test_toy_worlds_and_records_are_private():
@@ -304,14 +366,17 @@ def test_token_from_the_secret_store():
 
 
 def test_report_with_a_job_that_has_no_field():
-    """A job that never got as far as its task's metadata has field None, and the report still ends. Red before the change:
-    "report: TypeError: '<' not supported between instances of 'str' and 'NoneType'" (the two can come the other way round)."""
+    """A job that never got as far as its task's metadata has field None and no model, and the report still ends and compares the
+    arms: that job is no other model. Red before the changes: "report: TypeError: '<' not supported between instances of 'str'
+    and 'NoneType'" (the two can come the other way round) and "report = 1, want 0"."""
     with toy() as t:
         out = os.path.join(t.tmp, "run")
         for task, arm, field in (("plain", "none", "f"), ("plain", "mine", "f"), ("own", "mine", None)):
-            put(os.path.join(out, task, arm, "1", "result.json"), json.dumps(
-                {"task": task, "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
-                 "field": field, "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}))
+            res = {"task": task, "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
+                   "field": field, "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}
+            if field:
+                res["model_id"] = "claude-x"
+            put(os.path.join(out, task, arm, "1", "result.json"), json.dumps(res))
         said = io.StringIO()
         args = types.SimpleNamespace(out=out, base="none", bootstrap=10, allow_mixed_models=False)
         with contextlib.redirect_stdout(said):
@@ -341,18 +406,6 @@ def test_failed_setup_is_run_again():
             want("%s: the job is invalid" % label, res["invalid"], True)
             want("%s: its reason" % label, res["invalid_reason"], reason)
             want("%s: it counts as done" % label, skill_bench.finished(os.path.join(args.out, "own", "none", "1", "result.json")), False)
-
-
-def test_windows_interop_is_hidden():
-    """Under WSL the sockets in /run/WSL start Windows programs, which run outside the sandbox. Red before the change: "/run/WSL
-    is covered = False, want True"."""
-    isdir = os.path.isdir
-    with toy() as t:
-        for there in (True, False):
-            with patched(os.path, "isdir", lambda p: there if p == "/run/WSL" else isdir(p)):
-                argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
-            covered = "/run/WSL" in binds(argv, "--tmpfs")
-            want("/run/WSL is covered" if there else "control, not under WSL: nothing covers it", covered, there)
 
 
 def test_report_reads_no_file_a_session_wrote():
