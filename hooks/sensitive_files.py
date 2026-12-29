@@ -31,6 +31,7 @@ NAMES = re.compile("|".join((
     # login files by their name, in a project too
     r"/([^/]*credentials|client_secret[^/]*|secrets?|[^/]*keypair|oauth_creds)\.(json|ya?ml|toml)$", r"/service[-_]account[^/]*\.json$", r"/secrets\.enc$",
     r"/(\.secrets|\.dev-credentials[^/]*|[^/]*credentials[^/]*\.local|[._]netrc|\.pgpass|\.pypirc|\.git-credentials|\.vault-token)$", r"/(\.mcp|mcp_config)\.json$", r"/\.claude\.json[^/]*$", r"/\.codex/config\.toml[^/]*$",
+    r"/(codex-accounts/[^/]+|codex-runtime-home)/home[/]config\.toml[^/]*$",  # the same file in the homes Orca builds for Codex (`[/]`: else `plasma lint` reads a person's home)
     # the stores of installed programs
     r"^" + re.escape(HOME) + r"/(\.(aws|ssh|kube|docker|supabase|vercel|mcp-auth|config/(gh|gcloud))|appdata/roaming/(gcloud|com\.vercel\.cli|github cli))$", r"/\.aws/(credentials|config)$", r"/\.kube/config$", r"/\.docker/config\.json$", r"/(gh|github cli)/hosts\.yml$", r"/gcloud/(credentials\.db|legacy_credentials/.*)$",
     r"/(\.codex|\.config|\.local|appdata(?!/local/temp/)|application support)/(.*/)?(auth|tokens?|[^/]*-token)\.json$", r"/codex-accounts/.*/auth\.json$", r"/\.(vercel/auth\.json|supabase/access-token)$", r"/\.mcp-auth/",

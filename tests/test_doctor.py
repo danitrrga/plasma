@@ -1732,7 +1732,9 @@ def codex_hooks_cases(tmp):
             want("the hook and a foreign entry: PASS, and says how many it looked at", [(l[0], l[1].startswith("2 entries in ")) for l in call("codex_hooks_row")], [("PASS", True)])
             put({"hooks": {"PreToolUse": pre, "SessionStart": [entry(plasma_cmd)], "Stop": [entry("node /opt/herdr/notify.js")]}})
             want("a plasma entry in the file: FAIL, naming the event and the command", call("codex_hooks_row"),
-                 [("FAIL", "%s still holds 1 hook(s) plasma wrote: SessionStart %s" % (lib.short(target), plasma_cmd))])
+                 [("FAIL", "%s still holds 1 hook(s) plasma wrote: SessionStart %s -- plasma sync --apply --all brings ~/.codex/hooks.json in line "
+                   "with codex_harness (the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse "
+                   "is Codex's own to repair" % (lib.short(target), plasma_cmd))])
             put({"hooks": {"PreToolUse": pre, "SessionStart": [entry("node /elsewhere/read-injection-scanner.js")]}})
             want("the same script under another path is not plasma's: PASS", [l[0] for l in call("codex_hooks_row")], ["PASS"])
             put("{bad")

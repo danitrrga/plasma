@@ -1172,29 +1172,31 @@ def codex_hooks_row():
         return lib.Result("SKIP", "codex hooks", NOT_ARMED + "codex is off in config/plasma.json")
     from plasma import hooks  # not at import: it reads config/plasma.json
     where = lib.short(hooks.CODEX_HOOKS)
+
+    def fail(detail):  # here and not registered with the row: cmd_doctor would end the WARN of _codex_runs with it too
+        return lib.Result("FAIL", "codex hooks", detail + " -- plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
+                          "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair")
     try:
         doc = lib.read_owned(hooks.CODEX_HOOKS, None)
     except lib.Unreadable as e:
-        return lib.Result("FAIL", "codex hooks", "%s is unreadable, so what it holds was not checked: %s" % (where, e))
+        return fail("%s is unreadable, so what it holds was not checked: %s" % (where, e))
     live = {hooks.codex_hook_fields(row[1])["command"] for row in hooks.rows_for(hooks.CODEX)}
     n, state = len(live), "codex_harness is %s" % str(lib.codex_harness()).lower()
     if lib.codex_harness() or doc is None or not lib.hook_entries(doc)[1]:
         pending = hooks.reconcile(copy.deepcopy(doc) if doc is not None else {}, hooks.CODEX)
         if pending:
-            return lib.Result("FAIL", "codex hooks", "%s and %s %s: %s"
-                              % (state, where, "is not there" if doc is None else "is out of date", "; ".join(pending)))
+            return fail("%s and %s %s: %s" % (state, where, "is not there" if doc is None else "is out of date", "; ".join(pending)))
     if lib.codex_harness():
         if not n:
             return lib.Result("SKIP", "codex hooks", NOT_ARMED + "codex_harness is true but no hook row lists codex")
         return _codex_runs("codex_harness is true, and %s holds all %d row(s) plasma writes there" % (where, n))
     entries, bad = lib.hook_entries(doc)
     if bad:
-        return lib.Result("FAIL", "codex hooks", "%s has %d entr%s of the wrong shape, so what it holds was not checked"
-                          % (where, bad, "y" if bad == 1 else "ies"))
+        return fail("%s has %d entr%s of the wrong shape, so what it holds was not checked" % (where, bad, "y" if bad == 1 else "ies"))
     ours = hooks.codex_commands() - live
     found = ["%s %s" % (event, lib.hook_line(hook)) for event, _, _, hook in entries if lib.hook_line(hook) in ours]
     if found:
-        return lib.Result("FAIL", "codex hooks", "%s still holds %d hook(s) plasma wrote: %s" % (where, len(found), "; ".join(found)))
+        return fail("%s still holds %d hook(s) plasma wrote: %s" % (where, len(found), "; ".join(found)))
     return _codex_runs("%d entr%s in %s, plasma's is the hook for sensitive files alone" % (len(entries), "y" if len(entries) == 1 else "ies", where))
 
 

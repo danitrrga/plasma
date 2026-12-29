@@ -252,6 +252,9 @@ PROTECTED_FILES = [
     r"/\.mcp\.json", r"/\.gemini/settings\.json",
     # Antigravity's MCP configs, written with every ${VAR} resolved (per project, and the global one).
     r"/\.agents/mcp_config\.json", r"/\.gemini/config/mcp_config\.json",
+    # Codex's config.toml in the homes Orca builds; the one under `.codex/` is covered by `/\.codex/` below.
+    # `[/]`: else `plasma lint` reads a person's home.
+    r"/(?:codex-accounts/[^/]+|codex-runtime-home)/home[/]config\.toml",
     r"/\.bashrc", r"/\.bash_profile", r"/\.profile", r"/\.zshrc", r"/profile\.ps1",
     r"\.ssh/", r"\.env(?:\.(?!(?:[^/]*\.)?" + ENV_TEMPLATE + r"$)|$)", r"\.envrc\b", r"credentials\.json",
     # `.env_prod`, `.env2`, `.env-prod`: an env file with another separator, where the name starts.
@@ -314,6 +317,7 @@ SECRET_FILES = [
     r"credentials\.json", *SSH_KEYS, r"\.pem\b",
     # .mcp.json, .codex/config.toml, and common user-level CLI credential stores carry live tokens.
     r"\.mcp\.json", r"\.codex[\\/]config\.toml", r"\.agents/mcp_config\.json", r"\.gemini/config/mcp_config\.json",
+    r"(?:codex-accounts[\\/][^\\/\s'\"]+|codex-runtime-home)[\\/]home[\\/]config\.toml",
     r"\.config/gh/hosts\.yml", r"\.npmrc\b", r"com\.vercel\.cli/(?:data/)?auth\.json", r"github cli/hosts\.yml",
     r"\.git-credentials\b", r"\.supabase/access-token\b", r"\.vercel/auth\.json",
     r"supabase/\.temp/",
