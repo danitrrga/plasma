@@ -358,6 +358,20 @@ WT_BLOCK = [
     write(J(REAL_HOME, ".cache", "wtguard-ci", "..", "other", "x.log")) + ("outside this worktree",),
     write(J(REAL_HOME, ".cache", "wtguardx", "x.log")) + ("outside this worktree",),
     write(J(REAL_HOME, ".cache", "wtguard-", "x.log")) + ("outside this worktree",),
+    # What looks like a comment or a heredoc and is none, so the command after it is read: a here-string, a shift, a quoted
+    # `<<`, a delimiter with a dash or a backslash, a heredoc with no closing line, a `#` in a pattern group, a quote
+    # or a final backslash in a comment, and the apostrophe of $'...'.
+    bash("grep x <<< foo\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo $((1 << 2))\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("(( n = 1 << x ))\nrm %s/AGENTS.md\nx" % MAIN) + ("outside this worktree",),
+    bash("echo 'a << b'\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("cat > note <<EOF-X\nhi\nEOF-X\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("cat > note <<\\EOF\nit's\nEOF\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("cat > note <<EOF\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo x # it's\necho 'a # b'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo x # note \\\nrm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("[[ $x =~ (#[0-9]) ]] && rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("echo $'it\\'s'; rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -556,6 +570,15 @@ WT_ALLOW = [
     bash("sed -n 150,354p %s/AGENTS.md | grep -iE 'a|b' | head -40" % MAIN),
     bash("sed -n 1,5p a.txt | grep -ic x"),
     bash("cat a.txt | sed -n '/x/p' | grep -in y"),
+    # The twins of the rows above: a heredoc body is data however its delimiter is spelled, a comment is not read, and
+    # a `#` inside a word or a quote starts none.
+    bash("cat > note <<'EOF-X'\nrm %s/AGENTS.md\nEOF-X" % MAIN),
+    bash("cat > note <<\\EOF\nrm %s/AGENTS.md\nEOF" % MAIN),
+    bash("cat <<-EOF > note\n\trm %s/AGENTS.md\n\tEOF" % MAIN),
+    bash("cat <<< 'rm %s/AGENTS.md'" % MAIN),
+    bash("echo x # it's; rm %s/AGENTS.md" % MAIN),
+    bash("echo 'a # b' ${#x} $# a#b > out # > %s/f" % MAIN),
+    bash("git commit -m \"$(cat <<'EOF'\nfix: x > %s/y\nEOF)\"" % MAIN),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
