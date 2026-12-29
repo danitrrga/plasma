@@ -5,6 +5,8 @@ It refuses a call that shows such a file: a file tool on it, or a shell command 
 names the file, a search pattern, a look whether it exists, a template (`.env.example`) and a program that reads its own `.env` all run.
 
 It stops accidents. A fault in it must not stop every agent, so it never refuses a call it could not judge; `plasma doctor` runs it on a canary.
+Left open: a value loaded into the environment and printed later in the line, a value with a space that the shell names in its own error, and a
+file name that goes through a loop, a filter or a list before it is read.
 
 The payload is Claude Code's and Codex's (tool_name, tool_input: refused with exit 2 and a line on stderr) or agy's (toolCall: a decision on
 stdout). `plasma secrets off` writes OFF, which is read at every call, so the switch holds at once and in every chat."""
@@ -61,8 +63,8 @@ PRINTS = set("echo printf write-output write-host".split())
 SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
 SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
-TOKENS = re.compile(r"^(gh auth status\b.* (--show-token\b|-[^-hf\s]*t)|(gh auth token|gcloud auth print-access-token|aws configure export-credentials|"
-                    r"kubectl config view\b.* --raw|git credential(-\S+)? (fill|get)|claude mcp get)\b)")
+TOKENS = re.compile(r"^(gh auth status\b.* (--show-token\b|-[^-hf\s]*t)|(gh auth token|gcloud auth (print-(access|identity)-token|application-default print-access-token)|"
+                    r"aws configure (export-credentials|get aws_secret_access_key)|kubectl config view\b.* --raw|git credential(-\S+)? (fill|get)|claude mcp get)\b)")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|require|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
@@ -131,8 +133,8 @@ def stages(cmd):
 
 
 def to_file(words):
-    """The files the output of a command goes into, `2>` not counted."""
-    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in (">", ">>") and words[i - 1] != "2"]
+    """The files the output of a command goes into: `>` of the first descriptor, or `&>` of both."""
+    return [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("&>", "&>>") or w in (">", ">>") and (words[i - 1] == "1" or not words[i - 1].isdigit())]
 
 
 def loads(words):
@@ -148,7 +150,8 @@ def loads(words):
 
 def listed(words, bad):
     """Whether the words of a `find` or an `ls` name a sensitive file that it does not leave out (`! -name`, `-not`, `-prune`)."""
-    return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 2] == ["-prune"]) and (bad(a) or globbed(a)) for i, a in enumerate(words))
+    return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 3] in (["-prune", "-o"], ["-prune", "-or"])) and (bad(a) or globbed(a))
+               for i, a in enumerate(words))
 
 
 def shown(cmd, cwd, windows=False, depth=0, held=()):
@@ -170,6 +173,8 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     text = COMMENT.sub(lambda m: m.group(1) or "", HEREDOC.sub(body, cmd))
     if any(hits):
         return next(filter(None, hits))
+    if re.search(r"\bfind\b", text):  # the brackets that group `find`'s names end no command; a grep pattern keeps its own
+        text = re.sub(r"""(?<!\S)(\\[()]|'[()]'|"[()]")(?![^\s;&|<>])""", "", text)
     values, inner, held = {}, [], dict(held)
 
     def taken(m):  # what `$(...)` gives goes to a program or a variable, so it is shown only behind echo and the like, or alone
@@ -294,8 +299,8 @@ def stage(words, cwd, values, windows, depth):
         elif a.startswith("-"):
             if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)
-        elif pattern or verb == "yq" and bad(a) and (any(map(os.path.isfile, glob.iglob(full(a, cwd))))  # yq's own rule: a file there is a file
-                                                     or not re.search(r"\||(^|\s)\.(?!\.?/)", a)):  # else yq takes a file with no expression before it
+        elif pattern or verb == "yq" and bad(a) and (any(map(os.path.isfile, [full(a, cwd), *glob.iglob(full(a, cwd))]))  # yq's own rule: a file there is a file
+                                                     or not re.search(r"[|()\[\]]|(^|\s)\.(?!\.?/)", a)):  # else yq takes a file with no expression before it
             files.append(a)
         else:
             pattern = True

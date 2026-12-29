@@ -201,6 +201,33 @@ REFUSED += [(B, c) for c in (
     "yq eval -P .mcp.json", "yq eval -o=json .mcp.json", "yq e .credentials.json", "yq e .codex/config.toml", "yq e .docker/config.json", "yq .mcp.json", "yq e .mcp*")]
 # The bare `.env` too, where the file is there. Negative control: "FAIL Bash `yq e .env` is refused None".
 REFUSED += [(B, c) for c in ("yq e .env", "yq eval -p=props -o=json .env", "yq e '.env' values.yaml", "cat values.yaml | yq '.env'")]
+# The names of a `find` may stand in escaped brackets, which are no end of a command. Negative control, the hook that split the line there:
+# "FAIL Bash `find . \( -name .env -o -name .env.local \) -exec cat {} +` is refused None".
+REFUSED += [(B, c) for c in (
+    "find . \\( -name .env -o -name .env.local \\) -exec cat {} +", "find . \\( -name .env -o -name .env.local \\) | xargs cat",
+    "find . -type f \\( -name '*.py' -o -name .env \\) -exec grep KEY {} +", "find . '(' -name .env -o -name x \")\" -exec cat {} +",
+    "echo \"$(find . \\( -name .env \\) -exec cat {} +)\"", "find . \\( -name .env \\)| xargs cat")]
+RUNS +=[(B, c) for c in (
+    "find . \\( -name '*.py' -o -name '*.md' \\) -exec cat {} +", "find . \\( -name '*.py' -o -name '*.md' \\) | xargs cat", "grep '\\(a\\)' README.md")]
+# The other logins that rule K5 of the command guard lists. Negative control, the list without them:
+# "FAIL Bash `gcloud auth print-identity-token` is refused None".
+REFUSED += [(B, c) for c in (
+    "gcloud auth print-identity-token", "gcloud auth application-default print-access-token", "aws configure get aws_secret_access_key",
+    "sudo -u ada aws configure get aws_secret_access_key --profile x")]
+RUNS += [(B, "gcloud auth list"), (B, "aws configure get region")]
+# `-prune` leaves a name out only when `-o` comes after it: alone, what is pruned is what `-exec` gets. Negative control, the hook that
+# looked for `-prune` only: "FAIL Bash `find . -name .env -prune -exec cat {} +` is refused None".
+REFUSED += [(B, "find . -name .env -prune -exec cat {} +"), (B, "find . -name .env -prune -print | xargs cat")]
+RUNS += [(B, "find . -name .env -prune -o -name '*.py' -exec cat {} +"), (B, "find . -name .env -prune -or -name '*.py' -exec cat {} +")]
+# Output is gone only when the first descriptor or both go to /dev/null. Negative control, the hook that left out `2>` alone:
+# "FAIL Bash `cat .env 3>/dev/null` is refused None" and "FAIL Bash `cat .env &>/dev/null` runs .env".
+REFUSED += [(B, c) for c in ("cat .env 3>/dev/null", "cat .env 0>/dev/null", "echo \"$(cat .env)\" 3>/dev/null", "echo \"$(cat .env)\" >&2")]
+RUNS += [(B, c) for c in ("cat .env >/dev/null", "cat .env 1>/dev/null", "cat .env &>/dev/null", "cat .env &>>/dev/null")]
+# A first operand of yq with a bracket is an expression, where no file has that name. Negative control, the hook that looked for `|`
+# and a leading `.` only: "FAIL Bash `yq 'to_entries[].env' values.yaml` runs to_entries[].env".
+seed("k[1]/secrets.yaml")
+RUNS += [(B, "yq 'select(.kind == \"Deployment\").spec.env' deploy.yaml"), (B, "yq 'to_entries[].env' values.yaml")]
+REFUSED += [(B, "yq e 'k[1]/secrets.yaml'")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
