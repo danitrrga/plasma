@@ -982,7 +982,8 @@ def walk(cmd, base, env, visit):
                     k, v = w.split("=", 1)
                     env[k] = expand(v, env)
             if words and words[0] in ("cd", "pushd"):
-                d = expand(words[1], env) if len(words) >= 2 else HOME
+                args = [w for w in strip_redirect_words(words[1:]) if w == "-" or not w.startswith("-")]
+                d = expand(args[0], env) if args else HOME
                 if d is not None and d != "-":
                     base = os.path.join(base, native(d))
                     env["PWD"] = base
