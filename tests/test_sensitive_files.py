@@ -183,6 +183,16 @@ REFUSED += [(B, c) for c in ("perl -n -e 'print' .env", "ruby -rtime -ne 'puts $
 # Negative control, the hook that judged the switch words: "FAIL Bash `perl -ne'print if /\.env/' README.md` runs -neprint if /\.env/".
 RUNS += [(B, "perl -ne'print if /\\.env/' README.md"), (B, "ruby -ne'puts $_ if /\\.env/' README.md")]
 REFUSED += [(B, "perl -ne'print' .env"), (B, "perl -ne 'print' -- .env")]
+# yq takes a file that no expression stands before, and prints it; `.env` alone is an expression. A file name that `find` or `ls`
+# hands on stays a file there. Negative control, the hook that took the first operand for the expression:
+# "FAIL Bash `yq e secrets.yaml` is refused None".
+REFUSED += [(B, c) for c in (
+    "yq e secrets.yaml", "yq eval -o=json secrets.yaml", "yq eval -P secrets.yaml", "yq -o=json secrets.yaml", "yq e ./secrets.yaml",
+    "yq ea secrets.yaml values.yaml", "find . -name secrets.yaml -exec yq e {} +", "find . -name secrets.yaml | xargs yq e")]
+RUNS += [(B, "cat values.yaml | yq '.env'"), (B, "yq eval -P values.yaml")]
+# An expression may start with a function and end in `.env`. Negative control, the hook that judged every first operand without a
+# leading `.`: "FAIL Bash `yq 'select(.kind == \"Deployment\") | .spec.env' deploy.yaml` runs".
+RUNS += [(B, "yq 'select(.kind == \"Deployment\") | .spec.env' deploy.yaml"), (B, "yq 'length, .env' values.yaml")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

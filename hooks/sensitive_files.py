@@ -180,7 +180,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     text = re.sub(r"'[^'\n]*'|" + (r"(?:\$|(?<==)|(?<== ))\(([^()]*)\)" if windows else r"\$\(([^()]*)\)|(?<!\\)`([^`\n]*)`"), taken, text)
     piped = False  # names of sensitive files come to this stage's `xargs` through the pipe
     for words, into, bracket in stages(text):
-        words = words + [".env"] * piped
+        words = words + ["./.env"] * piped  # written as a path, so that yq does not take it for an expression
         piped = into == "xargs" and any(program(w) in ("find", "ls") for w in words) and listed(words, lambda w: sensitive(w, cwd))
         hit = stage(words, cwd, values, windows, depth)
         within = [shown(inner[int(n)], cwd, windows, depth + 1, held) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
@@ -263,7 +263,7 @@ def stage(words, cwd, values, windows, depth):
         if at is None:
             return None
         hit = listed(args[:at], bad)
-        run = [".env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
+        run = ["./.env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
         return stage(run, cwd, values, windows, depth) if run else None
     elif verb not in READERS:
         return None
@@ -294,7 +294,7 @@ def stage(words, cwd, values, windows, depth):
         elif a.startswith("-"):
             if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)
-        elif pattern:
+        elif pattern or verb == "yq" and not re.search(r"\||(^|\s)\.(?!\.?/)", a) and bad(a):  # yq takes a file with no expression before it
             files.append(a)
         else:
             pattern = True
