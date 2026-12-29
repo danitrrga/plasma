@@ -543,7 +543,9 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     for ro in (os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"), os.path.dirname(os.path.realpath(claude_bin))):
         binds += ["--ro-bind-try", ro, ro]
     # no bind of any credentials file, and no --clearenv/--setenv: bwrap passes the caller's environment on, token variable included
-    return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h]
+    # the session bus: a read-only mount does not stop a connection to a socket, and systemd there starts programs outside the sandbox
+    bus = ["--tmpfs", "/run/user"] if os.path.isdir("/run/user") else []
+    return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + bus
             + binds + ["--unshare-pid", "--die-with-parent", "--chdir", work, "--"] + cmd)
 
 
