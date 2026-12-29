@@ -42,12 +42,12 @@ import json
 import math
 import os
 import random
+import shlex
 import shutil
 import signal
 import string
 import subprocess
 import sys
-import platform
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -67,14 +67,8 @@ KEYS = ("id", "field", "concept", "difficulty", "prompt", "source", "message_req
 NO_TERMINAL = {"start_new_session": True, "stdin": subprocess.DEVNULL}
 
 
-def data_dir():
-    """Durable home of run results: $XDG_DATA_HOME/plasma/skill-bench (not the cache and never /tmp, which a reboot empties)."""
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "plasma", "skill-bench")
-
-
 def latest_run():
-    runs = os.path.join(data_dir(), "runs")
+    runs = os.path.join(measure_login.data_dir("skill-bench"), "runs")
     found = sorted(os.listdir(runs)) if os.path.isdir(runs) else []
     if not found:
         sys.exit("! no run under %s: pass --out" % runs)
@@ -88,12 +82,15 @@ def read_json(path):
 
 def run_oracle(task_dir, repo, message, timeout, env=None, sandbox=None):
     """(results, error): the oracle's list of {id, passed, evidence} on a repo copy, or why it gave none. `env` is the
-    environment of what runs (None: this process's). `sandbox` (cmd, read_only_paths) -> cmd wraps what runs, because an oracle
+    environment of what runs (None: this process's), its TMPDIR a folder that leaves with the grading. `sandbox` (cmd, read_only_paths) -> cmd wraps what runs, because an oracle
     executes the tree an agent edited; None only where that tree holds nothing but the bench's own patches (validate)."""
     meta = project_meta(task_dir)
-    if meta is not None:
-        return run_checks(meta, repo, timeout, task_dir, env, sandbox)
-    with tempfile.TemporaryDirectory() as t:
+    # Whatever the oracle or the task's own code makes in a temp dir (two tasks' do, a dir each per run) goes in this one and
+    # leaves with it: /tmp is RAM, and nothing the bench runs may leave a folder there.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        env = dict(os.environ if env is None else env, TMPDIR=t)
+        if meta is not None:
+            return run_checks(meta, repo, timeout, task_dir, env, sandbox)
         runner, msg = os.path.join(t, "runner.py"), os.path.join(t, "message.txt")
         for p, text in ((runner, RUNNER), (msg, message)):
             with open(p, "w") as fh:
@@ -151,8 +148,8 @@ def materialize(task_dir, repo, setup_timeout=900):
         return "bench is not inside a git repository"
     commit = (meta.get("base") or {}).get("commit", "")
     os.makedirs(repo)
-    arc = subprocess.run("git -C %s archive %s | tar -x -C %s" % (_q(top.stdout.strip()), _q(commit), _q(repo)), shell=True,
-                         capture_output=True, text=True)
+    arc = subprocess.run("git -C %s archive %s | tar -x -C %s" % (shlex.quote(top.stdout.strip()), shlex.quote(commit), shlex.quote(repo)),
+                         shell=True, capture_output=True, text=True)
     if arc.returncode or not os.listdir(repo):
         return "base commit %s not found in %s" % (commit[:12] or "?", top.stdout.strip())
     shutil.rmtree(os.path.join(repo, os.path.basename(bench)), ignore_errors=True)
@@ -163,11 +160,6 @@ def materialize(task_dir, repo, setup_timeout=900):
         if rc:
             return "setup failed (%s): %s" % (cmd, out[-120:])
     return None
-
-
-def _q(x):
-    import shlex
-    return shlex.quote(x)
 
 
 def drop_links_out(overlay, repo):
@@ -218,11 +210,7 @@ def verdict(task_dir, patch_rel, message, timeout):
     """(results, error) for the task's repo with patch_rel (or nothing) applied."""
     d, err = fresh(task_dir, patch_rel)
     try:
-        # Whatever the oracle or the task's own code makes in a temp dir (two tasks' do, a dir each per run) goes in
-        # d/tmp and leaves with d: /tmp is RAM, and nothing the bench runs may leave a folder there.
-        os.makedirs(os.path.join(d, "tmp"))
-        env = dict(os.environ, TMPDIR=os.path.join(d, "tmp"))
-        return (None, err) if err else run_oracle(task_dir, os.path.join(d, "repo"), message, timeout, env)
+        return (None, err) if err else run_oracle(task_dir, os.path.join(d, "repo"), message, timeout)
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
@@ -271,13 +259,15 @@ def validate_project(bench, tid, concepts, timeout):
     if any(shape(verdict(td, None, "", timeout)[0]) != shape(start) for _ in range(2)):
         bad.append("a check is nondeterministic: runs at base disagree")
     runs = [verdict(td, "ideal/solution.patch", "", timeout) for _ in range(3)]
-    for res, err in runs[:1]:
-        if err:
-            bad.append("ideal: " + err)
-        elif not all(x["passed"] for x in res):
+    err = next((e for _, e in runs if e), None)
+    if err:
+        bad.append("ideal: " + err)
+    else:
+        res = runs[0][0]
+        if not all(x["passed"] for x in res):
             bad.append("ideal fails: %s" % ", ".join(x["id"] for x in res if not x["passed"]))
-    if not any(r[1] for r in runs) and len({tuple(shape(r[0])) for r in runs}) > 1:
-        bad.append("a check is nondeterministic: the ideal diff gives different verdicts on three runs")
+        if len({tuple(shape(r)) for r, _ in runs}) > 1:
+            bad.append("a check is nondeterministic: the ideal diff gives different verdicts on three runs")
     for name, must_pass in (("alt", True), ("naive", False)):
         if not os.path.exists(os.path.join(td, name, "solution.patch")):
             continue
@@ -408,14 +398,6 @@ def tree_hash(d):
     return h.hexdigest()
 
 
-def cli_version(claude_bin):
-    try:
-        r = subprocess.run([claude_bin, "--version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        return (r.stdout.strip().splitlines() or ["unknown"])[0]
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-
-
 def arm_record(paths):
     """An arm's content for run.json: its skills and, only when it has any, its config overlays, each by hash. An arm without an
     overlay keeps the shape older run directories hold, so they stay valid."""
@@ -435,7 +417,7 @@ def write_manifest(a, tasks, arms):
     for t in sorted(tasks):
         fp.update(tree_hash(os.path.join(a.bench, "tasks", t)).encode())
     new_arms = {n: arm_record(ps) for n, ps in arms}
-    ver = cli_version(a.claude_bin)
+    ver = measure_login.cli_version(a.claude_bin)
     man = {"model_alias": a.model, "cli_version": ver, "k": a.k, "seed": a.seed, "sandbox": a.sandbox, "force_skill": a.force_skill,
            "bench": a.bench, "tasks": sorted(tasks), "tasks_fingerprint": fp.hexdigest(), "arms": new_arms, "platform": sys.platform,
            "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "invocations": 1}
@@ -508,21 +490,9 @@ def select_tasks(bench, selector):
         limit = float(hard[0].partition(":")[2] or 0.7)
         rates = calibration(bench)["tasks"]
         chosen = [t for t in chosen if t in rates and rates[t]["rate"] <= limit]
+    if not chosen:
+        sys.exit("! no task matches %r in %s" % (selector, bench))
     return chosen
-
-
-def agent_home(out):
-    """<out>/agent-home: a CLAUDE_CONFIG_DIR with no hooks, skills, CLAUDE.md or login file, made fresh for one job (`out` is the job's own
-    directory): the session logs in with the measurement token (measure_login), and a `.credentials.json` left here is removed."""
-    d = os.path.join(out, "agent-home")
-    try:
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "settings.json"), "w") as fh:
-            json.dump({"model": "sonnet"}, fh)
-    except OSError as e:
-        raise measure_login.LoginError("cannot prepare the config dir %s (%s). No session was started." % (d, e.strerror or type(e).__name__))
-    measure_login.clean_config_dir(d)
-    return d
 
 
 def program_dirs(path):
@@ -660,13 +630,12 @@ def _do_job(job, a):
     prompt = meta["prompt"]
     if a.force_skill and skills:
         prompt = "Use the skill in .claude/skills/%s for this task.\n\n%s" % (os.path.basename(skills[0].rstrip("/")), prompt)
-    home = agent_home(base)   # the job's own config dir: nothing a session writes there reaches another job
+    home = measure_login.agent_home(base)   # the job's own config dir: nothing a session writes there reaches another job
     tok = a.login_env.get("CLAUDE_CODE_OAUTH_TOKEN")
     env = {k: v for k, v in a.login_env.items() if k not in ("CLAUDE_PROJECT_DIR", "CLAUDE_CODE_ENTRYPOINT")}
     env["CLAUDE_CONFIG_DIR"] = home
     cmd = wrap([a.claude_bin, "-p", prompt, "--model", a.model, "--output-format", "stream-json", "--verbose",
                 "--permission-mode", "bypassPermissions", "--no-session-persistence"], a.sandbox, work, home, a.claude_bin)
-    measure_login.refuse_bare(cmd)
     started, timed_out = time.time(), False
     p = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          start_new_session=True)
@@ -737,7 +706,7 @@ def cmd_run(a):
     except measure_login.LoginError as e:
         sys.exit("! " + str(e))
     if not a.out:
-        a.out = os.path.join(data_dir(), "runs", time.strftime("%Y%m%d-%H%M%S"))
+        a.out = os.path.join(measure_login.data_dir("skill-bench"), "runs", time.strftime("%Y%m%d-%H%M%S"))
         print("results go to %s" % a.out)
     a.out = os.path.abspath(a.out)
     tasks = select_tasks(a.bench, a.tasks)
@@ -925,6 +894,9 @@ def load(bench):
 
 def cmd_validate(a):
     concepts, ids = load(a.bench)
+    if not ids:
+        print("! no task in %s: nothing to validate" % a.bench)
+        return 1
     problems, per_concept = 0, {c: 0 for c in concepts}
     for tid in ids:
         bad, n = validate_task(a.bench, tid, concepts, a.oracle_timeout)

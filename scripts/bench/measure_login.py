@@ -1,4 +1,4 @@
-"""The login of a measurement session (scripts/bench/auto_mode.py, scripts/bench/skill_bench.py).
+"""The login of a measurement session, and what else the two benches share (scripts/bench/auto_mode.py, scripts/bench/skill_bench.py).
 
 A session runs on the long-lived token of `claude setup-token`, kept in the secret store under PLASMA_MEASURE_OAUTH_TOKEN and handed to
 the child as CLAUDE_CODE_OAUTH_TOKEN. It never shares the machine's `.credentials.json`: Claude Code rewrites that file by temp file plus
@@ -20,6 +20,7 @@ hold it, and the run keeps those files as they are. Treat a run directory as pri
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -62,12 +63,11 @@ def _fail(why, path):
                      "%s in that store. No session was started." % (why, path, KEY))
 
 
-def token(secrets_file=None):
+def token():
     """The measurement token from the store; LoginError, with the cause and the store path, when there is no usable one. Says on stderr
     when PLASMA_SECRETS_FILE redirected the store."""
-    redirected = secrets_file is None and os.environ.get(STORE_ENV)
-    path = secrets_file or store_path()
-    if redirected:
+    path = store_path()
+    if os.environ.get(STORE_ENV):
         print("measure_login: the secret store is redirected by %s to %s" % (STORE_ENV, path), file=sys.stderr)
     try:
         with open(path, "rb") as fh:
@@ -100,23 +100,17 @@ def token(secrets_file=None):
     return val
 
 
-def child_env(parent=None, secrets_file=None):
-    """A copy of `parent` (default os.environ) for a measurement session: CLAUDE_CODE_OAUTH_TOKEN from the store, everything in DROPPED
-    removed first, nothing else changed. LoginError when the store has no token (fail closed)."""
-    tok = token(secrets_file)
-    src = os.environ if parent is None else parent
-    gone = sorted(k for k in DROPPED if k in src)
+def child_env():
+    """A copy of os.environ for a measurement session: CLAUDE_CODE_OAUTH_TOKEN from the store, everything in DROPPED removed first,
+    nothing else changed. LoginError when the store has no token (fail closed). A session command never takes `--bare`: bare mode
+    does not read CLAUDE_CODE_OAUTH_TOKEN."""
+    tok = token()
+    gone = sorted(k for k in DROPPED if k in os.environ)
     if gone:   # names only: an owner whose setup needs one of them must not get a run on the default endpoint without a word
         print("measure_login: not passed to the session (set in this environment): %s" % ", ".join(gone), file=sys.stderr)
-    env = {k: v for k, v in src.items() if k not in DROPPED}
+    env = {k: v for k, v in os.environ.items() if k not in DROPPED}
     env["CLAUDE_CODE_OAUTH_TOKEN"] = tok
     return env
-
-
-def refuse_bare(cmd):
-    """`--bare` does not read CLAUDE_CODE_OAUTH_TOKEN, so a bare session would run without a login: refused in front of any session."""
-    if "--bare" in cmd:
-        raise LoginError("--bare is refused: bare mode does not read CLAUDE_CODE_OAUTH_TOKEN, so the measurement login would not apply.")
 
 
 def clean_config_dir(d):
@@ -131,6 +125,33 @@ def clean_config_dir(d):
     except OSError as e:
         raise LoginError("cannot remove %s (%s): a login file is left in the throwaway config dir. No session was started."
                          % (p, e.strerror or type(e).__name__))
+
+
+def agent_home(out):
+    """<out>/agent-home: a CLAUDE_CONFIG_DIR with no hooks, skills, plugins, memory, CLAUDE.md or login file, so the session logs
+    in with the measurement token; a `.credentials.json` an earlier run left here is removed. LoginError when it cannot be made."""
+    d = os.path.join(out, "agent-home")
+    try:
+        os.makedirs(d, exist_ok=True)
+        write_atomic(os.path.join(d, "settings.json"), b"{}")
+    except OSError as e:
+        raise LoginError("cannot prepare the config dir %s (%s). No session was started." % (d, e.strerror or type(e).__name__))
+    clean_config_dir(d)
+    return d
+
+
+def data_dir(bench):
+    """Durable home of a bench's results: $XDG_DATA_HOME/plasma/<bench> (not the cache and never /tmp, which a reboot empties)."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "plasma", bench)
+
+
+def cli_version(claude_bin):
+    try:
+        r = subprocess.run([claude_bin, "--version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        return (r.stdout.strip().splitlines() or ["unknown"])[0]
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
 
 
 def _forms(tok):

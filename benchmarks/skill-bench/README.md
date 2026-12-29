@@ -97,7 +97,7 @@ another root are not covered. Without bubblewrap the run stops
 before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
 agent edited, so `run` grades inside the same sandbox, without the login token and the dropped variables: a check that needs a folder of
 your home does not find it there. With `--sandbox none` the grading has the environment of `run` itself, those variables included.
-The measured agent runs with the token in its environment. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
+The measured agent runs with the token in its environment. It gets every other variable of your shell too, and the network is open, so start a run from a shell without other logins. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
 `[REDACTED: measurement token]`, but a file the agent writes into its work directory can hold it, and the run keeps those files as they are:
 treat a run directory as private and do not share one without checking it. Each job has a config dir of its own, and the child's
 environment loses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, the `CLAUDE_CODE_USE_*` provider switches,

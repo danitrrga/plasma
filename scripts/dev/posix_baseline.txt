@@ -34,7 +34,7 @@ scripts/bench/auto_mode.py textwrite 4
 scripts/bench/skill_bench.py killpg 1
 scripts/bench/skill_bench.py proc 1
 scripts/bench/skill_bench.py sigkill 1
-scripts/bench/skill_bench.py textwrite 3
+scripts/bench/skill_bench.py textwrite 2
 scripts/consent/omarchy chmod600 2
 scripts/consent/omarchy killpg 1
 scripts/consent/omarchy sigkill 1

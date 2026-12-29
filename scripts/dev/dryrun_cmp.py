@@ -19,7 +19,6 @@ import difflib
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -81,12 +80,7 @@ def world(top, rev, plant=False):
     with open(os.path.join(engine, "credentials", "secrets.json"), "w", encoding="utf-8") as fh:
         fh.write("{}\n")
     os.chmod(os.path.join(engine, "credentials", "secrets.json"), 0o600)
-    # The two homes (14.2): a revision from before them reads config/, skills/ and credentials/ in the checkout, one from after them in
-    # the toy stack and machine folder (~/.plasma). The same files go to every place, so one world serves both revisions: the stack
-    # sits under both its names, `plasma` (a revision from before the stack's rename reads it there) and `stack` (one from after it).
-    for src, dst in [(s, os.path.join(home, name, s)) for name in ("plasma", "stack") for s in ("config", "skills")] + [
-            ("credentials", os.path.join(home, ".plasma", "credentials"))]:
-        shutil.copytree(os.path.join(engine, src), dst)  # copy2 keeps the secret store's 0600
+    sandbox.homes(engine, home)
     sandbox.installed_settings(home, engine)
     if plant:
         rel, old, new = PLANT
@@ -118,6 +112,8 @@ def outputs(top, rev, plant=False):
         text = r.stdout
         for path, name in names:
             text = text.replace(path, name)
+        if r.returncode:   # both revisions failing alike would compare as identical
+            die("dryrun_cmp: %s of %s exited %d:\n%s" % (label, rev, r.returncode, text.decode(errors="replace")[-2000:]))
         out[label] = text + b"exit %d\n" % r.returncode
     return out
 

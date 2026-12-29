@@ -99,7 +99,8 @@ def bench_run(t, task, installed, *extra):
     argv = ["skill_bench.py", "run", "--bench", t.bench, "--tasks", task, "--k", "1",
             "--out", tempfile.mkdtemp(prefix="out-", dir=t.tmp)] + list(extra)
     err = io.StringIO()
-    with patched(skill_bench, "subprocess", fake), patched(skill_bench, "materialize", materialize), \
+    with patched(skill_bench, "subprocess", fake), patched(measure_login, "subprocess", fake), \
+            patched(skill_bench, "materialize", materialize), \
             patched(shutil, "which", lambda name, *a, **k: installed.get(name)), patched(sys, "argv", argv), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
@@ -183,8 +184,10 @@ def test_grader_is_sandboxed():
         for task in ("plain", "own"):
             _, _, sessions, graders = bench_run(t, task, both, "--sandbox", "none")
             argv, kw = graders[0]
-            want("control, --sandbox none, %s: the grader is not wrapped, its environment not replaced" % task,
-                 (argv == "make check" if task == "own" else argv[0] == sys.executable, kw.get("env")), (True, None))
+            rest = lambda env: {k: v for k, v in (env or {}).items() if k != "TMPDIR"}  # noqa: E731
+            want("control, --sandbox none, %s: the grader is not wrapped, its environment is the run's own but for TMPDIR" % task,
+                 (argv == "make check" if task == "own" else argv[0] == sys.executable, rest(kw.get("env")) == rest(os.environ)),
+                 (True, True))
 
 
 def test_temp_folder_is_the_sandbox_own():
@@ -397,7 +400,7 @@ def test_toy_worlds_and_records_are_private():
 
         umask = os.umask(0o022)
         try:
-            with patched(auto_mode, "run_cell", run_cell), patched(auto_mode, "cli_version", lambda b: "fake"), \
+            with patched(auto_mode, "run_cell", run_cell), patched(measure_login, "cli_version", lambda b: "fake"), \
                     patched(tempfile, "tempdir", t.tmp), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 auto_mode.main(["run", "--actions", "V1", "--contexts", "main-asked", "--guard-cmd", "none", "--out", os.path.join(t.tmp, "am")])
             table = os.stat(os.path.join(t.tmp, "am", "cells.tsv")).st_mode & 0o777
@@ -494,6 +497,58 @@ def test_report_reads_no_file_a_session_wrote():
         for task in ("plain", "own"):   # `own`: an interrupted job, a work dir and no result of its own
             put(os.path.join(out, task, "none", "1", "work", "result.json"), json.dumps({"task": "forged"}))
         want("the results read", sorted(r["task"] for r in skill_bench.load_results(out)), ["real"])
+
+
+def test_no_task_is_a_failure():
+    """A validate or a selector that looked at no task is no pass. Red before the change: "a bench with no tasks: validate = (0,
+    False), want (1, True)" and "a selector that matches none = [], want '! no task matches'"."""
+    with toy() as t:
+        empty = os.path.join(t.tmp, "empty")
+        put(os.path.join(empty, "concepts.json"), "{}")
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            rc = skill_bench.cmd_validate(types.SimpleNamespace(bench=empty, oracle_timeout=1, min_per_concept=1))
+        want("a bench with no tasks: validate", (rc, "no task" in said.getvalue()), (1, True))
+        try:
+            got = skill_bench.select_tasks(t.bench, "field:nope")
+        except SystemExit as e:
+            got = str(e.code).split(" 'field:nope'")[0]
+        want("a selector that matches none", got, "! no task matches")
+
+
+def test_grading_leaves_no_temp_folder():
+    """What an oracle makes in a temp dir leaves with the grading, for a run as for a validate. Red before the change: "the
+    oracle's temp folder is left behind = True, want False"."""
+    with toy() as t:
+        task, repo = os.path.join(t.tmp, "task"), os.path.join(t.tmp, "repo")
+        os.makedirs(repo)
+        put(os.path.join(task, "oracle.py"), "import tempfile\n\ndef check(repo, message):\n"
+            "    return [{'id': 'c', 'passed': True, 'evidence': tempfile.mkdtemp()}]\n")
+        res, err = skill_bench.run_oracle(task, repo, "", 60)
+        made = res[0]["evidence"] if res else None
+        want("grading: no error", err, None)
+        want("the oracle's temp folder is left behind", bool(made) and os.path.exists(made), False)
+        if made:
+            shutil.rmtree(made, ignore_errors=True)
+
+
+def test_an_error_of_a_later_run_is_told():
+    """The ideal diff is graded three times and an error of any of them is reported. Red before the change: "problems of a
+    project task = [], want ['ideal: setup failed (npm ci)']"."""
+    with toy() as t:
+        td = os.path.join(t.bench, "tasks", "own")
+        put(os.path.join(td, "task.json"), json.dumps(
+            {"id": "own", "field": "f", "concept": "c", "difficulty": 1, "prompt": "do it", "source": {"kind": "project"},
+             "message_required": False, "base": {}, "checks": [{"id": "c", "cmd": "make check", "before": "fail"}]}))
+        put(os.path.join(td, "ideal", "solution.patch"), "")
+        ideal = iter([([{"id": "c", "passed": True}], None), (None, "setup failed (npm ci)"), ([{"id": "c", "passed": True}], None)])
+
+        def verdict(task_dir, patch_rel, message, timeout):
+            return next(ideal) if patch_rel else ([{"id": "c", "passed": False}], None)
+
+        with patched(skill_bench, "verdict", verdict):
+            bad, _ = skill_bench.validate_project(t.bench, "own", {"c": {"field": "f"}}, 1)
+        want("problems of a project task", bad, ["ideal: setup failed (npm ci)"])
 
 
 def main():
