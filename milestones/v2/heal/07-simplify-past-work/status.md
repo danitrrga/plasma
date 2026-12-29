@@ -4,7 +4,7 @@
 All nine areas are reviewed and verified. One part at a time since 2026-12-29, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `21-user-settings-go-again`: its plan is read against the new master. The run starts once this master is installed, since an open run stops an install.
+1. `21-user-settings-go-again`: being built, from ffd37099.
 2. Then `28`, `24`, `27` and `29`, one after the other.
 3. The final report, and the end of this heal.
 
