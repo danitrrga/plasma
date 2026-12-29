@@ -123,8 +123,6 @@ _RETIRED_ROWS = [
 # The integration (lib.INTEGRATIONS) each gated row belongs to, by marker. A row whose integration
 # is off is not written, and reconcile() takes out the entries whose command EQUALS the row's, never
 # by marker: an entry a person installed themselves under the same marker stays. HOOK_WARDS, by marker, is for retired rows only.
-#
-# A value is one integration, or a tuple of them when the row serves several: written while any is on.
 ROW_INTEGRATION = {"guard_tool_use.py --consent": "consent"}
 # marker -> the `onFailure` value of the row's entries. reconcile() writes it and compares it, so an entry that is
 # right but for it is repaired and not kept for ever; a row not listed is compared as before (command, timeout, matcher).
@@ -151,31 +149,15 @@ def missing_need(need):
     return None if sysutil.find_program(word) else need
 
 
-def _integrations(marker):
-    """The integrations a row with this marker belongs to, as a tuple (empty: a core row)."""
-    names = ROW_INTEGRATION.get(marker, ())
-    return (names,) if isinstance(names, str) else tuple(names)
-
-
-def claim_integrations(c):
-    """The integrations the row behind hook claim `c` belongs to (see _integrations), () for any other claim."""
-    at = c.get("at") if c.get("kind") == "hook" else None
-    if not (isinstance(at, list) and len(at) == 3 and isinstance(at[2], str)):
-        return ()
-    text = lib.hook_text(lib.hook_fields(at[2]))  # an exec form's identity is JSON: its words, joined
-    return next((_integrations(m) for m in ROW_INTEGRATION if m in text), ())
-
-
 def _owner(marker):
-    """Whose ownership claim a row's entry is: the first of its integrations that is on, else the first, else core."""
-    names = _integrations(marker)
-    return next((n for n in names if lib.on(n)), names[0] if names else "core")
+    """Whose ownership claim a row's entry is: its integration's, else core's."""
+    return ROW_INTEGRATION.get(marker, "core")
 
 
 def _row_on(marker):
     """Whether plasma's own row with this marker is written."""
-    names = _integrations(marker)
-    return (not names or any(lib.on(n) for n in names)) and not missing_tool(marker)
+    name = ROW_INTEGRATION.get(marker)
+    return (not name or lib.on(name)) and not missing_tool(marker)
 
 
 def _expand(command):
@@ -298,8 +280,8 @@ def _split():
         (live if on else off).append(row)
         if not on and row[1] in _PRE_P:  # the spelling before `-P` is taken out too
             off.append(row[:1] + (_PRE_P[row[1]],) + row[2:])
-        names = _integrations(row[3])
-        if names and not any(lib.on(n) for n in names) and any(lib.switched_on(n) for n in names):
+        name = ROW_INTEGRATION.get(row[3])
+        if name and not lib.on(name) and lib.switched_on(name):
             for cmd in filter(None, (row[1], _PRE_P.get(row[1]))):
                 OFF_WHY[cmd] = "Linux-only for now, off on %s" % sys.platform
     needs = []

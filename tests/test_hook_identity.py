@@ -20,6 +20,7 @@ says), 7 of 14 checks:
   FAIL the command guard renders exec form on Windows -- {'type': 'command', 'command': 'python3 .../guard_tool_use.py ...'}
   FAIL uninstall recognises plasma's exec-form SessionStart row -- False
 """
+import argparse
 import copy
 import json
 import os
@@ -256,9 +257,14 @@ def recheck_cases():
     check("a token with an alternate data stream is not plasma's guard, and nothing raises", got is False, got)
 
     consent = lib.hook_command("python3", CHECKOUT + "/hooks/guard_tool_use.py", "--consent", windows=True)
-    claim = {"kind": "hook", "at": ["PreToolUse", "Bash|mcp__.*", consent]}
-    check("a Windows consent row's claim belongs to consent", hooks.claim_integrations(claim) == ("consent",),
-          hooks.claim_integrations(claim))
+    claim = {"kind": "hook", "at": ["PreToolUse", "Bash|mcp__.*", consent], "owner": hooks._owner("guard_tool_use.py --consent")}
+
+    def taken(integration):
+        scope = uninstall.Scope(argparse.Namespace(integration=integration, project=None), {})
+        return scope.select({hooks.USER_SETTINGS: [claim]})
+
+    check("uninstall --integration consent takes the Windows consent row's claim", len(taken("consent")) == 1, claim)
+    check("uninstall --integration agy leaves it (control)", taken("agy") == [], taken("agy"))
 
     saved_win, saved_root = sysutil.WINDOWS, hooks.ROOT
     try:
