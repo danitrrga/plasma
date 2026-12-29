@@ -215,6 +215,26 @@ def lint_cases(home, tmp):
         check("%s: a remote's branch is read" % name, got == [sandbox.git(ppath, "rev-parse", "HEAD").strip()], said)
 
 
+def unread_cases(home, tmp):
+    """lint --all never drops a tracked file without a word. Here the file is absent and git does not call it deleted
+    (skip-worktree, as a sparse checkout leaves it); a deleted file and a submodule's folder are not errors.
+    Red before the fix: "FAIL a tracked file that cannot be read is no pass -- 0 PASS lint: 1 file(s) checked (public list)"."""
+    ppath = repo(tmp, "unread")
+    for name in ("clean.md", "gone.md", "hidden.md"):
+        put(os.path.join(ppath, name), HIT if name == "hidden.md" else b"clean\n")
+    sandbox.git(ppath, "add", ".")
+    sandbox.git(ppath, "commit", "-q", "-m", "one")
+    sandbox.git(ppath, "update-index", "--add", "--cacheinfo", "160000," + sandbox.git(ppath, "rev-parse", "HEAD").strip() + ",sub")
+    os.makedirs(os.path.join(ppath, "sub"))
+    os.remove(os.path.join(ppath, "gone.md"))
+    code, out = lint(home, tmp, ppath, "--all")
+    check("control: a deleted file and a submodule are no error", code == 1 and "1 hit(s) in 1 of 2 file(s)" in out, "%s %s" % (code, out))
+    sandbox.git(ppath, "update-index", "--skip-worktree", "hidden.md")
+    os.remove(os.path.join(ppath, "hidden.md"))
+    code, out = lint(home, tmp, ppath, "--all")
+    check("a tracked file that cannot be read is no pass", code == 2 and "hidden.md" in out, "%s %s" % (code, out.strip()))
+
+
 def worker_role_cases(home, tmp):
     """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
     "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
@@ -263,6 +283,7 @@ def main():
     checkout_cases(home, tmp)
     core_worktree_cases(home, tmp)
     lint_cases(home, tmp)
+    unread_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)

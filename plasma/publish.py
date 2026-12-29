@@ -306,13 +306,18 @@ def source_staged(root=None):
 
 
 def source_all(root=None):
-    items = []
+    items, deleted = [], None
     for p in engine_files(root):
         full = os.path.join(root or lib.ROOT, p)
         if os.path.islink(full):
             items.append(("", p, ("bytes", os.readlink(full).encode())))
         elif os.path.isfile(full):
             items.append(("", p, ("file", full)))
+        elif not os.path.isdir(full):  # a folder is a submodule, which has its own lint
+            deleted = set(nul_list(git(["ls-files", "-d", "-z"], root=root))) if deleted is None else deleted
+            if p not in deleted:
+                raise CheckError("%s is tracked and not deleted, but there is no file to read (a sparse checkout, or a name this system "
+                                 "cannot open), so it was not checked" % p)
     return items, 0
 
 
