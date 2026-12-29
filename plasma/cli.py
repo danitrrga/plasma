@@ -2654,17 +2654,14 @@ def init_choices(yes, with_names, without_names, have, ask):
     both = sorted(set(with_names) & set(without_names))
     if both:
         return None, "%s is in both --with and --without" % ", ".join(both)
-    harnesses = [a for a in adapters.registry() if a.OPTIONAL]
-    found = {a.NAME: have[a.NAME] for a in harnesses}
-    needs = {a.NAME: a.TOOL for a in harnesses}
-    titles = {a.NAME: a.TITLE for a in harnesses}
+    harnesses = {a.NAME: a for a in adapters.registry() if a.OPTIONAL}
     for n in with_names:
-        if n in found and not found[n]:
-            return None, "--with %s needs %s on PATH, and it is not" % (n, needs[n])
+        if n in harnesses and not have[n]:
+            return None, "--with %s needs %s on PATH, and it is not" % (n, harnesses[n].TOOL)
     out = {n: n in with_names for n in lib.INTEGRATIONS}
-    for n in found:
-        if n not in with_names and n not in without_names and found[n]:
-            q = QUESTIONS.get(n, "%s found: manage its config too? [Y/n]" % titles[n])
+    for n, a in harnesses.items():
+        if n not in with_names and n not in without_names and have[n]:
+            q = QUESTIONS.get(n, "%s found: manage its config too? [Y/n]" % a.TITLE)
             out[n] = True if yes else bool(ask(q))
     return out, None
 
@@ -2724,10 +2721,9 @@ def init_write(integrations):
         lib.write_text(path, text, mode=mode)
         print("wrote  %s" % rel(path))
     plasma_json = json.loads(example_text("plasma.json"))
-    detected = {a.NAME: a.detect().level == "PASS" for a in adapters.registry() if a.OPTIONAL}
-    merged = dict(detected)
-    merged.update(integrations or {})
-    plasma_json["integrations"].update(merged)
+    chosen = integrations or {}
+    detected = {a.NAME: a.detect().level == "PASS" for a in adapters.registry() if a.OPTIONAL and a.NAME not in chosen}
+    plasma_json["integrations"].update(detected, **chosen)
     plasma_json["codex_harness"] = bool(plasma_json["integrations"].get("codex"))
     lost = not os.path.lexists(lib.SETTINGS) and lib.projects(raw=True)
     put(lib.SETTINGS, lib.dumps(plasma_json) + "\n")
