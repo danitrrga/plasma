@@ -780,7 +780,11 @@ def a_shared_leads_out(w):
     d, elsewhere = w.existing(), os.path.join(w.top, "elsewhere")
     os.makedirs(elsewhere)
     link = os.path.join(d, ".claude")
-    dirlink(link, elsewhere)
+    try:
+        dirlink(link, elsewhere)
+    except (OSError, NotImplementedError, subprocess.CalledProcessError) as e:
+        NOT_RUN.append("a shared file behind a link (this account cannot make a link: %s)" % e)
+        return
     code, out = w.plasma("project", "add", d, "--team", "--apply")
     check("shared file behind a link out: refused", code == 2 and "through a link" in out, "exit %d: %s" % (code, tail(out)))
     check("shared file behind a link out: nothing written", os.listdir(elsewhere) == [] and w.project_file() is None,
