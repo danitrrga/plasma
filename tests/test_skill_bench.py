@@ -293,6 +293,37 @@ def test_token_from_the_secret_store():
         want("the token of the default store", got, TOKEN)
 
 
+def test_report_with_a_job_that_has_no_field():
+    """A job that never got as far as its task's metadata has field None, and the report still ends. Red before the change:
+    "report: TypeError: '<' not supported between instances of 'str' and 'NoneType'" (the two can come the other way round)."""
+    with toy() as t:
+        out = os.path.join(t.tmp, "run")
+        for i, (arm, field) in enumerate((("none", "f"), ("mine", "f"), ("mine", None))):
+            put(os.path.join(out, str(i), "result.json"), json.dumps(
+                {"task": "plain" if field else "own", "arm": arm, "trial": 1, "invalid": field is None, "passed": True if field else None,
+                 "field": field, "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}))
+        said = io.StringIO()
+        args = types.SimpleNamespace(out=out, base="none", bootstrap=10, allow_mixed_models=False)
+        with contextlib.redirect_stdout(said):
+            try:
+                got = skill_bench.cmd_report(args)
+            except TypeError as e:
+                got = "TypeError: %s" % e
+        want("report", got, 0)
+        want("report reaches the row by field", "by field (descriptive only): f +0.00 (n=1)" in said.getvalue(), True)
+
+
+def test_failed_setup_is_run_again():
+    """A project task whose setup failed never ran its agent, so a second run of the same --out does it again. Red before the
+    change: "a failed setup counts as done = True, want False"."""
+    with toy() as t:
+        args = types.SimpleNamespace(out=os.path.join(t.tmp, "run"), bench=t.bench, login_env={})
+        with patched(skill_bench, "materialize", lambda task_dir, repo: "setup failed (npm ci): no network"):
+            res = skill_bench.do_job(("own", "none", [], 1), args)
+        want("the job is invalid", res["invalid"], True)
+        want("a failed setup counts as done", skill_bench.finished(os.path.join(args.out, "own", "none", "1", "result.json")), False)
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
