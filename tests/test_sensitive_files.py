@@ -223,6 +223,11 @@ RUNS += [(B, "find . -name .env -prune -o -name '*.py' -exec cat {} +"), (B, "fi
 # "FAIL Bash `cat .env 3>/dev/null` is refused None" and "FAIL Bash `cat .env &>/dev/null` runs .env".
 REFUSED += [(B, c) for c in ("cat .env 3>/dev/null", "cat .env 0>/dev/null", "echo \"$(cat .env)\" 3>/dev/null", "echo \"$(cat .env)\" >&2")]
 RUNS += [(B, c) for c in ("cat .env >/dev/null", "cat .env 1>/dev/null", "cat .env &>/dev/null", "cat .env &>>/dev/null")]
+# A first operand of yq with a bracket is an expression, where no file has that name. Negative control, the hook that looked for `|`
+# and a leading `.` only: "FAIL Bash `yq 'to_entries[].env' values.yaml` runs to_entries[].env".
+seed("k[1]/secrets.yaml")
+RUNS += [(B, "yq 'select(.kind == \"Deployment\").spec.env' deploy.yaml"), (B, "yq 'to_entries[].env' values.yaml")]
+REFUSED += [(B, "yq e 'k[1]/secrets.yaml'")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

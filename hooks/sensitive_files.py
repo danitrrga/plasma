@@ -297,8 +297,8 @@ def stage(words, cwd, values, windows, depth):
         elif a.startswith("-"):
             if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)
-        elif pattern or verb == "yq" and bad(a) and (any(map(os.path.isfile, glob.iglob(full(a, cwd))))  # yq's own rule: a file there is a file
-                                                     or not re.search(r"\||(^|\s)\.(?!\.?/)", a)):  # else yq takes a file with no expression before it
+        elif pattern or verb == "yq" and bad(a) and (any(map(os.path.isfile, [full(a, cwd), *glob.iglob(full(a, cwd))]))  # yq's own rule: a file there is a file
+                                                     or not re.search(r"[|()\[\]]|(^|\s)\.(?!\.?/)", a)):  # else yq takes a file with no expression before it
             files.append(a)
         else:
             pattern = True
