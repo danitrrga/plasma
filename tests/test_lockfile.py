@@ -203,6 +203,17 @@ want("... but not over a lock that cannot be read", versions()[0], 1)
 put(lockfile.path(), "{}")
 put(toolchain.MANIFEST, "{")
 want("... nor over a list that cannot be read", versions()[0], 1)
+# Nor is a lock that pins something a whole table without the list. Red before:
+# "a refused list beside a lock that pins: (exit, says why, a table) = (0, False, True), want (1, True, False)"
+# "an unreadable lock beside a good list: (exit, a table) = (0, True), want (1, False)"
+put(lockfile.path(), lockfile.dumps({"mcp": {"pkg": "1.0.0"}}))
+put(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "1.0.0"}], "pip": []}))  # no `why`: refused
+code, out = versions()
+want("a refused list beside a lock that pins: (exit, says why, a table)", (code, "! config/toolchain.json" in out, "pkg 1.0.0" in out), (1, True, False))
+put(lockfile.path(), "{")
+put(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "1.0.0", "why": "w"}], "pip": []}))
+code, out = versions()
+want("an unreadable lock beside a good list: (exit, a table)", (code, "node 1.0.0" in out), (1, False))
 os.remove(toolchain.MANIFEST)
 toolchain.MANIFEST = real_manifest
 put(lockfile.path(), lockfile.dumps({"mcp": {}, "plugins": {}, "skills": {}}))

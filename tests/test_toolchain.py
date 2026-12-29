@@ -266,6 +266,36 @@ def server_program_case():
     return bad
 
 
+def path_search_case():
+    """PATH is searched only for a program that npm put in the install's folder: the search is the dear part, and this runs at every session
+    start. Red before: "lost program, PATH searched for = (('toy-mcp', ...), ['far-mcp', 'toy-mcp']), want (('toy-mcp', ...), ['toy-mcp'])"."""
+    tmp = sandbox.mkdtemp("toolchain-search-")
+    install, stack = os.path.join(tmp, "install"), os.path.join(tmp, "stack")
+    os.makedirs(os.path.join(install, "bin"))
+    open(os.path.join(install, "bin", "toy-mcp"), "w").close()
+    os.makedirs(os.path.join(stack, "config"))
+    with open(os.path.join(stack, "config", "mcp-registry.json"), "w", encoding="utf-8") as fh:
+        json.dump({"servers": {"far": {"command": "far-mcp"}, "toy": {"command": "toy-mcp"}}}, fh)
+    searched, keep = [], lib.STACK
+    lib.STACK = stack
+    try:
+        got = (toolchain.lost_program(install, searched.append), searched)  # append answers None: on no PATH folder
+    finally:
+        lib.STACK = keep
+    expected = (("toy-mcp", os.path.join(install, "bin")), ["toy-mcp"])
+    return [] if got == expected else ["lost program, PATH searched for = %r, want %r" % (got, expected)]
+
+
+def utf8_case():
+    """What mise and git print is read as UTF-8, whatever the code page of the system is (a home folder with a non-ASCII name), and a byte
+    that is none does not stop the command. Red before: "tool_run of UTF-8 bytes = 'UnicodeDecodeError: invalid start byte'"."""
+    try:
+        got = toolchain.tool_run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'Jos\\xc3\\xa9 \\x81')"], 60)[:2]
+    except UnicodeDecodeError as e:
+        got = "UnicodeDecodeError: %s" % e.reason
+    return [] if got == (0, "Jos\u00e9 \ufffd") else ["tool_run of UTF-8 bytes = %s" % ascii(got)]
+
+
 def empty_list_case():
     """A manifest that pins nothing (only a note, as `plasma plugin remove` leaves it) is a SKIP `NOT RUN, NOT ARMED` with exit 0, as no
     file is. What a mise file of plasma's still pins from before is a FAIL that --fix mends. Seen failing first: "a list with only a note = ('FAIL',
@@ -324,7 +354,8 @@ def toy_settings(tmp, agy=False):
 toy_settings(sandbox.mkdtemp("toolchain-settings-"))
 windows_interpreter_case()
 windows_case()
-failures = named_python_case() + pip_folder_case() + nothing_to_ask_case() + pip_command_case() + server_program_case() + empty_list_case()
+failures = (named_python_case() + pip_folder_case() + nothing_to_ask_case() + pip_command_case() + server_program_case() + path_search_case()
+            + utf8_case() + empty_list_case())
 if sys.platform == "win32":
     for msg in failures:
         print("FAIL", msg)
