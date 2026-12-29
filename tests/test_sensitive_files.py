@@ -201,6 +201,14 @@ REFUSED += [(B, c) for c in (
     "yq eval -P .mcp.json", "yq eval -o=json .mcp.json", "yq e .credentials.json", "yq e .codex/config.toml", "yq e .docker/config.json", "yq .mcp.json", "yq e .mcp*")]
 # The bare `.env` too, where the file is there. Negative control: "FAIL Bash `yq e .env` is refused None".
 REFUSED += [(B, c) for c in ("yq e .env", "yq eval -p=props -o=json .env", "yq e '.env' values.yaml", "cat values.yaml | yq '.env'")]
+# The names of a `find` may stand in escaped brackets, which are no end of a command. Negative control, the hook that split the line there:
+# "FAIL Bash `find . \( -name .env -o -name .env.local \) -exec cat {} +` is refused None".
+REFUSED += [(B, c) for c in (
+    "find . \\( -name .env -o -name .env.local \\) -exec cat {} +", "find . \\( -name .env -o -name .env.local \\) | xargs cat",
+    "find . -type f \\( -name '*.py' -o -name .env \\) -exec grep KEY {} +", "find . '(' -name .env -o -name x \")\" -exec cat {} +",
+    "echo \"$(find . \\( -name .env \\) -exec cat {} +)\"", "find . \\( -name .env \\)| xargs cat")]
+RUNS +=[(B, c) for c in (
+    "find . \\( -name '*.py' -o -name '*.md' \\) -exec cat {} +", "find . \\( -name '*.py' -o -name '*.md' \\) | xargs cat", "grep '\\(a\\)' README.md")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
