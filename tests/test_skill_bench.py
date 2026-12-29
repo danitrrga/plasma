@@ -513,6 +513,41 @@ def test_no_task_is_a_failure():
         want("a selector that matches none", got, "! no task matches")
 
 
+def test_grading_leaves_no_temp_folder():
+    """What an oracle makes in a temp dir leaves with the grading, for a run as for a validate. Red before the change: "the
+    oracle's temp folder is left behind = True, want False"."""
+    with toy() as t:
+        task, repo = os.path.join(t.tmp, "task"), os.path.join(t.tmp, "repo")
+        os.makedirs(repo)
+        put(os.path.join(task, "oracle.py"), "import tempfile\n\ndef check(repo, message):\n"
+            "    return [{'id': 'c', 'passed': True, 'evidence': tempfile.mkdtemp()}]\n")
+        res, err = skill_bench.run_oracle(task, repo, "", 60)
+        made = res[0]["evidence"] if res else None
+        want("grading: no error", err, None)
+        want("the oracle's temp folder is left behind", bool(made) and os.path.exists(made), False)
+        if made:
+            shutil.rmtree(made, ignore_errors=True)
+
+
+def test_an_error_of_a_later_run_is_told():
+    """The ideal diff is graded three times and an error of any of them is reported. Red before the change: "problems of a
+    project task = [], want ['ideal: setup failed (npm ci)']"."""
+    with toy() as t:
+        td = os.path.join(t.bench, "tasks", "own")
+        put(os.path.join(td, "task.json"), json.dumps(
+            {"id": "own", "field": "f", "concept": "c", "difficulty": 1, "prompt": "do it", "source": {"kind": "project"},
+             "message_required": False, "base": {}, "checks": [{"id": "c", "cmd": "make check", "before": "fail"}]}))
+        put(os.path.join(td, "ideal", "solution.patch"), "")
+        ideal = iter([([{"id": "c", "passed": True}], None), (None, "setup failed (npm ci)"), ([{"id": "c", "passed": True}], None)])
+
+        def verdict(task_dir, patch_rel, message, timeout):
+            return next(ideal) if patch_rel else ([{"id": "c", "passed": False}], None)
+
+        with patched(skill_bench, "verdict", verdict):
+            bad, _ = skill_bench.validate_project(t.bench, "own", {"c": {"field": "f"}}, 1)
+        want("problems of a project task", bad, ["ideal: setup failed (npm ci)"])
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
