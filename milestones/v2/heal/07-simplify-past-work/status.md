@@ -3,15 +3,17 @@
 ## Now
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
-Next steps, in this order, after the installation of the engine:
-1. `13-update-waits-for-new-releases`: pull request 617 at 308eb9d4, reviewed and its fix is in. Next: a round with two small fixes, then `apex wave close`.
-2. `17-accents-and-line-ends`: pull request 623 at e9394d64, critical. Next: `apex wave close`.
-3. `20-adapters-say-it-once`: pull request 624 at d80e1cf3. Next: one round that keeps an old copy, then `apex wave close`.
-4. Then the parts `18`, `19`, `21`, `14`, `22`, `23`, `26`, and after them `24`, `25`, `27` to `30`. `30` after 617 and `28`, `24` after `22`, `25` after `23`.
+Next steps, in this order:
+1. `13-update-waits-for-new-releases`: pull request 617, in its closing review. Gemini has read it on its own at bea80121 and found nothing; its seat goes into the record by hand.
+2. `17-accents-and-line-ends`: pull request 623, critical, in its closing review.
+3. A gap between runs after both, in which the engine is installed.
+4. `19-hooks-read-the-shell`: being built.
+5. Then the parts `18`, `21`, `14`, `22`, `23`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after 617 and `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `20-adapters-say-it-once`: pull request 624, merged as d56fe0b9. The three adapter files are about 130 lines shorter.
 - `16-one-read-per-run`: pull request 621, merged as 6f6e9a7c. A sync of one project takes 0.6 s in place of 1.9, one of all projects 2.8 in place of 7, with the same output.
 - `01-apex-pin`: pull request 618, merged as 399cce44. The review gate runs Apex 9293dfac.
 - `09`: pull request 613, merged as cb07c1af. The consent window reads a command in one scan and opens for more spellings.
