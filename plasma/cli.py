@@ -2227,8 +2227,9 @@ def run_script(script, argv, env, world):
     return code or 0
 
 
-def run_steps(command, steps, apply, scope):
-    """`plasma <command>`: each of `steps` as its script, in order, one run at a time. Returns 1 when a step failed."""
+def run_steps(command, steps, apply, scope, reads=contextlib.nullcontext):
+    """`plasma <command>`: each of `steps` as its script, in order, one run at a time. Returns 1 when a step failed.
+    `reads` is opened once the lock is held, so what it keeps (plugins.one_run) was read under the lock."""
     failed = []
     log = None
     world = worlds.World()
@@ -2236,7 +2237,7 @@ def run_steps(command, steps, apply, scope):
         fd, log = tempfile.mkstemp(prefix="plasma-writes-")
         os.close(fd)
     try:
-        with lib.lock() if apply else contextlib.nullcontext():
+        with lib.lock() if apply else contextlib.nullcontext(), reads():
             for name, script, apply_flag, extra in steps:
                 flag = apply_flag if apply else None
                 print("== plasma: %s ==" % name, flush=True)
@@ -2258,7 +2259,6 @@ def run_steps(command, steps, apply, scope):
     return 1 if failed else 0
 
 
-@plugins.one_run()
 def cmd_sync(a):
     """plasma sync [NAME | --all] [--apply]. A NAME no project has is refused here, before any generator runs: only some
     generators refuse a name they do not know, so without this a misspelling would run the others for nothing.
@@ -2270,7 +2270,8 @@ def cmd_sync(a):
         return 2
     if a.project:
         skipped = []
-        known = lib.projects(skipped)
+        with plugins.one_run():
+            known = lib.projects(skipped)
         if a.project not in known:
             print("! plasma sync: " + lib.no_project(a.project, known, skipped))
             return 1
@@ -2278,7 +2279,7 @@ def cmd_sync(a):
     # once in each generator.
     skills.with_defaults({}, lib.settings().get("skill_keep"))
     steps = [("system doc migration", "scripts/sync/sync_system_doc.py", "--apply", ["--migrate"])] if getattr(a, "migrate", False) else SYNC
-    return run_steps("sync", steps, a.apply, (["--project", a.project] if a.project else []) + (["--all"] if a.all else []))
+    return run_steps("sync", steps, a.apply, (["--project", a.project] if a.project else []) + (["--all"] if a.all else []), plugins.one_run)
 
 
 def cmd_prune(a):
