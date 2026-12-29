@@ -116,7 +116,8 @@ def worker_role(cwd):
     if not isinstance(cwd, str) or not os.path.isdir(cwd):
         return None
     try:
-        r = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=cwd, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=cwd, capture_output=True, encoding="utf-8",
+                           errors="surrogateescape", timeout=10)  # git prints a path as UTF-8 on every system
         if r.returncode != 0:
             return None
         with open(os.path.join(r.stdout.strip(), "apex-worker.json"), encoding="utf-8") as fh:

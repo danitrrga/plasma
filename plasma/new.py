@@ -81,7 +81,7 @@ def write_file(undo, folder, filename, text):
 
 def git_init(folder):
     try:
-        subprocess.run(["git", "-C", folder, "init", "-q"], check=True, capture_output=True, text=True, env=lib.git_env())
+        subprocess.run(["git", "-C", folder, "init", "-q"], check=True, capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     except FileNotFoundError:
         raise OSError("git init failed: git is not on PATH")
     except subprocess.CalledProcessError as e:

@@ -188,41 +188,41 @@ class Run:
         if not self.apply:
             return
         for path, f in files.items():
-            if f["kind"] == "tree":
-                if os.path.islink(path):  # a link to a directory goes as a link, its target stays
-                    lib.unlink(path)
-                    self.changes.append(("unlink", path))
-                elif os.path.isdir(path):
-                    try:
+            try:
+                if f["kind"] == "tree":
+                    if os.path.islink(path):  # a link to a directory goes as a link, its target stays
+                        lib.unlink(path)
+                        self.changes.append(("unlink", path))
+                    elif os.path.isdir(path):
                         lib.check_store_write(path, link=False)
                         shutil.rmtree(path)
-                    except OSError as e:
-                        self.fail("%s could not be removed (%s)" % (lib.short(path), e))
-                        continue
-                    lib.record("rmtree", path)
-                    self.changes.append(("rmtree", path))
-                continue
-            if f["kind"] != "delete" and (f["doc"] is None or (lib.dumps(f["doc"]) if f["kind"] == "json" else f["doc"]) == f["was"]):
-                continue  # not changed by this run
-            # Left empty by this run: a settings.local.json or ~/.codex/hooks.json at {}, a text file with nothing in it.
-            emptied = (f["doc"] == {} and (path.endswith(os.sep + SLP) or path == CODEX_HOOKS or path in AGY_EMPTY_FILES
-                                           or path.endswith(AGY_MCP_TAIL)) if f["kind"] == "json"
-                       else f["kind"] == "text" and not f["doc"].strip())
-            if f["kind"] == "delete" or (emptied and not os.path.islink(path)):  # an emptied link is written through
-                if os.path.lexists(path):
-                    lib.unlink(path)
-                    self.changes.append(("unlink", path))
-                continue
-            if f["kind"] == "json":
-                if path == CLAUDE_JSON and os.path.exists(path) and os.stat(path).st_mtime_ns != f["mtime"]:
-                    # Every open Claude Code session writes this file too (mcp.ClaudeJson.commit's rule).
-                    self.fail("%s changed by another process while uninstalling; not written, run it again" % lib.short(path))
-                    self.unwritten.add(path)
+                        lib.record("rmtree", path)
+                        self.changes.append(("rmtree", path))
                     continue
-                lib.write_json(path, f["doc"], mode="keep")
-            else:
-                lib.write_text(path, f["doc"], mode="keep")
-            self.changes.append(("wrote", path))
+                if f["kind"] != "delete" and (f["doc"] is None or (lib.dumps(f["doc"]) if f["kind"] == "json" else f["doc"]) == f["was"]):
+                    continue  # not changed by this run
+                # Left empty by this run: a settings.local.json or ~/.codex/hooks.json at {}, a text file with nothing in it.
+                emptied = (f["doc"] == {} and (path.endswith(os.sep + SLP) or path == CODEX_HOOKS or path in AGY_EMPTY_FILES
+                                               or path.endswith(AGY_MCP_TAIL)) if f["kind"] == "json"
+                           else f["kind"] == "text" and not f["doc"].strip())
+                if f["kind"] == "delete" or (emptied and not os.path.islink(path)):  # an emptied link is written through
+                    if os.path.lexists(path):
+                        lib.unlink(path)
+                        self.changes.append(("unlink", path))
+                    continue
+                if f["kind"] == "json":
+                    if path == CLAUDE_JSON and os.path.exists(path) and os.stat(path).st_mtime_ns != f["mtime"]:
+                        # Every open Claude Code session writes this file too (mcp.ClaudeJson.commit's rule).
+                        self.fail("%s changed by another process while uninstalling; not written, run it again" % lib.short(path))
+                        self.unwritten.add(path)
+                        continue
+                    lib.write_json(path, f["doc"], mode="keep")
+                else:
+                    lib.write_text(path, f["doc"], mode="keep")
+                self.changes.append(("wrote", path))
+            except OSError as e:  # one refused file is a '!' line, and the others are still done
+                self.fail("%s could not be %s (%s)" % (lib.short(path), "removed" if f["kind"] in ("tree", "delete") else "written", e))
+                self.unwritten.add(path)
 
 
 class Scope:
@@ -302,7 +302,8 @@ class Scope:
                 # An ignore line in a repository's .git/info/exclude: the owner's, like a block (the file is shared with the repository's
                 # other projects, whose own lines stay, a nested one's included).
                 repo = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(file))))
-                named = os.path.join(repo, str(c["at"][1]).strip("/").replace("/", os.sep), "x")
+                folder = re.sub(r"\\(.)", r"\1", str(c["at"][1]))  # the line holds the folder's name escaped (lib.exclude_site)
+                named = os.path.join(repo, folder.strip("/").replace("/", os.sep), "x")
                 if c["owner"] in self.owners:
                     return (any(_inside(p, repo) for p in self.real) or self.under(file)) and not self.theirs(named)
                 # An integration's line (/.codex/, /.agents/: the owner is codex or agy): by the folder the line names, which

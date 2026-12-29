@@ -214,7 +214,7 @@ def resolve(src):
         raise Refused("the URL carries a user, a password, a query or a fragment; imports.json would record it and the stack is pushed -- "
                       "leave it out of the URL and let a git credential helper supply it")
     tmp = tempfile.mkdtemp(prefix="plasma-import-")
-    r = subprocess.run(["git", "clone", "-q", "--depth", "1", "--", src, tmp], capture_output=True, text=True, env=lib.git_env())
+    r = subprocess.run(["git", "clone", "-q", "--depth", "1", "--", src, tmp], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
     if r.returncode:
         sysutil.rmtree(tmp, ignore_errors=True)
         raise Refused("git clone %s failed: %s" % (src, r.stderr.strip() or "exit %d" % r.returncode))

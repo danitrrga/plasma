@@ -87,7 +87,7 @@ def git_worktrees(project_path):
         return []
     try:
         r = subprocess.run(["git", "-C", project_path, "worktree", "list", "--porcelain"], capture_output=True,
-                           text=True, timeout=30, env=lib.git_env())
+                           timeout=30, env=lib.git_env(), **lib.GIT_TEXT)
     except (OSError, subprocess.SubprocessError):
         return []
     if r.returncode != 0:
