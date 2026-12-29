@@ -192,6 +192,15 @@ def junction_world():
     code, out = plasma("import", src, "--group", "web", "--apply")
     check("an import of a group with a junction takes the real files only", code == 0 and sorted(digest(stack, "skills/web")) == ["skills/web/a/SKILL.md"] and
           "PRIVATE-KEY-BODY" not in json.dumps(digest(stack, "")), (code, out, digest(stack, "")))
+    # skills/ itself as a junction: refused as a symbolic link is (the real skills/ above is the neighbour that passes).
+    # Red on Windows: "a skills/ that is a junction is refused -- (0, 'added: skills/web/SKILL.md\n', ...)".
+    whole = os.path.join(TOY, "src-skills-junction")
+    put(whole, "config/mcp-registry.json", registry({}))
+    put(outside, "web/SKILL.md", "from behind the skills link\n")
+    make_dirlink(os.path.join(whole, "skills"), outside)
+    stack = fresh_stack("plasma-junction2")
+    code, out = plasma("import", whole, "--group", "web", "--apply")
+    check("a skills/ that is a junction is refused", code == 1 and "behind a link" in out and digest(stack, "") == {}, (code, out, digest(stack, "")))
 
 
 def all_text(root):

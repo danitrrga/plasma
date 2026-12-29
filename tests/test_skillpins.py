@@ -24,9 +24,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 import sandbox  # noqa: E402
 from plasma import lib, lockfile, skillpins, toolchain  # noqa: E402
 
-if sys.platform == "win32":  # Red before with sys.platform "darwin": "NOT RUN, NOT ARMED: skill pins are fetched by mise, ...", exit 77
-    sandbox.not_run("the suite drives a fake mise as a shell script on PATH, which Windows does not start")
-
 failures = []
 
 
@@ -53,6 +50,57 @@ top = sandbox.mkdtemp("skillpins-test-")
 root, home, src, bindir = (os.path.join(top, d) for d in ("plasma", "home", "archive", "bin"))
 lib.ROOT, lib.HOME, lib.STACK, toolchain.MANIFEST = root, home, root, os.path.join(root, "config", "toolchain.json")  # root holds config/ and skills/: the toy stack
 lib.may_write = lambda: (True, "")
+
+
+def tree(base):
+    return {os.path.relpath(os.path.join(d, f), base): get(os.path.join(d, f)) for d, _, fs in os.walk(base) for f in fs}
+
+
+def written(label, before, after):
+    """write() turns a folder holding `before` into one holding `after` ({relative path: bytes}), with no empty folder left."""
+    dest = os.path.join(sandbox.mkdtemp("skillpins-write-"), "s")
+    for rel, data in before.items():
+        put(os.path.join(dest, rel), data)
+    try:
+        skillpins.write(dest, after, dict(before), {})
+    except OSError as e:
+        failures.append("%s: %s" % (label, type(e).__name__))
+        return
+    want(label, tree(dest), after)
+    want(label + ": no empty folder left", [d for d, ds, fs in os.walk(dest) if not ds and not fs], [])
+
+
+# Red: "a rename that changes only case keeps the file = {}" (Windows); "a file that became a folder: FileExistsError"; "a folder that
+# became a file: IsADirectoryError"; "a write cut short has written the NOTICE.md first = b'old\n'".
+written("a rename that changes only case keeps the file", {"ref.md": b"a\n"}, {"Ref.md": b"a\n"})
+written("a file that became a folder", {"x": b"a\n"}, {os.path.join("x", "y"): b"b\n"})
+written("a folder that became a file", {os.path.join("x", "y", "z"): b"a\n"}, {"x": b"b\n"})
+# a write that is cut short has already recorded the pin's folders, or the next run would take a new one for the owner's
+cut = os.path.join(sandbox.mkdtemp("skillpins-cut-"), "s")
+put(os.path.join(cut, "NOTICE.md"), "old\n")
+check_write = lib.check_store_write
+
+
+def fail_on_new(path):
+    if path.endswith("SKILL.md"):
+        raise OSError("disk full")
+
+
+lib.check_store_write = fail_on_new
+try:
+    skillpins.write(cut, {os.path.join("new", "SKILL.md"): b"n\n", "NOTICE.md": b"new record\n"}, {"NOTICE.md": b"old\n"}, {})
+except OSError:
+    pass
+lib.check_store_write = check_write
+want("a write cut short has written the NOTICE.md first", get(os.path.join(cut, "NOTICE.md")), b"new record\n")
+
+if sys.platform == "win32":  # Red before with sys.platform "darwin": "NOT RUN, NOT ARMED: skill pins are fetched by mise, ...", exit 77
+    for msg in failures:
+        print("FAIL", msg)
+    if failures:
+        sys.exit(1)
+    sandbox.not_run("the rest of the suite drives a fake mise as a shell script on PATH, which Windows does not start")
+
 SHA = "c0ffee" + "0" * 34
 TOOL = "http:toy-skills"
 # the archive as mise unpacks it: one skill with a binary file in it, a second skill, and the licence
@@ -80,10 +128,6 @@ def run(apply=False):
     with contextlib.redirect_stdout(out):
         code = skillpins.main(["--apply"] if apply else [])
     return code, out.getvalue()
-
-
-def tree(base):
-    return {os.path.relpath(os.path.join(d, f), base): get(os.path.join(d, f)) for d, _, fs in os.walk(base) for f in fs}
 
 
 DEST = os.path.join(root, "skills", "alpha")
@@ -198,6 +242,36 @@ want("plasma lock reads the group's NOTICE.md as one pin", (lockfile.skills(prob
 put(os.path.join(GDEST, "alpha", "junk.md"), "not upstream\n")
 code, out = run(apply=True)
 want("group pin: a drifted file of a skill is restored, the extra one removed", (os.path.exists(os.path.join(GDEST, "alpha", "junk.md")), os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (False, True))
+
+# the group's NOTICE.md names what the pin put there, so a folder the owner made under a name the archive now holds too is theirs
+# Red: "NOTICE.md names the pin's folders = False"; "refused with a ! line naming it = (0, False)"; "the folder is as it was =
+# {'SKILL.md': b'upstream gamma\n'}"; "a skill upstream dropped leaves the group = (0, True, True)".
+want("group pin: NOTICE.md names the pin's folders", "\nFolders of the pin marketing-suite: alpha, beta, tools\n" in get(os.path.join(GDEST, "NOTICE.md")).decode(), True)
+manifest([GROUP])
+put(os.path.join(src, "skills", "eng", "gamma", "SKILL.md"), "upstream gamma\n")
+put(os.path.join(GDEST, "gamma", "SKILL.md"), "the owner's gamma\n")
+put(os.path.join(GDEST, "gamma", "notes.md"), "the owner's notes\n")
+code, out = run(apply=True)
+want("a name of the owner's that the archive takes: refused with a ! line naming it", (code, out.startswith("! marketing-suite: ") and "gamma" in out), (1, True))
+want("a name of the owner's that the archive takes: the folder is as it was", tree(os.path.join(GDEST, "gamma")),
+     {"SKILL.md": b"the owner's gamma\n", "notes.md": b"the owner's notes\n"})
+shutil.rmtree(os.path.join(GDEST, "gamma"))
+code, out = run(apply=True)
+want("the name freed: the new skill of the suite arrives", (code, get(os.path.join(GDEST, "gamma", "SKILL.md"))), (0, b"upstream gamma\n"))
+# upstream drops a skill: the folder the pin put there goes, the owner's stays
+shutil.rmtree(os.path.join(src, "skills", "eng", "gamma"))
+code, out = run(apply=True)
+want("a skill upstream dropped leaves the group, the owner's own stays",
+     (code, os.path.exists(os.path.join(GDEST, "gamma")), os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (0, False, True))
+# the harmless neighbours: a NOTICE.md with no folder line, or with another pin's line, claims nothing and refuses nothing
+for label, line in (("no folder line", ""), ("another pin's line", "Folders of the pin other: mine\n")):
+    notice = get(os.path.join(GDEST, "NOTICE.md")).decode()
+    put(os.path.join(GDEST, "NOTICE.md"), notice.replace("Folders of the pin marketing-suite: alpha, beta, tools\n", line).encode())
+    put(os.path.join(GDEST, "alpha", "SKILL.md"), "drifted\n")
+    code, out = run(apply=True)
+    want("a NOTICE.md with %s: the pin's copy is restored, nothing else goes" % label,
+         (code, get(os.path.join(GDEST, "alpha", "SKILL.md")) == get(os.path.join(src, "skills", "eng", "alpha", "SKILL.md")),
+          os.path.exists(os.path.join(GDEST, "mine", "SKILL.md"))), (0, True, True))
 manifest([dict(GROUP, group="../outside")])
 want("a group that leaves skills/ is refused", "group" in (skillpins.entries()[1] or ""), True)
 manifest([dict(GROUP, **{"with": ["../outside"]})])
