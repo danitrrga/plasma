@@ -441,18 +441,17 @@ def _pull_request(branch, remote, paths, cmd, say):
         raise Unsaved("the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first")
     head, ref, name = _rev("HEAD"), _rev(REF), _memory().get("branch")
     there = name and (_git("ls-remote", remote, "refs/heads/" + name).split() or [None])[0]
-    gh, prs, trouble = sysutil.which("gh"), [], None
-    if not gh:
-        trouble = "gh is not on PATH"
-    elif name:
+    gh, prs = sysutil.which("gh"), []
+    if not gh:  # nothing is pushed without a pull request to show for it
+        raise Unsaved("%s: gh is not on PATH, and a protected stack is saved by a pull request" % _names(paths))
+    if name:
         r = _run([gh, "pr", "list", "--head", name, "--state", "all", "--json", "url,state"], lib.STACK)
         if r.returncode:
-            trouble = "gh said %s" % _said(r)
-        else:
-            prs = json.loads(r.stdout or b"[]")
+            raise Unsaved("%s: gh said %s" % (_names(paths), _said(r)))
+        prs = json.loads(r.stdout or b"[]")
     opened = next((p["url"] for p in prs if p["state"] == "OPEN"), None)
-    # On top of the branch only where plasma left it, and only while its pull request is open or it never got one.
-    parent = ref if ref and there == ref and (opened or not prs) else head
+    # On top of the branch only where plasma left it, and only while its pull request is open.
+    parent = ref if ref and there == ref and opened else head
     held = _tree(head)
     if parent == head:  # a new branch: what the last one held and the disk still holds goes along, or it would be left behind
         paths = sorted(set(paths) | set(state()[1]))
@@ -477,20 +476,17 @@ def _pull_request(branch, remote, paths, cmd, say):
     r = _try("push", "-q", remote, "%s:refs/heads/%s" % (commit, name))
     if r.returncode:
         raise Unsaved("%s: push failed: %s" % (_names(paths), _said(r)))
-    _git("update-ref", REF, commit)
-    _remember(branch=name)
-    if not opened and not trouble:
+    if not opened:
         r = _run([gh, "pr", "create", "--base", default, "--head", name, "--title", "plasma: saved changes of the stack",
                   "--body", "Written by plasma commands on one machine. Merge it to keep them."], lib.STACK)
         if r.returncode:
-            trouble = "gh said %s" % _said(r)
-        else:
-            opened = os.fsdecode(r.stdout).strip().splitlines()[-1]
-    if opened and not _try("diff", "--quiet", _git("merge-base", commit, "HEAD").strip(), commit).returncode:
+            raise Unsaved("%s: pushed to branch %s, but no pull request: gh said %s" % (_names(paths), name, _said(r)))
+        opened = os.fsdecode(r.stdout).strip().splitlines()[-1]
+    _git("update-ref", REF, commit)  # only now is it waiting somewhere the person can merge it
+    _remember(branch=name)
+    if not _try("diff", "--quiet", _git("merge-base", commit, "HEAD").strip(), commit).returncode:
         return "saved  %s in pull request %s (it changes nothing now: close it)" % (_names(paths), opened)
-    if opened:
-        return "saved  %s in pull request %s (merge it)" % (_names(paths), opened)
-    return "saved  %s on branch %s (%s: open its pull request yourself)" % (_names(paths), name, trouble)
+    return "saved  %s in pull request %s (merge it)" % (_names(paths), opened)
 
 
 def row():

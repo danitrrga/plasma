@@ -359,21 +359,11 @@ run({"config/a.json": "1\n2\n3\n4\nmine\n"})
 w.merge()
 check("behind the upstream: both changes are in master", w.shows("master", "config/a.json"), "theirs\n2\n3\n4\nmine\n")
 
-# a protected stack on another branch; no gh
+# a protected stack on another branch
 w = World(protected=True)
 git(w.stack, "checkout", "-q", "-b", "side")
 code, out = run({"config/b.json": "2\n"})
 check("protected, another branch", (out, w.branch()), ("! not saved: the stack is on side, not on its default branch master", None))
-w = World(protected=True)
-tools(gh=False)
-code, out = run({"config/b.json": "2\n"})
-check("no gh: the branch is pushed and said so", (out, w.shows(w.branch(), "config/b.json")),
-      ("saved  config/b.json on branch %s (gh is not on PATH: open its pull request yourself)" % w.branch(), "2\n"))
-code, out = run({"config/a.json": "2\n"})
-check("no gh: a second save goes on top of the first", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json")),
-      ("2\n", "2\n"))
-tools()
-
 # which commands save, and a child of one does not
 def ns(cmd, **kw):
     return argparse.Namespace(cmd=cmd, **kw)
@@ -814,6 +804,35 @@ check("S7: calls that only look", [saves(a) for a in looks], [False] * len(looks
 check("S7: cli does not import the module by itself", subprocess.run(
     [sys.executable, "-c", "import sys; sys.path.insert(0, %r); from plasma import cli; print('plasma.stacksave' in sys.modules)" % sandbox.PLASMA],
     capture_output=True, text=True).stdout.strip(), "False")
+
+# S2: a protected stack is saved with gh or not at all.
+def doc_(**change):
+    with open(PRS) as f:
+        doc = json.load(f)
+    doc.update(change)
+    with open(PRS, "w") as f:
+        json.dump(doc, f)
+
+
+w = World(protected=True)
+tools(gh=False)
+code, out = run({"config/b.json": "2\n"}, code=3)
+tools()
+check("S2: no gh", (code, out, w.branches()), (3, "! not saved: config/b.json: gh is not on PATH, and a protected stack is saved by a pull request", []))
+w = World(protected=True)
+run({"config/a.json": "new\n"})
+pushed_to = git(w.remote, "rev-parse", w.branch())
+doc_(fail="list")
+code, out = run({"config/b.json": "2\n"})
+check("S2: gh fails", (out, git(w.remote, "rev-parse", w.branch())), ("! not saved: config/b.json: gh said gh: HTTP 403: rate limit", pushed_to))
+w = World(protected=True)
+doc_(fail="create")
+code, out = run({"config/b.json": "2\n"})
+check("S2: gh pr create fails after the push", (out.startswith("! not saved: config/b.json: pushed to branch plasma-saved/"),
+      out.endswith("but no pull request: gh said gh: HTTP 403: rate limit"), row()[0]), (True, True, "WARN"))
+doc_(fail=None)
+code, out = run({"config/a.json": "2\n"})
+check("S2: the next save opens one", (len(w.prs()), w.shows(w.branch(), "config/b.json"), w.shows(w.branch(), "config/a.json")), (1, "2\n", "2\n"))
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))
