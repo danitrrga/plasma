@@ -1559,7 +1559,7 @@ def long_paths_row():
         return lib.Result("PASS", "long paths", "%s has no %d-character path limit" % (sys.platform, MAX_PATH))
     looked, near = 0, []
     for root in long_path_roots():
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, **lib.GIT_TEXT)
         files = [f for f in r.stdout.split("\0") if f] if r.returncode == 0 else []
         if not files:
             continue
@@ -2426,8 +2426,7 @@ def cmd_doctor(a):
             except Exception as e:  # a check that cannot run is a failure, and must not hide the rest
                 res = lib.Result("FAIL", name, "%s: %s" % (type(e).__name__, e))
             # A callable gives one result, or a list of them (one line per guarded project).
-            results += pointed(name, [r if r.level == "PASS" or not fix or r.detail.startswith(NOT_ARMED)
-                                      else r._replace(detail="%s -- %s" % (r.detail, fix))
+            results += pointed(name, [r._replace(detail="%s -- %s" % (r.detail, fix)) if fix and r.level in ("WARN", "FAIL") else r
                                       for r in (res if isinstance(res, list) else [res])])
             continue
         r = lib.run(cmd, capture=True)

@@ -18,7 +18,7 @@ import tempfile
 import time
 import urllib.parse
 
-from . import adapters, sysutil
+from . import adapters, gitblock, sysutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.expanduser("~")
@@ -46,6 +46,12 @@ LINUX_ONLY_INTEGRATIONS = ("consent",)
 # The registry servers an integration means: a project's `servers` entry of one is left out while the integration is off
 # (mcp.runnable). None today; the table stays for the next integration that brings a server.
 INTEGRATION_SERVERS = {}
+
+# A path may hold a letter the encoding of a pipe has none for (cp1252 on Windows): it is printed as an escape, never a traceback.
+# Here because bin/plasma and every generator import this module.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):  # not None (pythonw), and not a caller's StringIO
+        _stream.reconfigure(errors="backslashreplace")
 
 
 def stack_dir(*parts):
@@ -115,17 +121,6 @@ def on(name):
     """Whether the integration `name` is on on this machine: switched on (switched_on) and, for one of
     LINUX_ONLY_INTEGRATIONS, this is Linux."""
     return switched_on(name) and (sysutil.LINUX or name not in LINUX_ONLY_INTEGRATIONS)
-
-
-def common_skills_for(fn, skill_keep):
-    """The common skills the project file `fn` (NAME.claude.json) keeps, read from a skill_keep table: skill_keep.common_skills
-    less its common_opt_out row, none for a project in common_exclude. What skills.resolve_lists unions into a trimmed project,
-    and what a project gets as its `skills_keep` when `plugins_keep` is written into a file that has none (an empty allowlist
-    with trimming on would switch every global skill off, see skills.write_settings_local)."""
-    if fn in (skill_keep.get("common_exclude") or []):
-        return []
-    out = (skill_keep.get("common_opt_out") or {}).get(fn) or []
-    return [n for n in (skill_keep.get("common_skills") or []) if n not in out]
 
 
 def codex_harness():
@@ -774,10 +769,10 @@ def short(path):
     return path.replace(HOME, "~")
 
 
-def dumps(data, ensure_ascii=False):
+def dumps(data):
     """The JSON text plasma compares documents in, to tell whether there is anything to write: the
     bytes write_json writes by default (two-space indent, non-ASCII kept, no trailing newline)."""
-    return json.dumps(data, ensure_ascii=ensure_ascii, indent=2)
+    return json.dumps(data, ensure_ascii=False, indent=2)
 
 
 class Unreadable(ValueError):
@@ -1010,17 +1005,12 @@ def _replace(src, dst, tries=200, pause=0.025):
     raise refused
 
 
-def _put(tmp, text, mode, fsync, check):
-    """`text` into a new `tmp` with `mode`, synced to disk when `fsync`, then shown to `check`."""
+def _put(tmp, text, mode):
+    """`text` into a new `tmp` with `mode`."""
     with open(_create(tmp, mode), "w", encoding="utf-8", newline="") as fh:  # newline="": LF stays LF on Windows
         fh.write(text)
-        if fsync:
-            fh.flush()
-            os.fsync(fh.fileno())
     if mode is not None and not sysutil.WINDOWS:
         os.chmod(tmp, mode)
-    if check is not None:
-        check(tmp)
 
 
 def holds(path, text):
@@ -1144,7 +1134,7 @@ def check_store_write(path, link=False):
                        "checkout%s, or point HOME at a sandbox (tests/sandbox.py)" % (lexical, why, " (%s)" % installed if installed else ""))
 
 
-def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
+def write_text(path, text, mode=None, backup=False):
     """`path` holds `text`, or keeps what it held: written to a temp file and renamed over it.
     Extracted from sync_agent_config.py's write_atomic() so the Codex TOML writer got
     the same crash/retry safety net as every JSON config, instead of the bare os.replace() it
@@ -1161,12 +1151,7 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
     when there is no target (rotate_secret.py's rule for credentials/, which has no .bak).
 
     `backup` keeps a once-ever `path.bak` of the first content replaced, with the stricter mode.
-    `fsync` syncs the temp file before the rename and the directory after it: old content or new
-    survives a power cut, not an empty file (rotate_secret.py's secrets.json, whose loss makes
-    every SessionStart generator exit 1). `check(tmp)` sees the written temp file before it is
-    renamed into place, and raises to refuse it (a caller that validates the file before it
-    goes live); the retries rename the same bytes without checking them again. Whatever raises, no
-    temp file is left behind: until S1 a write that raised left `path.tmp.<pid>`."""
+    Whatever raises, no temp file is left behind: until S1 a write that raised left `path.tmp.<pid>`."""
     # One policy for a `path` that is a symlink: its target is replaced and the link kept, as
     # scripts/tools/rotate_secret.py's own writer did before it came here. Replacing the link with
     # a regular file silently detaches, say, a dotfiles-managed ~/.claude.json from its
@@ -1222,7 +1207,7 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
     # with two concurrent `claude` sessions.
     temps = ["%s.tmp.%d" % (path, os.getpid())]
     try:
-        _put(temps[0], text, mode, fsync, check)
+        _put(temps[0], text, mode)
         for n in range(4):
             # WR-06: a replace that failed (e.g. cross-device) is tried again through a new temp in the SAME dir. NEVER re-open the
             # live file with "w" -- a crash mid-write truncates it and silently unwires whatever it guards (fail-OPEN) -- so the
@@ -1230,7 +1215,7 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
             try:
                 if n:
                     temps.append("%s.tmp%d.%d" % (path, n - 1, os.getpid()))
-                    _put(temps[-1], text, mode, fsync, None)
+                    _put(temps[-1], text, mode)
                 _replace(temps[-1], path)
                 break
             except OSError as e:
@@ -1241,22 +1226,15 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
     finally:
         for t in temps:  # the one renamed into place is already gone; the others are ours (pid)
             _remove(t)
-    if fsync and not sysutil.WINDOWS:  # Windows opens no directory for fsync (PermissionError); NTFS journals the rename itself
-        dfd = os.open(os.path.dirname(path), os.O_RDONLY)
-        try:
-            os.fsync(dfd)
-        finally:
-            os.close(dfd)
     record("wrote", path)
 
 
-def write_json(path, data, mode=None, backup=False, newline=False, ensure_ascii=False, check=None):
+def write_json(path, data, mode=None, backup=False, newline=False):
     """`data` as JSON through write_text: by default the bytes sync_agent_config.py's write_atomic
     wrote (dumps' form); json.dumps raises on anything it cannot serialise, before anything touches
-    disk. `newline` ends the file with one,
-    `ensure_ascii` escapes non-ASCII, for writers whose files have always had that form."""
-    text = dumps(data, ensure_ascii) + ("\n" if newline else "")
-    write_text(path, text, mode=mode, backup=backup, check=check)
+    disk. `newline` ends the file with one."""
+    text = dumps(data) + ("\n" if newline else "")
+    write_text(path, text, mode=mode, backup=backup)
 
 
 def replace_symlink(target, link):
@@ -1317,7 +1295,7 @@ def git_ignores(path, rel):
     """True when git in `path` ignores `rel` (any pattern, not just a literal line)."""
     try:
         r = subprocess.run(["git", "-C", path, "check-ignore", "-q", "--", rel],
-                           capture_output=True, text=True, timeout=20, env=git_env())
+                           capture_output=True, timeout=20, env=git_env(), **GIT_TEXT)
     except Exception:
         return False
     return r.returncode == 0
@@ -1329,26 +1307,12 @@ def git_tracks(path, sub):
     cannot answer, the answer is "tracked", and the caller touches nothing."""
     try:
         out = subprocess.run(["git", "-C", path, "ls-files", "--", sub],
-                             capture_output=True, text=True, timeout=20, env=git_env())
+                             capture_output=True, timeout=20, env=git_env(), **GIT_TEXT)
     except Exception:
         return True
     if out.returncode != 0:
         return True
     return bool(out.stdout.strip())
-
-
-def _read_gitignore(path):
-    """<path>/.gitignore's text, or None when there is none. One that cannot be read (not UTF-8,
-    a directory) raises Unreadable: whether an entry is ignored is then unknown, so the project
-    gets nothing under it. It used to abort the run before the next project."""
-    gi = os.path.join(path, ".gitignore")
-    try:
-        with open(gi, encoding="utf-8") as fh:
-            return fh.read()
-    except FileNotFoundError:
-        return None
-    except (OSError, UnicodeDecodeError) as e:
-        raise Unreadable(gi, str(e)) from e
 
 
 def _has_line(text, entry):
@@ -1359,10 +1323,12 @@ def gitignore_has(path, entry):
     """True when <path>/.gitignore already carries `entry` (or it without its trailing /). Checked
     before `git ls-files`, so the fork only happens in a project that still lacks the line (1 of 7
     when measured). A line in a .gitignore that is a symlink proves nothing: git does not read one
-    (2.55: "warning: unable to access '.gitignore': Too many levels of symbolic links")."""
-    if os.path.islink(os.path.join(path, ".gitignore")):
+    (2.55: "warning: unable to access '.gitignore': Too many levels of symbolic links"). One that cannot
+    be read raises Unreadable: whether the entry is ignored is then unknown, so the project gets nothing under it."""
+    gi = os.path.join(path, ".gitignore")
+    if os.path.islink(gi):
         return False
-    cur = _read_gitignore(path)
+    cur = read_text(gi)
     return cur is not None and _has_line(cur, entry)
 
 
@@ -1380,6 +1346,11 @@ _REPO_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "G
               "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_CEILING_DIRECTORIES")
 
 
+# How git's output is read: it prints a path as UTF-8 on every system, which the locale's encoding (cp1252 on Windows) garbles or
+# cannot decode at all. A name that is not UTF-8 keeps its bytes.
+GIT_TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
+
+
 def git_env(**extra):
     """The environment for a git that is asked about a project: the caller's, without the variables that choose the
     repository (_REPO_VARS), plus `extra`."""
@@ -1391,7 +1362,7 @@ def git_env(**extra):
 def _git_out(ppath, *args):
     """What `git -C ppath <args>` prints without its final newline, or None when git cannot answer."""
     try:
-        r = subprocess.run(["git", "-C", ppath] + list(args), capture_output=True, text=True, timeout=20, env=git_env())
+        r = subprocess.run(["git", "-C", ppath] + list(args), capture_output=True, timeout=20, env=git_env(), **GIT_TEXT)
     except Exception:
         return None
     return r.stdout.rstrip("\n") if r.returncode == 0 else None
@@ -1403,9 +1374,13 @@ def exclude_site(ppath, entry):
     worktree too (`--git-path` resolves a link before this could see it), and `--show-prefix` is where
     ppath sits in the repository, so a project that is a directory of a larger repository does not hide
     `entry` in all of it."""
-    common = _git_out(ppath, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    prefix = _git_out(ppath, "rev-parse", "--show-prefix")
-    if not common or prefix is None:
+    # one call, the prefix first: at the repository's root its line is empty, and the newline that _git_out strips is the other one's
+    prefix, _, common = (_git_out(ppath, "rev-parse", "--show-prefix", "--path-format=absolute", "--git-common-dir") or "").partition("\n")
+    if not common:
+        return None
+    try:
+        prefix.encode("utf-8")  # a folder name that is not UTF-8 goes into no text file: as if git had not answered
+    except UnicodeEncodeError:
         return None
     # normpath: git prints a Windows path with `/`, and the file is claimed (owned.json) under the one spelling the OS uses
     return os.path.normpath(os.path.join(common, "info", "exclude")), "/" + prefix + entry
@@ -1424,22 +1399,15 @@ def _exclude_entry(apply, ppath, entry):
     if os.path.islink(ex):
         return None
     try:
-        with open(ex, encoding="utf-8") as fh:
-            cur = fh.read()
-    except FileNotFoundError:
-        cur = None
-    except (OSError, UnicodeDecodeError):
+        cur = read_text(ex)
+    except Unreadable:
         return None
     if cur is not None and _has_line(cur, line):
         return ""
     if not apply:
         return " +exclude(would add %s)" % line
-    new = cur or ""
-    if new and not new.endswith("\n"):
-        new += "\n"
-    new += line + "\n"
     os.makedirs(os.path.dirname(ex), exist_ok=True)
-    write_text(ex, new, mode="keep" if cur is not None else None)
+    write_text(ex, gitblock.append(cur or "", [line]), mode="keep" if cur is not None else None)
     return " +exclude(created)" if cur is None else " +exclude"
 
 
@@ -1482,18 +1450,14 @@ def ensure_ignored(apply, ppath, entry, repo_owned):
         why = (".gitignore is a symlink, which git does not read; it" if os.path.islink(gi)
                else "repo-owned .gitignore")
         return False, " !not-git-ignored(SKIPPED: %s does not ignore %s)" % (why, entry)
-    cur = _read_gitignore(ppath)
+    cur = read_text(gi)
     if cur is not None and _has_line(cur, entry):
         return True, ""
     if not apply:
         return True, " +gitignore(would add %s)" % entry
-    new = cur or ""
-    if new and not new.endswith("\n"):
-        new += "\n"
-    new += entry + "\n"
     # Atomic now; the mode is the one the old in-place write kept (the file's own, or the umask
     # default for a new one).
-    write_text(gi, new, mode="keep" if os.path.exists(gi) else None)
+    write_text(gi, gitblock.append(cur or "", [entry]), mode="keep" if os.path.exists(gi) else None)
     return True, " +gitignore(created)" if cur is None else " +gitignore"
 
 

@@ -125,7 +125,7 @@ def _probe(cwd, plugin, env, cfg=(), docs=False):
         rel = sample % plugin if "%s" in sample else sample
         try:
             r = subprocess.run(["git", "-C", cwd] + list(cfg) + ["-c", "core.quotePath=false", "check-ignore", "-v", "--no-index", "--", rel],
-                               capture_output=True, text=True, timeout=20, env=env)
+                               capture_output=True, timeout=20, env=env, **lib.GIT_TEXT)
         except Exception:
             return None
         if r.returncode not in (0, 1):
@@ -194,7 +194,7 @@ def _global_ignore(ppath):
     ~/.config/git/ignore. Bytes None when there is no such file. Not known when git does not answer or the file cannot be read."""
     try:
         r = subprocess.run(["git", "-C", ppath, "config", "--path", "--get", "core.excludesFile"],
-                           capture_output=True, text=True, timeout=20, env=lib.git_env())
+                           capture_output=True, timeout=20, env=lib.git_env(), **lib.GIT_TEXT)
     except Exception:
         return False, None, None
     if r.returncode == 0 and r.stdout.strip():

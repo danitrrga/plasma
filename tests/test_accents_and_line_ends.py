@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""A project in a folder named with accents, and an ignore file with Windows line ends: where plasma's ignore line lands, which
+bytes change, and that printing such a path into a pipe never stops a run.
+
+Each case runs plasma.lib in a child WITHOUT PYTHONUTF8 (tests/sandbox.py sets it, which hid the fault), in a toy HOME, over a
+toy repository.
+
+Red on 4bb60b3, on Windows:
+  "FAIL Índice: the ignore line lands in the project's own info/exclude -- AttributeError: 'NoneType' object has no attribute 'rstrip'"
+  "FAIL José: the ignore line lands in the project's own info/exclude -- made beside it: ['JosÃ©']"
+  "FAIL CRLF .gitignore: one line added, every other byte as it was -- b'one\\ntwo\\n.codex/\\n'"
+  "FAIL CRLF info/exclude: one line added, every other byte as it was -- b'one\\ntwo\\n/.codex/\\n'"
+  "FAIL a letter the pipe's encoding has none for is printed, not a traceback -- UnicodeEncodeError: 'charmap' codec can't encode ..."
+The three readers of reader_cases, red before their fix, on Windows:
+  "FAIL Índice: the global ignore file is found -- AttributeError: 'NoneType' object has no attribute 'strip'"
+  "FAIL Índice: git worktree list names the folder -- AttributeError: 'NoneType' object has no attribute 'splitlines'"
+  and for José all three answered a path read as cp1252 (JosÃ©), which names no file.
+"""
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402
+
+failures = []
+
+# The child: ensure_ignored for the project argv[2], whose .gitignore the repo owns or not (argv[3]); its answer as ASCII JSON.
+CHILD = """import json, sys
+sys.path.insert(0, sys.argv[1])
+from plasma import lib
+print(json.dumps(lib.ensure_ignored(True, sys.argv[2], ".codex/", sys.argv[3] == "owned")))
+"""
+# The child of reader_cases: one expression over the repository p and its global ignore file e, as ASCII JSON.
+READER = """import json, sys
+sys.path.insert(0, sys.argv[1])
+from plasma import ignoreblock, lib, usage
+p, e = sys.argv[2], sys.argv[3]
+print(json.dumps(%s))
+"""
+
+
+def check(label, ok, detail=""):
+    if not ok:
+        failures.append(label)
+        print("FAIL %s -- %s" % (label, detail))
+
+
+def child(home, code, *args, **env):
+    e = sandbox.bare_env(home, home, **env)
+    del e["PYTHONUTF8"]
+    return subprocess.run([sys.executable, "-c", code, sandbox.PLASMA] + list(args), env=e, capture_output=True, timeout=60)
+
+
+def last_line(r):
+    return (r.stderr.decode("utf-8", "replace").strip().splitlines() or [""])[-1]
+
+
+def ignore(home, ppath, owned):
+    return child(home, CHILD, ppath, "owned" if owned else "own")
+
+
+def put(path, data):
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+def get(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return None
+
+
+def repo(base, name):
+    d = os.path.join(base, name)
+    os.makedirs(d)
+    sandbox.git(d, "init", "-q")
+    return d
+
+
+def accent_cases(home, tmp):
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "accents-" + str(len(os.listdir(tmp))))
+        ppath = repo(base, name)
+        r = ignore(home, ppath, owned=True)
+        got = get(os.path.join(ppath, ".git", "info", "exclude")) or b""
+        beside = [n for n in os.listdir(base) if n != name]
+        check("%s: the ignore line lands in the project's own info/exclude" % name,
+              r.returncode == 0 and b"/.codex/" in got.splitlines() and not beside,
+              "made beside it: %r" % beside if beside else last_line(r))
+        # a project that is a folder of a repository: the line carries the folder's name as UTF-8
+        sub = os.path.join(ppath, "Página")
+        os.makedirs(sub)
+        r = ignore(home, sub, owned=True)
+        got = get(os.path.join(ppath, ".git", "info", "exclude")) or b""
+        check("%s/Página: its line names the folder" % name,
+              r.returncode == 0 and "/Página/.codex/".encode("utf-8") in got.splitlines(), last_line(r) or repr(got[-80:]))
+
+
+def reader_cases(home, tmp):
+    """The other two readers of a path git prints: the framework ignore step (the global ignore file, and the source check-ignore
+    names) and the usage report's worktree list."""
+    for name in ("Índice", "José"):
+        ppath = repo(os.path.join(tmp, "readers-" + str(len(os.listdir(tmp)))), name)
+        excl = os.path.join(ppath, "ignore").replace("\\", "/")
+        put(excl, b"*\n")
+        sandbox.git(ppath, "config", "core.excludesFile", excl)
+        for label, expr, ok in (
+                ("the global ignore file is found", "list(ignoreblock._global_ignore(p)[1:2])",
+                 lambda got: os.path.isfile(got[0]) and os.path.samefile(got[0], excl)),
+                ("check-ignore's rule names its file",
+                 "[w.rule for w in ignoreblock._probe(p, 'apex', lib.git_env(), ['-c', 'core.excludesFile=' + e])]",
+                 lambda got: any(rule.startswith(excl + ":") for rule in got)),
+                ("git worktree list names the folder", "usage.git_worktrees(p)",
+                 lambda got: len(got) == 1 and os.path.isdir(got[0]) and os.path.samefile(got[0], ppath))):
+            r = child(home, READER % expr, ppath, excl)
+            got = json.loads(r.stdout) if r.returncode == 0 else None
+            check("%s: %s" % (name, label), got is not None and ok(got), last_line(r) or repr(got)[:200])
+
+
+def worker_role_cases(home, tmp):
+    """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
+    "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
+    "FAIL José: the worker's role is read from its git dir -- 'None'"."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from plasma import lib; "
+            "print(lib.load_module('hook', sys.argv[1] + '/hooks/ponytail_subagent.py').worker_role(sys.argv[2]))")
+    for name in ("Índice", "José"):
+        ppath = repo(os.path.join(tmp, "role-" + str(len(os.listdir(tmp)))), name)
+        put(os.path.join(ppath, ".git", "apex-worker.json"), b'{"role": "reviewer"}')
+        r = child(home, code, ppath)
+        got = r.stdout.decode("ascii", "replace").strip()
+        check("%s: the worker's role is read from its git dir" % name, got == "reviewer", last_line(r) or repr(got))
+
+
+def line_end_cases(home, tmp):
+    for label, nl in (("CRLF", b"\r\n"), ("LF", b"\n")):
+        for owned, rel, line in ((False, ".gitignore", b".codex/"), (True, os.path.join(".git", "info", "exclude"), b"/.codex/")):
+            what = "%s %s" % (label, os.path.basename(rel).replace("exclude", "info/exclude"))
+            ppath = repo(tmp, "eol-%s-%s" % (label, "owned" if owned else "own"))
+            path = os.path.join(ppath, rel)
+            for before, after in ((b"one" + nl + b"two" + nl, b"one" + nl + b"two" + nl + line + nl),
+                                  (b"one" + nl + b"two", b"one" + nl + b"two" + nl + line + nl)):
+                put(path, before)
+                r = ignore(home, ppath, owned)
+                check("%s: one line added, every other byte as it was" % what, get(path) == after,
+                      "%r %s" % (get(path), last_line(r)))
+                r = ignore(home, ppath, owned)
+                check("%s: a second run changes nothing" % what, get(path) == after and json.loads(r.stdout) == [True, ""],
+                      "%r %r" % (get(path), r.stdout))
+
+
+def pipe_cases(home):
+    # cp1252 is what a Windows pipe gets; named here so the case is the same on every system
+    code = "import sys; sys.path.insert(0, sys.argv[1]); from plasma import lib; print('\\u0141'); print('after')"
+    r = child(home, code, PYTHONIOENCODING="cp1252")
+    check("a letter the pipe's encoding has none for is printed, not a traceback",
+          r.returncode == 0 and r.stdout.split() == [b"\\u0141", b"after"], last_line(r) or repr(r.stdout))
+
+
+def main():
+    tmp = sandbox.mkdtemp("accents-")
+    home = os.path.join(tmp, "home")
+    os.makedirs(home)
+    accent_cases(home, tmp)
+    reader_cases(home, tmp)
+    worker_role_cases(home, tmp)
+    line_end_cases(home, tmp)
+    pipe_cases(home)
+    sandbox.cleanup(bool(failures))
+    print("%d failure(s)" % len(failures) if failures else "ok")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
