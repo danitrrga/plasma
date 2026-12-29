@@ -1,21 +1,20 @@
 # Status: 07-simplify-past-work
 
 ## Now
-All nine areas are reviewed and verified. At most two executors build at a time.
+All nine areas are reviewed and verified. Stopped on 29 December for a restart of the computer; no run is open and every branch is pushed. At most two workers at once.
 
-Where each part stands and its next step:
-- `11`: pull request 614, reviewed, waits for the owner.
-- `01-apex-pin`: pull request 618, reviewed, waits for the owner.
-- `09`: pull request 613, in its closing review; a second round of small fixes follows before it is ready.
-- `10` and `15`: pull request 615. Part 15 is built on the same branch and takes its place: one question to git for all three generated files. Next: one closing review of both.
-- `12-metrics-are-tested`: pull request 616, in its closing review.
-- `13-update-waits-for-new-releases`: pull request 617, in its closing review.
-- `16-one-read-per-run`: being built.
-- `17`, `19`, `20`, `21` and `14`: planned. `14` takes over the reader of `09`, so it starts when 613 is done. `18` starts when `16` is merged, since both change the same files.
-- Then the personal-data check, the benches, and the simplifications of areas 1 to 6.
-- Every part that seemed unused was weighed by what it would give if it were used: decisions for the owner, in the report.
+Next steps, in this order:
+1. `10` with `15`: pull request 615 at 3357f653, its last round is in. When its checks are green: `apex wave close` with the folder of part 15.
+2. `13-update-waits-for-new-releases`: pull request 617 at d96c1fdf, its small round is in. When its checks are green: `apex wave close`.
+3. `16-one-read-per-run`: pull request 621 at 67261742, checks green. Next: `apex wave close`.
+4. When 615 is ready: one message to the coordinator with all that waits for the owner: 613, 614, 615, 618.
+5. Then the parts `17`, `19`, `20`, `21`, `14`, `22`, `23`, `26`, and after them `18`, `24`, `25`, `27` to `30`. `18` and `29` come after pull request 622, `18` and `28` after 621, `27` after 615, `30` after 617 and `28`, `24` after `22`, `25` after `23`.
 
-The repairs of weaknesses keep their findings off this branch until they are merged.
+Ready:
+- `01-apex-pin`: pull request 618, `09`: 613, `11`: 614. All three wait for the owner.
+- `12-metrics-are-tested`: pull request 616, medium, can be merged.
+
+The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
 - `07-ignore-block-old-line`: pull request 612, +7 -53, merged as fde4dbbf. Seen beside it and still to do: a case of its test that times out one step too early, a docstring that names four of five sample paths, `apex_commits` in the same test, and git output read in the system's code page (with `04`).
