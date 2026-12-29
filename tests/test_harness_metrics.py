@@ -13,7 +13,10 @@ Seen failing before fenced blocks were dropped and files were counted by real pa
 "...\\example.md (@ import)", the file a fenced line names, and "...\\linked\\one.md (@ import)", docs/one.md a second time.
 
 Seen failing on the script before its repair: "AGENTS.md alone: instruction rows = {'AGENTS.md (imported by CLAUDE.md)': 0,
-'CLAUDE.md (user)': 55}" and "AGENTS.md alone: warns of missing instructions = True, want False"."""
+'CLAUDE.md (user)': 55}" and "AGENTS.md alone: warns of missing instructions = True, want False".
+
+Seen failing while only an import from CLAUDE.md filled the row: ".claude\\CLAUDE.md that imports AGENTS.md: its row = 0, want 84"
+and the same for CLAUDE.local.md."""
 import json
 import os
 import re
@@ -117,15 +120,6 @@ def agents_only(tmp):
     want("AGENTS.md alone: warns of missing instructions", "warning:" in err, False)
 
 
-def link_dir(target, link):
-    """A second name for the folder `target`: a junction on Windows, where a symlink takes a privilege."""
-    if sys.platform == "win32":
-        import _winapi
-        _winapi.CreateJunction(target, link)
-    else:
-        os.symlink(target, link)
-
-
 def claude_imports_agents(tmp):
     """A CLAUDE.md that imports AGENTS.md: the rows as they were before the repair, and the attachments."""
     skills = {"type": "skill_listing", "content": "- skill: " * 20}
@@ -144,7 +138,7 @@ def claude_imports_agents(tmp):
         "rules with no paths: (always on)": write(os.path.join(w.repo, ".claude", "rules", "always.md"), "always on " * 11),
     }
     write(os.path.join(w.repo, "example.md"), "only named in an example " * 4)
-    link_dir(os.path.join(w.repo, "docs"), os.path.join(w.repo, "linked"))
+    sandbox.link_dir(os.path.join(w.repo, "docs"), os.path.join(w.repo, "linked"))
     write(os.path.join(w.repo, ".claude", "rules", "gated.md"), "---\npaths:\n  - src/**\n---\n" + "gated " * 40)
     rep, _ = w.baseline()
     want("CLAUDE.md that imports AGENTS.md: instruction rows", rep["instructions"], rows)
@@ -160,6 +154,18 @@ def dot_claude(tmp):
             ".claude/CLAUDE.md (project)": write(os.path.join(w.repo, ".claude", "CLAUDE.md"), "inner rules\n")}
     rep, _ = w.baseline()
     want(".claude/CLAUDE.md beside AGENTS.md: instruction rows", rep["instructions"], rows)
+
+
+def other_claude_files_import_agents(tmp):
+    """An AGENTS.md that .claude/CLAUDE.md or CLAUDE.local.md imports has its size in the AGENTS.md row."""
+    for n, (name, line) in enumerate(((os.path.join(".claude", "CLAUDE.md"), "@../AGENTS.md\n"), ("CLAUDE.local.md", "@AGENTS.md\n"))):
+        w = World(tmp, "imports-%d" % n)
+        size = write(os.path.join(w.repo, "AGENTS.md"), "agents text " * 7)
+        write(os.path.join(w.repo, name), line)
+        rep, _ = w.baseline()
+        want("%s that imports AGENTS.md: its row" % name, rep["instructions"].get("AGENTS.md (imported by CLAUDE.md)"), size)
+        want("%s that imports AGENTS.md: no second row for it" % name,
+             [k for k in rep["instructions"] if k.endswith("AGENTS.md (@ import)")], [])
 
 
 def no_instructions(tmp):
@@ -185,6 +191,7 @@ def main():
     suite_cases(tmp)
     claude_imports_agents(tmp)
     dot_claude(tmp)
+    other_claude_files_import_agents(tmp)
     left_out = []
     for case, names in ((agents_only, CLAUDE_FILES), (no_instructions, INSTRUCTION_FILES)):
         found = above(tmp, names)
