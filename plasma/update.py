@@ -182,10 +182,13 @@ def too_young(released, days, now):
 
 def waiting(latest, released, days, said="%s was released"):
     """The words of a row for a version that is too young: its release day (or what else `said` names) and the day it may come, in UTC."""
-    if not released:
-        return "%s is younger than %d day(s), and its release day is not known" % (short(latest), days)
-    released = released.astimezone(datetime.timezone.utc)
-    return "%s %s, may come %s" % (said % short(latest), released.date(), (released + datetime.timedelta(days=days)).date())
+    try:
+        if released:
+            released = released.astimezone(datetime.timezone.utc)
+            return "%s %s, may come %s" % (said % short(latest), released.date(), (released + datetime.timedelta(days=days)).date())
+    except OverflowError:  # whoever publishes sets the date, and the calendar ends at 9999-12-31
+        pass
+    return "%s is younger than %d day(s), and its release day is not known" % (short(latest), days)
 
 
 def held(label, section, entry, latest, released, days, said="%s was released"):

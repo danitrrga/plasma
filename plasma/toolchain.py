@@ -428,11 +428,12 @@ def cmd(a):
     return lib.report(results)
 
 
-def row():
+def row(advice=""):
     """The `toolchain` row of plasma doctor: check() without --fix, in one result that says how many it looked at.
     FAIL when something fails; WARN when a pip library is present at another version or a server's
-    program is not on PATH, which nothing here changes; SKIP when nothing is pinned; else PASS."""
-    results, _, _ = check()
+    program is not on PATH, which nothing here changes; SKIP when nothing is pinned; else PASS. A FAIL ends with
+    `advice`, the caller's words for --fix, only when check() left --fix something to do."""
+    results, todo, _ = check()
     if len(results) == 1 and results[0].name == "toolchain":
         return results[0]
     pips = sum(r.name.startswith("pip:") for r in results)
@@ -446,8 +447,9 @@ def row():
     warned = (["%d at another version: %s" % (len(other), "; ".join(other))] if other else []) + (
         ["%d with a server's program that %s (`plasma toolchain` names it): %s" % (len(lost), NOT_ON_PATH, ", ".join(lost))] if lost else [])
     if failing:
-        return lib.Result("FAIL", "toolchain", "%d failing: %s (checked %s)%s" % (
-            len(failing), ", ".join(failing), checked, "; also at another version: " + "; ".join(other) if other else ""))
+        return lib.Result("FAIL", "toolchain", "%d failing: %s (checked %s)%s%s" % (
+            len(failing), ", ".join(failing), checked, "; also at another version: " + "; ".join(other) if other else "",
+            advice if any(todo.values()) else ""))
     if warned:
         return lib.Result("WARN", "toolchain", "%s (checked %s)" % ("; ".join(warned), checked))
     return lib.Result("PASS", "toolchain", "checked %s, all present at their pin" % checked)
