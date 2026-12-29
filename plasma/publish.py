@@ -100,8 +100,9 @@ TAILNET_RE = re.compile(r"[A-Za-z0-9.-]{0,253}\.ts\.net(?![A-Za-z0-9-])", re.IGN
 KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|---- BEGIN SSH2 (?:ENCRYPTED )?PRIVATE KEY ----")
 # Access tokens, by the prefix their issuer gives them. Only the kind is reported: the value is taken out of the line before the other
 # rules read it, since one of them would print it (a token before `@github.com` has the shape of an address).
-# No letter or digit stands before one, except that of an escape (`\n`, `\t`): a JSON log holds its line ends that way.
-TOKEN_RES = {kind: re.compile(r"(?<!(?<!\\)[A-Za-z0-9])" + shape) for kind, shape in {
+# No letter or digit stands before one, except that of an escape: `\n` and `\t` (a JSON log holds its line ends that way), `%XX` (an
+# address) and `\uXXXX` (some JSON encoders write `=` that way).
+TOKEN_RES = {kind: re.compile(r"(?:(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})|(?<!(?<!\\)[A-Za-z0-9]))" + shape) for kind, shape in {
     "GitHub token": r"(?:gh[pousr]|github_pat)_[A-Za-z0-9_.-]{36,2000}",
     "Anthropic key": r"sk-ant-[A-Za-z0-9_-]{20,2000}",
     "OpenAI key": r"sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,2000}|[A-Za-z0-9]{32,2000})",
