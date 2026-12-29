@@ -4,18 +4,19 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `10` with `15`: pull request 615 at 3357f653, its last round is in. When its checks are green: `apex wave close` with the folder of part 15.
-2. `13-update-waits-for-new-releases`: pull request 617 at d96c1fdf, its small round is in. When its checks are green: `apex wave close`.
-3. `16-one-read-per-run`: pull request 621 at 67261742, checks green. Next: `apex wave close`.
-4. When 615 is ready: one message to the coordinator with all that waits for the owner: 613, 614, 615, 618.
-5. Then the parts `17`, `19`, `20`, `21`, `14`, `22`, `23`, `26`, and after them `18`, `24`, `25`, `27` to `30`. `18` and `29` come after pull request 622, `18` and `28` after 621, `27` after 615, `30` after 617 and `28`, `24` after `22`, `25` after `23`.
-
-Ready:
-- `01-apex-pin`: pull request 618, `09`: 613, `11`: 614. All three wait for the owner.
+1. `13-update-waits-for-new-releases`: pull request 617, in its closing review.
+2. `16-one-read-per-run`: pull request 621, in its closing review. After both, a gap between runs, in which the engine is installed.
+3. `17-accents-and-line-ends`: pull request 623, built, critical. Next: `apex wave close`.
+4. `20-adapters-say-it-once`: being built.
+5. Then the parts `19`, `21`, `14`, `22`, `23`, `26`, and after them `18`, `24`, `25`, `27` to `30`. `18` and `29` come after pull request 622, `18` and `28` after 621, `30` after 617 and `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `01-apex-pin`: pull request 618, merged as 399cce44. The review gate runs Apex 9293dfac.
+- `09`: pull request 613, merged as cb07c1af. The consent window reads a command in one scan and opens for more spellings.
+- `10` with `15`: pull request 615, merged as 2fac39e4. A generated file holds resolved secrets only where git ignores it.
+- `11`: pull request 614, merged as 0af52621. The command guard judges a Monitor command like a Bash command.
 - `12-metrics-are-tested`: pull request 616, merged as 0cfab14d. The 30 cases of the node test are back and run in CI, and the baseline counts what a session loads.
 - `07-ignore-block-old-line`: pull request 612, +7 -53, merged as fde4dbbf. Seen beside it and still to do: a case of its test that times out one step too early, a docstring that names four of five sample paths, `apex_commits` in the same test, and git output read in the system's code page (with `04`).
 - `08-code-nobody-runs`: pull request 611, +5 -896, merged as 4379e18b. What its reviewers saw beside it goes into the next deletion: a comment that names the deleted test, the unused parameter `world` of `common_skills`, `kill_mid_write`, `link_tool` and the empty `ASSETS` in `tests/sandbox.py`, two environment fallbacks nothing sets in `harness-metrics.mjs`, `HOME` in `relink_skills.py`, and a docstring in `plasma/system_doc.py`.
