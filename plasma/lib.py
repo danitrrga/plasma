@@ -1408,9 +1408,9 @@ def exclude_site(ppath, entry):
     worktree too (`--git-path` resolves a link before this could see it), and `--show-prefix` is where
     ppath sits in the repository, so a project that is a directory of a larger repository does not hide
     `entry` in all of it."""
-    common = _git_out(ppath, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    prefix = _git_out(ppath, "rev-parse", "--show-prefix")
-    if not common or prefix is None:
+    # one call, the prefix first: at the repository's root its line is empty, and the newline that _git_out strips is the other one's
+    prefix, _, common = (_git_out(ppath, "rev-parse", "--show-prefix", "--path-format=absolute", "--git-common-dir") or "").partition("\n")
+    if not common:
         return None
     try:
         prefix.encode("utf-8")  # a folder name that is not UTF-8 goes into no text file: as if git had not answered
