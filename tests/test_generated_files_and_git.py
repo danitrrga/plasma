@@ -22,6 +22,14 @@ and, for a .bak git tracks, before the command named it, 6 of 152:
   the command takes both out of git -- still tracked ['.claude/settings.local.json.bak'] (and config.toml.bak)
   only the .bak tracked: both commands -- commands ['git check-ignore -v .claude/settings.local.json'] (and config.toml)
   only the .bak holds the value: the line says to replace it -- the line says nothing of it
+and, for a .bak the sync removed on the word of its claim, 8 of 156:
+  a .bak of an earlier sync: named and still there -- there False, '.bak, the copy an earlier sync kept, is removed'
+  a .bak without a value: there byte for byte -- it holds None
+and, for a server that authenticates by a header, 1 of 158:
+  a header server, config.toml tracked: Codex skips it by name -- written True, "codex mcp -> ... (3 servers) (updated)"
+and, for the mode of a .bak where the values stay out, 3 of 163:
+  a readable .bak, config.toml and mcp_config.json: private after the sync -- others can still read it
+  a readable .bak: the next sync names no mode -- "(content current, chmod 600 config.toml.bak)" (and mcp_config.json.bak)
 """
 import contextlib
 import io
@@ -255,7 +263,13 @@ else:
     unarmed.append("a project folder that is a link to a subfolder of a repository")
 
 # 7. A .bak an earlier sync left (its second write keeps the first content, values included) is as reachable as its file once git
-# does not ignore them: the one plasma made goes, and a tracked one is named in the command, which takes both out of git.
+# does not ignore them. It may be the only copy of what the person had, so it is never removed: one that holds a value is named,
+# and a tracked one is named in the command, which takes both out of git.
+def named(out, rel):
+    """Whether a line says that the .bak of `rel` holds a value."""
+    return any("%s.bak holds a value as well: delete it" % rel in l for l in said(out, rel))
+
+
 def resync(proj, cfg):
     """A second sync over a changed project, so that each writer that keeps a .bak makes it."""
     run(cfg)
@@ -278,8 +292,9 @@ check("a .bak of an earlier sync, dry run: kept", all(VALUE in (text_of(proj, b)
 code, out = run(cfg)
 table("a .bak of an earlier sync", proj, out, code, FILES)
 for rel in (CLAUDE, CODEX):
-    check("a .bak of an earlier sync, %s: gone" % rel, text_of(proj, rel + ".bak") is None,
-          "there, value in it %s" % (VALUE in (text_of(proj, rel + ".bak") or "")))
+    check("a .bak of an earlier sync, %s: named and still there" % rel,
+          VALUE in (text_of(proj, rel + ".bak") or "") and named(out, rel),
+          "there %s, lines %r" % (text_of(proj, rel + ".bak") is not None, said(out, rel)))
     for command in commands(out, rel):
         subprocess.run(command.split(), cwd=proj, capture_output=True)
     tracked = git(proj, "ls-files", "--", rel, rel + ".bak").split()
@@ -302,9 +317,32 @@ with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n")
     fh.write(lets)
 code, out = run(cfg)
 for rel in (CLAUDE, CODEX):
-    check("a .bak of an earlier sync, let back in, %s: gone" % rel, text_of(proj, rel + ".bak") is None, "there")
+    check("a .bak of an earlier sync, let back in, %s: named and still there" % rel,
+          VALUE in (text_of(proj, rel + ".bak") or "") and named(out, rel),
+          "there %s, lines %r" % (text_of(proj, rel + ".bak") is not None, said(out, rel)))
 
-# A .bak plasma did not make stays, and the line names it when it holds the value.
+# A file older than plasma: its .bak is the person's own first version and holds no value. It stays byte for byte, unnamed.
+proj, cfg = project("bak-older")
+OLDER = {CLAUDE: b'{"permissions": {"allow": ["Bash(own)"]}}\n', CODEX: b'model = "own"\n'}
+for rel, data in OLDER.items():
+    os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
+    with open(os.path.join(proj, rel), "wb") as fh:
+        fh.write(data)
+run(cfg)
+with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n") as fh:
+    fh.write(lets)
+code, out = run(cfg)
+for rel, data in OLDER.items():
+    bak = os.path.join(proj, rel + ".bak")
+    got = None
+    if os.path.exists(bak):
+        with open(bak, "rb") as fh:
+            got = fh.read()
+    check("a .bak without a value, %s: there byte for byte" % rel, got == data, "it holds %r" % got)
+    check("a .bak without a value, %s: no line names it" % rel, rel + ".bak" not in out.replace("\\", "/"),
+          "lines %r" % said(out, rel))
+
+# A .bak plasma did not make is named the same way.
 proj, cfg = project("bak-own")
 run(cfg)
 for rel in (CLAUDE, AGY):
@@ -320,6 +358,39 @@ code, out = run(cfg)  # the files are clean now, the two .bak are not
 for rel in (CLAUDE, AGY):
     check("only the .bak holds the value, %s: the line says to replace it" % rel,
           any("replaced at its source" in l for l in said(out, rel)), "lines %r" % said(out, rel))
+
+# 8. Codex takes no header, so a server that authenticates by one is skipped by name, also where the values stay out and its
+# headers resolve to none.
+proj, cfg = project("header")
+seed(os.path.join(cfg, "mcp-registry.json"), json.dumps({"servers": dict(REGISTRY["servers"], **{
+    "header-server": {"type": "http", "url": "http://192.0.2.1/mcp", "headers": {"x-api-key": "${TOY_KEY}"}}})}))
+with open(os.path.join(cfg, "projects", "toy.claude.json"), encoding="utf-8") as fh:
+    doc = json.load(fh)
+seed(os.path.join(cfg, "projects", "toy.claude.json"), json.dumps(dict(doc, servers=doc["servers"] + ["header-server"])))
+for label in ("ignored", "tracked"):
+    if label == "tracked":
+        git(proj, "add", "-f", CODEX)
+    code, out = run(cfg)
+    check("a header server, config.toml %s: Codex skips it by name" % label,
+          '[mcp_servers."header-server"]' not in (text_of(proj, CODEX) or "") and "skipped ['header-server']" in out,
+          "written %s, lines %r" % ('[mcp_servers."header-server"]' in (text_of(proj, CODEX) or ""),
+                                    [l for l in out.splitlines() if "codex mcp" in l]))
+
+# 9. Where the values stay out, a .bak others can read still gets the mode the line says, so the next sync says nothing of it.
+proj, cfg = project("bak-mode")
+run(cfg)
+for rel in (CODEX, AGY):
+    seed(os.path.join(proj, rel + ".bak"), "\n")
+    os.chmod(os.path.join(proj, rel + ".bak"), 0o644)
+    check("a readable .bak, %s: others can read it before the sync" % rel, lib.readable_by_others(os.path.join(proj, rel + ".bak")),
+          "private already, so this row would prove nothing")
+git(proj, "add", "-f", CODEX, AGY)
+run(cfg)
+for rel in (CODEX, AGY):
+    check("a readable .bak, %s: private after the sync" % rel, not lib.readable_by_others(os.path.join(proj, rel + ".bak")),
+          "others can still read it")
+code, out = run(cfg)
+check("a readable .bak: the next sync names no mode", "chmod" not in out, "lines %r" % [l for l in out.splitlines() if "chmod" in l])
 
 sandbox.cleanup(bool(failures))
 if failures:
