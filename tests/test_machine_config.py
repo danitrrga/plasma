@@ -155,6 +155,13 @@ def server_programs():
                          "remote": {"type": "http", "url": "https://mcp.example.com/mcp"}}})
     put(os.path.join(root, "config", "projects", "here.claude.json"), {"project_path": here, "servers": []})
     want("no project here lists a server: SKIP", with_root(root, row).level, "SKIP")
+    # A broken registry entry is repaired in the registry, not by installing a program. Red on 320cad42: "a broken entry: a FAIL that
+    # names it and says what to repair = ('WARN', True, False), want ('FAIL', True, True)".
+    put(os.path.join(root, "config", "mcp-registry.json"), {"servers": {"ok": {"command": sys.executable}, "broken": "not-an-object"}})
+    put(os.path.join(root, "config", "projects", "here.claude.json"), {"project_path": here, "servers": ["ok", "broken"]})
+    r = with_root(root, row)
+    want("a broken entry: a FAIL that names it and says what to repair",
+         (r.level, "broken (here)" in r.detail, "repair config/mcp-registry.json" in r.detail), ("FAIL", True, True))
 
     # A server the generator leaves out for a missing secret is a SKIP line of its own, naming the server, its projects and the secret,
     # beside the row's verdict on the programs. Red before: "a missing secret: ... = ['PASS'], want ['PASS', 'SKIP']".

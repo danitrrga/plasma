@@ -1676,7 +1676,8 @@ def _server_programs(unarmed, only=None):
     """The `server programs` row: the registry servers that the projects on this machine list (a project whose folder is
     here and which is not frozen), and whether this machine can start each (mcp.runnable, the generator's own test: a path that
     is no file here, and on Windows a program that is no .exe, .com or npm cmd-shim; a bare name on Linux or macOS is never
-    looked at, since SessionStart's PATH is Claude Code's, not this shell's). WARN
+    looked at, since SessionStart's PATH is Claude Code's, not this shell's). FAIL naming each server whose registry
+    entry is no object. WARN
     naming each server left out because its program cannot start here, with the projects that list it: the generator
     leaves it out of them with a plain line, and the shared config keeps it for the machine that has the program. PASS
     saying how many it looked at, and how many it leaves out with their integration off here. SKIP when no project here
@@ -1686,7 +1687,7 @@ def _server_programs(unarmed, only=None):
     registry = doc.get("servers") if isinstance(doc, dict) else None
     if not isinstance(registry, dict):
         return lib.Result("FAIL", "server programs", "config/mcp-registry.json has no servers object, so no server was looked at")
-    here, pairs, checked, missing, off = 0, 0, 0, {}, set()
+    here, pairs, checked, missing, off, broken = 0, 0, 0, {}, set(), {}
     secrets = mcp.load_secrets(quiet=True) if mcp.secrets_loaded() else None
     for name, prof in sorted(lib.projects().items()):
         path = prof.get("project_path")
@@ -1700,7 +1701,9 @@ def _server_programs(unarmed, only=None):
         for s, names in mcp.armed(kept, registry, secrets)[1] if secrets is not None else ():
             unarmed.setdefault((s, ", ".join(names)), []).append(name)
         for s, why in left:
-            if mcp.off_integration(s):
+            if not isinstance(registry[s], dict):
+                broken.setdefault(s, []).append(name)
+            elif mcp.off_integration(s):
                 off.add(s)
             else:
                 missing.setdefault((s, why), []).append(name)
@@ -1708,6 +1711,10 @@ def _server_programs(unarmed, only=None):
         who = "no project on this machine (%d of them) lists a registry server" % here if only is None else \
             "%s lists no registry server" % only if here else "%s is frozen" % only
         return lib.Result("SKIP", "server programs", NOT_ARMED + who + ", so no program was looked at")
+    if broken:
+        return lib.Result("FAIL", "server programs", "%d entry(ies) of config/mcp-registry.json are not objects, so their servers are left out: "
+                          "%s -- repair config/mcp-registry.json" % (len(broken), "; ".join(
+                              "%s (%s)" % (s, ", ".join(ps)) for s, ps in sorted(broken.items()))))
     if not checked and not missing:  # rule 4: what it did not look at is not counted, and looking at nothing is no PASS
         return lib.Result("SKIP", "server programs", NOT_ARMED + "the %d server(s) the projects here list have no program plasma looks "
                           "at on %s (a bare name, which starts or not where it runs, or a remote server)%s"

@@ -624,6 +624,7 @@ The registry servers that the projects on this machine list, and whether this ma
 the generator leaves it out of them and the shared config keeps it for the machine that has the program. Fix: install the program, or leave it. A SKIP line of the same row names each server left out because its secret is missing
 in `credentials/secrets.json`, with the secret's name: add it to that file and run `plasma sync --apply --all`, or leave it missing to keep the server off this machine. A profile's server whose secret is
 missing is left out too: `plasma start @PROFILE`, `plasma run` and `plasma switch` name it on stderr and the `profiles` row in its detail. A missing secret of a profile's own `env` still refuses the start.
+A FAIL names each server whose entry in `config/mcp-registry.json` is not an object, which also refuses a profile that lists it. Fix: repair that file.
 
 ### doctor: projects here
 The registered projects whose folder is not on this machine, named on one SKIP line: plasma writes nothing for them, and a `project_path` with a typo looks the same, so it stays visible. Fix: correct `project_path` if it is a typo; if the folder is elsewhere on this machine, make a link at that path with the command the row prints, then `plasma sync --apply NAME`.
