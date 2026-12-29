@@ -145,10 +145,13 @@ def githook_cases(tmp):
         # The hooks run `python -P bin/plasma lint ...` (the engine found from the hook's own folder) and name the repository they
         # are in with --root; a Windows shell spells the engine's path /c/... or /tmp/..., which a native Python is given converted.
         root = top.replace("\\", "/") if WINDOWS else top
+        # pre-push hands lint the pushed ref's name too. Without --ref in the hook: "pre-push, python only: the stub's arguments",
+        # the list ending at the range where "--ref=refs/heads/x" is wanted.
         for hook, args, rest, stdin in (
                 ("pre-commit", [], ["lint", "--root", root, "--staged"], None),
                 ("commit-msg", ["msg file"], ["lint", "--message", "msg file"], None),
-                ("pre-push", ["origin", "https://example.test/repo.git"], ["lint", "--root", root, "--range", "remote:https://example.test/repo.git.." + tip],
+                ("pre-push", ["origin", "https://example.test/repo.git"],
+                 ["lint", "--root", root, "--range", "remote:https://example.test/repo.git.." + tip, "--ref=refs/heads/x"],
                  "refs/heads/x %s refs/heads/x %s\n" % (tip, "0" * 40))):
             if os.path.exists(log):
                 os.remove(log)
