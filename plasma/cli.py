@@ -37,6 +37,7 @@ import argparse
 import contextlib
 import copy
 import glob
+import importlib
 import io
 import itertools
 import json
@@ -2234,6 +2235,19 @@ def run_script(script, argv, env, world):
     return code or 0
 
 
+@contextlib.contextmanager
+def locked():
+    """lib.lock, with config/plasma.json read again once it is held: a run that waited for another one would write with what it read
+    before. plasma.hooks builds its rows and SECRET_DENY when it is imported, so it is loaded again when the reading differs, or a hook
+    row the other run has just written would be dropped."""
+    with lib.lock():
+        before = lib.settings()
+        lib.settings.cache_clear()
+        if lib.settings() != before and "plasma.hooks" in sys.modules:
+            importlib.reload(sys.modules["plasma.hooks"])
+        yield
+
+
 def run_steps(command, steps, apply, scope, reads=contextlib.nullcontext):
     """`plasma <command>`: each of `steps` as its script, in order, one run at a time. Returns 1 when a step failed.
     `reads` is opened once the lock is held, so what it keeps (plugins.one_run) was read under the lock."""
@@ -2244,7 +2258,7 @@ def run_steps(command, steps, apply, scope, reads=contextlib.nullcontext):
         fd, log = tempfile.mkstemp(prefix="plasma-writes-")
         os.close(fd)
     try:
-        with lib.lock() if apply else contextlib.nullcontext(), reads():
+        with locked() if apply else contextlib.nullcontext(), reads():
             for name, script, apply_flag, extra in steps:
                 flag = apply_flag if apply else None
                 print("== plasma: %s ==" % name, flush=True)

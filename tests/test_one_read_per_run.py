@@ -10,6 +10,7 @@ changed -- [... skills off 2, kept-global 1, perms allow 0)']"."""
 import argparse
 import builtins
 import contextlib
+import importlib
 import io
 import json
 import os
@@ -274,6 +275,37 @@ with counted(subprocess, "run", lambda *a: argv_of(*a) if "ponytail_subagent.py"
     rows = cli.ponytail_row()
 check("each project gets its Ponytail row", [(r.name, r.level) for r in rows] == [("ponytail first", "FAIL"), ("ponytail second", "FAIL")], rows)
 check("the same Ponytail hooks are probed once", len(ran) == 1, "%d runs: %s" % (len(ran), ran))
+
+# 12. a sync that waited for another one writes what config/plasma.json holds once the lock is its own. Seen failing without the second
+# reading: "a key written while the sync waited for the lock is in settings.json -- {'hooks': ..." and the same for the hook row.
+LATE = {"integrations": {}, "user_settings": {"toyKey": True}, "user_hooks": [
+    {"event": "Stop", "command": "python3 <ROOT>/toy/late_row.py", "timeout": 10, "marker": "late_row.py", "matcher": None, "agents": ["claude"]}]}
+real_lock = lib.lock
+write(os.path.join(lib.MACHINE, "credentials", "secrets.json"), "{}")  # the toy HOME's: an apply without it fails
+
+
+@contextlib.contextmanager
+def waited(*a, **k):
+    write(os.path.join(lib.STACK, "config", "plasma.json"), json.dumps(LATE))  # what was written while this run waited
+    with real_lock(*a, **k):
+        yield
+
+
+def apply_all():
+    with patched(lib, "may_write", lambda: (True, "")), contextlib.redirect_stdout(io.StringIO()) as said:
+        code = cli.cmd_sync(argparse.Namespace(apply=True, all=True, project=None))
+    with open(os.path.join(HOME, ".claude", "settings.json"), encoding="utf-8") as fh:
+        return code, said.getvalue(), json.load(fh)
+
+
+with patched(lib, "lock", waited):
+    code, said, user = apply_all()
+check("the sync that waited ran (control)", code == 0, [l for l in said.splitlines() if "!" in l or "failed" in l])
+check("a key written while the sync waited for the lock is in settings.json", user.get("toyKey") is True, user)
+check("and so is the hook row", "late_row.py" in json.dumps(user.get("hooks")), user)
+with counted(importlib, "reload", lambda m: m.__name__) as loaded:
+    apply_all()
+check("nothing is loaded again when nothing changed", loaded == [], loaded)
 
 if failures:
     print("%d check(s) failed" % len(failures))
