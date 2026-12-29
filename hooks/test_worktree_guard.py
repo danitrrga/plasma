@@ -77,6 +77,7 @@ OPT = ROOTD + "opt"   # /opt as the hook resolves it: on the drive of its workin
 MAIN = J(BASE, "main")
 WT = J(MAIN, ".claude", "worktrees", "agent-a")
 WT_B = J(MAIN, ".claude", "worktrees", "agent-b")
+WT_ACCENT = J(MAIN, ".claude", "worktrees", "agent-\u00e9")   # a folder name outside ASCII
 STRAY = J(BASE, "stray-wt")          # a worktree made outside .claude/worktrees
 SCRATCH = J(BASE, "scratch")        # stands for /tmp
 ELSEWHERE = J(BASE, "home")         # a folder in no repository, like ~/notes
@@ -169,6 +170,7 @@ def build_fixture():
     git("commit", "-qm", "init")
     git("worktree", "add", "-q", "-b", "agent-a", WT)
     git("worktree", "add", "-q", "-b", "agent-b", WT_B)
+    git("worktree", "add", "-q", "-b", "accent", WT_ACCENT)
     # A renamed branch: GSD Core's guard would ignore it because it is not agent-*.
     git("branch", "-m", "agent-a", "system/renamed", cwd=WT)
     git("worktree", "add", "-q", "-b", "stray", STRAY)
@@ -192,10 +194,11 @@ def run(tool, ti, cwd, env_extra=None, raw=None, args=("--project", "toy")):
     for k, v in list(env.items()):
         if v is None:
             del env[k]
-    payload = raw if raw is not None else json.dumps({"tool_name": tool, "tool_input": ti, "cwd": cwd})
+    # As Claude Code sends it: UTF-8, nothing escaped to ASCII.
+    payload = raw if raw is not None else json.dumps({"tool_name": tool, "tool_input": ti, "cwd": cwd}, ensure_ascii=False)
     try:
-        r = subprocess.run([sys.executable, TOY_HOOK, *args], input=payload, capture_output=True, text=True,
-                           env=env, timeout=20, cwd=BASE if WIN else None)
+        r = subprocess.run([sys.executable, TOY_HOOK, *args], input=payload, capture_output=True, encoding="utf-8",
+                           errors="replace", env=env, timeout=20, cwd=BASE if WIN else None)
     except subprocess.TimeoutExpired:
         return 124, "timed out after 20 s"
     return r.returncode, r.stderr.replace("\\", "/") if WIN else r.stderr   # the hook prints resolved paths the system's way
@@ -709,6 +712,10 @@ def cases():
                      ("git -C %s worktree add %s/x" % (OTHER, SCRATCH), MAIN),
                      ("git -C %s worktree add /opt/y" % OTHER, NOREPO)):
         out.append(("allow", "Bash", {"command": cmd}, cwd, None, None, toy))
+    # The payload is UTF-8 whatever code page stdin has: a worktree with such a name is still the worktree.
+    code_page = {"PYTHONIOENCODING": "cp1252"}
+    out.append(("block", "Write", {"file_path": J(MAIN, "x"), "content": "x"}, WT_ACCENT, "outside this worktree", code_page, toy))
+    out.append(("allow", "Write", {"file_path": J(WT_ACCENT, "x"), "content": "x"}, WT_ACCENT, None, code_page, toy))
     # The worktree made outside .claude/worktrees is still a worktree: it is contained.
     out.append(("block", "Write", {"file_path": J(MAIN, "x")}, STRAY, "outside this worktree", None, toy))
     # The subdirectory of a worktree is the worktree.
