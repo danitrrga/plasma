@@ -15,7 +15,7 @@ evidence if its oracle is proved able to fail and able to pass, so `validate` ch
   alt      alt/solution.patch (a second, differently built correct answer) applied: every check passes, so the
            oracle is not fitted to one implementation
   naive    naive/solution.patch (a plausible wrong answer) applied: at least one check fails
-  oracle   gives the same verdict twice, returns at least one check (looking at nothing is a failure), finishes
+  oracle   gives the same verdict on three runs, returns at least one check (looking at nothing is a failure), finishes
 Per bench, every concept declared in concepts.json has at least --min-per-concept tasks (default 1). Nothing in the bench is
 written: every run is on a temp copy. Exit 1 when anything above fails.
 It is for Linux and does not run on Windows, where the temp copies would stay behind: git's objects in them are read-only.
@@ -83,7 +83,8 @@ def read_json(path):
 def run_oracle(task_dir, repo, message, timeout, env=None, sandbox=None):
     """(results, error): the oracle's list of {id, passed, evidence} on a repo copy, or why it gave none. `env` is the
     environment of what runs (None: this process's), its TMPDIR a folder that leaves with the grading. `sandbox` (cmd, read_only_paths) -> cmd wraps what runs, because an oracle
-    executes the tree an agent edited; None only where that tree holds nothing but the bench's own patches (validate)."""
+    executes the tree an agent edited; None where that tree holds nothing but the bench's own patches (validate) and with
+    `--sandbox none`."""
     meta = project_meta(task_dir)
     # Whatever the oracle or the task's own code makes in a temp dir (two tasks' do, a dir each per run) goes in this one and
     # leaves with it: /tmp is RAM, and nothing the bench runs may leave a folder there.
@@ -853,7 +854,7 @@ def cmd_report(a):
 
 
 def concepts_path(bench):
-    """A bench's own concepts.json, else plasma's: a project's .bench holds tasks only and shares the 27 concepts."""
+    """A bench's own concepts.json, else plasma's: a project's .bench holds tasks only and shares the 16 concepts."""
     own = os.path.join(bench, "concepts.json")
     return own if os.path.isfile(own) else os.path.join(DEFAULT_BENCH, "concepts.json")
 
