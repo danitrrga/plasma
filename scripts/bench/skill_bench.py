@@ -88,12 +88,15 @@ def read_json(path):
 
 def run_oracle(task_dir, repo, message, timeout, env=None, sandbox=None):
     """(results, error): the oracle's list of {id, passed, evidence} on a repo copy, or why it gave none. `env` is the
-    environment of what runs (None: this process's). `sandbox` (cmd, read_only_paths) -> cmd wraps what runs, because an oracle
+    environment of what runs (None: this process's), its TMPDIR a folder that leaves with the grading. `sandbox` (cmd, read_only_paths) -> cmd wraps what runs, because an oracle
     executes the tree an agent edited; None only where that tree holds nothing but the bench's own patches (validate)."""
     meta = project_meta(task_dir)
-    if meta is not None:
-        return run_checks(meta, repo, timeout, task_dir, env, sandbox)
-    with tempfile.TemporaryDirectory() as t:
+    # Whatever the oracle or the task's own code makes in a temp dir (two tasks' do, a dir each per run) goes in this one and
+    # leaves with it: /tmp is RAM, and nothing the bench runs may leave a folder there.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        env = dict(os.environ if env is None else env, TMPDIR=t)
+        if meta is not None:
+            return run_checks(meta, repo, timeout, task_dir, env, sandbox)
         runner, msg = os.path.join(t, "runner.py"), os.path.join(t, "message.txt")
         for p, text in ((runner, RUNNER), (msg, message)):
             with open(p, "w") as fh:
@@ -218,11 +221,7 @@ def verdict(task_dir, patch_rel, message, timeout):
     """(results, error) for the task's repo with patch_rel (or nothing) applied."""
     d, err = fresh(task_dir, patch_rel)
     try:
-        # Whatever the oracle or the task's own code makes in a temp dir (two tasks' do, a dir each per run) goes in
-        # d/tmp and leaves with d: /tmp is RAM, and nothing the bench runs may leave a folder there.
-        os.makedirs(os.path.join(d, "tmp"))
-        env = dict(os.environ, TMPDIR=os.path.join(d, "tmp"))
-        return (None, err) if err else run_oracle(task_dir, os.path.join(d, "repo"), message, timeout, env)
+        return (None, err) if err else run_oracle(task_dir, os.path.join(d, "repo"), message, timeout)
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
@@ -271,13 +270,15 @@ def validate_project(bench, tid, concepts, timeout):
     if any(shape(verdict(td, None, "", timeout)[0]) != shape(start) for _ in range(2)):
         bad.append("a check is nondeterministic: runs at base disagree")
     runs = [verdict(td, "ideal/solution.patch", "", timeout) for _ in range(3)]
-    for res, err in runs[:1]:
-        if err:
-            bad.append("ideal: " + err)
-        elif not all(x["passed"] for x in res):
+    err = next((e for _, e in runs if e), None)
+    if err:
+        bad.append("ideal: " + err)
+    else:
+        res = runs[0][0]
+        if not all(x["passed"] for x in res):
             bad.append("ideal fails: %s" % ", ".join(x["id"] for x in res if not x["passed"]))
-    if not any(r[1] for r in runs) and len({tuple(shape(r[0])) for r in runs}) > 1:
-        bad.append("a check is nondeterministic: the ideal diff gives different verdicts on three runs")
+        if len({tuple(shape(r)) for r, _ in runs}) > 1:
+            bad.append("a check is nondeterministic: the ideal diff gives different verdicts on three runs")
     for name, must_pass in (("alt", True), ("naive", False)):
         if not os.path.exists(os.path.join(td, name, "solution.patch")):
             continue
