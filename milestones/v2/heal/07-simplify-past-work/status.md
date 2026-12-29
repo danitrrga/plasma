@@ -4,13 +4,11 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-Three runs go on, resumed on 2026-12-29. One that is cut goes on again with `apex wave run --resume RUN --orchestrator ...`, from the worktree named here:
-1. `14`: pull request 626, critical, reviewed at 0a8a7307, in a last short round. `heal07-worktree-guard`, run `14-worktree-guard-follows-the-shell-0a8a730-1`. After it a fresh re-check, the record, and the question to the owner.
-2. `31`, a repair that goes before the other parts: being built. `heal07-codex`, run `31-codex-guard-stays-a3c891e-1`.
-3. `23-benches-keep-their-sandbox`: pull request 627, in its closing review. `heal07-benches`, run `23-benches-keep-their-sandbox-close-b1924d8-1`; then `apex wave close` once more for the record.
+1. `14`: pull request 626 at 02815a17, critical, reviewed, its record valid. It waits for the owner.
+2. `31`: pull request 629 at 96752fd2, critical, in its closing review (worktree `heal07-codex`).
+3. `23-benches-keep-their-sandbox`: pull request 627, reviewed at 1cfb405d by three Claude reviewers and Gemini. One round for Gemini's findings (`heal07-benches`), then a fresh re-check, the record, ready.
 4. `18-core-says-it-once`: pull request 628 at af9e4fa3, built and green. Next: `apex wave close` in `heal07-core`.
-5. A gap without open runs, in which the engine and Apex are installed. Nothing new starts before it.
-6. Then the parts `21`, `22`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
+5. Then the parts `21`, `22`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 

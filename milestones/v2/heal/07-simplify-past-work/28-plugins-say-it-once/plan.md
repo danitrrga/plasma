@@ -34,7 +34,8 @@
         "tests/test_skillpins.py",
         "docs/agent-guide.md",
         "plasma/cli.py",
-        "tests/test_doctor.py"
+        "tests/test_doctor.py",
+        "AGENTS.md"
       ],
       "depends_on": [],
       "tests": [
@@ -75,6 +76,7 @@ The ids are those of the two files named in `context.md`: `code-2` is the second
 10. code-13: imports at the top where their reason is gone.
 11. pony-4 and pony-5: one question to mise for each archive, and the plugin is read only when there is something to check.
 12. `_default_branch` reads the whole name of the ref and takes `refs/remotes/origin/` off: with a local branch named `origin/master`, git's short name is longer and `origin/master` was written as the default branch into each project's `apex.json`. The same reading in `plasma/cli.py` (the row about the default branch) goes the same way, through one function when that is shorter.
+13. The last sentence of "An orchestrator's scope" in `AGENTS.md` becomes: "An issue gets three labels, its kind (`bug`, `enhancement` or `documentation`), its area (`area:*`) and its weight (`sev:*`), and is never deleted."
 
 ## Size
-12 small commits.
+13 small commits.
