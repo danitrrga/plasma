@@ -780,10 +780,10 @@ def short(path):
     return path.replace(HOME, "~")
 
 
-def dumps(data, ensure_ascii=False):
+def dumps(data):
     """The JSON text plasma compares documents in, to tell whether there is anything to write: the
     bytes write_json writes by default (two-space indent, non-ASCII kept, no trailing newline)."""
-    return json.dumps(data, ensure_ascii=ensure_ascii, indent=2)
+    return json.dumps(data, ensure_ascii=False, indent=2)
 
 
 class Unreadable(ValueError):
@@ -1016,17 +1016,12 @@ def _replace(src, dst, tries=200, pause=0.025):
     raise refused
 
 
-def _put(tmp, text, mode, fsync, check):
-    """`text` into a new `tmp` with `mode`, synced to disk when `fsync`, then shown to `check`."""
+def _put(tmp, text, mode):
+    """`text` into a new `tmp` with `mode`."""
     with open(_create(tmp, mode), "w", encoding="utf-8", newline="") as fh:  # newline="": LF stays LF on Windows
         fh.write(text)
-        if fsync:
-            fh.flush()
-            os.fsync(fh.fileno())
     if mode is not None and not sysutil.WINDOWS:
         os.chmod(tmp, mode)
-    if check is not None:
-        check(tmp)
 
 
 def holds(path, text):
@@ -1150,7 +1145,7 @@ def check_store_write(path, link=False):
                        "checkout%s, or point HOME at a sandbox (tests/sandbox.py)" % (lexical, why, " (%s)" % installed if installed else ""))
 
 
-def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
+def write_text(path, text, mode=None, backup=False):
     """`path` holds `text`, or keeps what it held: written to a temp file and renamed over it.
     Extracted from sync_agent_config.py's write_atomic() so the Codex TOML writer got
     the same crash/retry safety net as every JSON config, instead of the bare os.replace() it
@@ -1167,12 +1162,7 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
     when there is no target (rotate_secret.py's rule for credentials/, which has no .bak).
 
     `backup` keeps a once-ever `path.bak` of the first content replaced, with the stricter mode.
-    `fsync` syncs the temp file before the rename and the directory after it: old content or new
-    survives a power cut, not an empty file (rotate_secret.py's secrets.json, whose loss makes
-    every SessionStart generator exit 1). `check(tmp)` sees the written temp file before it is
-    renamed into place, and raises to refuse it (a caller that validates the file before it
-    goes live); the retries rename the same bytes without checking them again. Whatever raises, no
-    temp file is left behind: until S1 a write that raised left `path.tmp.<pid>`."""
+    Whatever raises, no temp file is left behind: until S1 a write that raised left `path.tmp.<pid>`."""
     # One policy for a `path` that is a symlink: its target is replaced and the link kept, as
     # scripts/tools/rotate_secret.py's own writer did before it came here. Replacing the link with
     # a regular file silently detaches, say, a dotfiles-managed ~/.claude.json from its
@@ -1228,7 +1218,7 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
     # with two concurrent `claude` sessions.
     temps = ["%s.tmp.%d" % (path, os.getpid())]
     try:
-        _put(temps[0], text, mode, fsync, check)
+        _put(temps[0], text, mode)
         for n in range(4):
             # WR-06: a replace that failed (e.g. cross-device) is tried again through a new temp in the SAME dir. NEVER re-open the
             # live file with "w" -- a crash mid-write truncates it and silently unwires whatever it guards (fail-OPEN) -- so the
@@ -1236,7 +1226,7 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
             try:
                 if n:
                     temps.append("%s.tmp%d.%d" % (path, n - 1, os.getpid()))
-                    _put(temps[-1], text, mode, fsync, None)
+                    _put(temps[-1], text, mode)
                 _replace(temps[-1], path)
                 break
             except OSError as e:
@@ -1247,22 +1237,15 @@ def write_text(path, text, mode=None, backup=False, fsync=False, check=None):
     finally:
         for t in temps:  # the one renamed into place is already gone; the others are ours (pid)
             _remove(t)
-    if fsync and not sysutil.WINDOWS:  # Windows opens no directory for fsync (PermissionError); NTFS journals the rename itself
-        dfd = os.open(os.path.dirname(path), os.O_RDONLY)
-        try:
-            os.fsync(dfd)
-        finally:
-            os.close(dfd)
     record("wrote", path)
 
 
-def write_json(path, data, mode=None, backup=False, newline=False, ensure_ascii=False, check=None):
+def write_json(path, data, mode=None, backup=False, newline=False):
     """`data` as JSON through write_text: by default the bytes sync_agent_config.py's write_atomic
     wrote (dumps' form); json.dumps raises on anything it cannot serialise, before anything touches
-    disk. `newline` ends the file with one,
-    `ensure_ascii` escapes non-ASCII, for writers whose files have always had that form."""
-    text = dumps(data, ensure_ascii) + ("\n" if newline else "")
-    write_text(path, text, mode=mode, backup=backup, check=check)
+    disk. `newline` ends the file with one."""
+    text = dumps(data) + ("\n" if newline else "")
+    write_text(path, text, mode=mode, backup=backup)
 
 
 def replace_symlink(target, link):
