@@ -71,23 +71,19 @@ HOOK_TIMEOUT = 20
 
 
 def detect():
-    from plasma import lib
     found = shutil.which(TOOL)
     return lib.Result("PASS" if found else "SKIP", "agy", found or "not on PATH: Antigravity's config stays off")
 
 
 def skills_json_path():
-    from plasma import lib
     return os.path.join(lib.HOME, ".gemini", "config", "skills.json")
 
 
 def hooks_json_path():
-    from plasma import lib
     return os.path.join(lib.HOME, ".gemini", "config", "hooks.json")
 
 
 def cli_settings_path():
-    from plasma import lib
     return os.path.join(lib.HOME, ".gemini", "antigravity-cli", "settings.json")
 
 
@@ -112,7 +108,6 @@ def _same_path(a, b):
 # -------------------------------------------------------------------------------------- 1. Global skills.json
 
 def _common_skills():
-    from plasma import lib
     sk = lib.settings().get("skill_keep")
     raw = sk.get("common_skills") if isinstance(sk, dict) else []
     if not isinstance(raw, list):
@@ -127,12 +122,10 @@ def _common_skills():
 
 
 def _plasma_skills_path():
-    from plasma import lib
     return _norm_slash(os.path.realpath(os.path.join(lib.STACK, "skills")))
 
 
 def _claimed_entry_paths(path):
-    from plasma import owned
     prev, _ = owned.previous(path, part="agy")
     out = []
     for c in prev:
@@ -145,7 +138,6 @@ def _claimed_entry_paths(path):
 
 def sync_skills(ctx):
     """Write/merge plasma's skills/ entry with `include_only` into ~/.gemini/config/skills.json."""
-    from plasma import lib, owned
     path = skills_json_path()
     short = lib.short(path)
     doc = lib.read_owned(path)
@@ -183,7 +175,6 @@ def sync_skills(ctx):
 
 def drop_skills(ctx):
     """Remove only plasma's skills/ entry from ~/.gemini/config/skills.json when agy is off."""
-    from plasma import lib, owned
     path = skills_json_path()
     if not os.path.exists(path):
         return None
@@ -217,7 +208,7 @@ def drop_skills(ctx):
 def guard_hook_command(root=None, python_exe=None):
     """Quoted shell command for agy's PreToolUse hook (`"<python>" -P "<root>/hooks/sensitive_files.py"`).
     -P keeps the script's folder off sys.path (a planted stdlib-named file beside it would run in a security hook). Quotes both interpreter and script path with forward slashes so spaced paths work in both `cmd /c` and `sh -c`."""
-    from plasma import lib, sysutil
+    from plasma import sysutil
     base = lib.ROOT if root is None else root
     interp = sysutil.interpreter() if python_exe is None else python_exe
     script = os.path.join(base, "hooks", "sensitive_files.py")
@@ -243,7 +234,6 @@ def _hook_spec(root=None, python_exe=None):
 
 def sync_hooks(ctx):
     """Write/merge plasma's PreToolUse hook for sensitive files into ~/.gemini/config/hooks.json, preserving foreign hooks."""
-    from plasma import lib, owned
     path = hooks_json_path()
     short = lib.short(path)
     doc = lib.read_owned(path)
@@ -263,7 +253,6 @@ def sync_hooks(ctx):
 
 def drop_hooks(ctx):
     """Remove only plasma's hook entry from ~/.gemini/config/hooks.json when agy is off."""
-    from plasma import lib, owned
     path = hooks_json_path()
     if not os.path.exists(path):
         return None
@@ -329,7 +318,7 @@ def secret_deny_checked(root=None, home=None, windows=None, stack=None, machine=
 
 def _deny_plan(root, home, windows, stack, machine):
     """(rules, gaps, number of hooks.secret_deny rules looked at) behind secret_deny_rules, secret_deny_gaps and secret_deny_checked."""
-    from plasma import hooks, lib, sysutil
+    from plasma import hooks, sysutil
     win = sysutil.WINDOWS if windows is None else windows
     checkout = lib.ROOT if root is None else root
     if root is None:  # this machine: the two homes too (a call with a root is a pure one and names only what it is given)
@@ -393,7 +382,6 @@ def _deny_plan(root, home, windows, stack, machine):
 
 def sync_deny(ctx):
     """Merge plasma's native `read_file(...)` deny rules into ~/.gemini/antigravity-cli/settings.json."""
-    from plasma import lib, owned
     path = cli_settings_path()
     short = lib.short(path)
     doc = lib.read_owned(path)
@@ -434,7 +422,6 @@ def sync_deny(ctx):
 
 def drop_deny(ctx):
     """Remove only plasma-owned deny rules from ~/.gemini/antigravity-cli/settings.json when agy is off."""
-    from plasma import lib, owned
     path = cli_settings_path()
     if not os.path.exists(path):
         return None
@@ -481,7 +468,7 @@ def _resolve_string(val, secrets, errors, server, field):
 def _resolve_agy_server(name, regdef, secrets, errors):
     """Resolve a registry server definition for `.agents/mcp_config.json`, fail-closed on ANY missing `${VAR}`
     across `command`, `args`, `cwd`, `url`, `serverUrl`, `env`, and `headers`. Returns dict or None on error."""
-    from plasma import lib  # `~` and `<ROOT>` in the program and its arguments, as mcp.resolved_server expands them
+    # `~` and `<ROOT>` in the program and its arguments, as mcp.resolved_server expands them
     d = {k: copy.deepcopy(v) for k, v in regdef.items() if not str(k).startswith("_")}
     denied = d.pop("deny_tools", None)
     d.pop("type", None)
@@ -549,7 +536,6 @@ def _realpath_safe(ppath, path):
 
 
 def _claimed_mcp_keys(path):
-    from plasma import owned
     prev, _ = owned.previous(path, part="agy")
     return {
         c["at"][1] for c in prev
@@ -627,7 +613,6 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
 
 def drop_project_mcp(ctx, prof, registry):
     """Remove only plasma-owned server keys from `<project>/.agents/mcp_config.json` when agy is off."""
-    from plasma import lib, owned
     ppath = prof.get("project_path") or ""
     if not ppath or not os.path.isdir(ppath):
         return None
@@ -670,7 +655,7 @@ def drop_project_mcp(ctx, prof, registry):
 # -------------------------------------------------------------------------------------- 5. Adapter hooks
 
 def sync_project(p):
-    from plasma import lib, skills, sync
+    from plasma import skills, sync
     if p.errors:
         return []
     out = []
@@ -695,7 +680,7 @@ def sync_project(p):
 
 
 def off_project(p):
-    from plasma import lib, sync
+    from plasma import sync
     if p.errors:
         return []
     try:
@@ -1195,7 +1180,6 @@ def _probe_hook_command(command, timeout=HOOK_TIMEOUT, secret=None):
 
 def _canary_secret():
     """A sensitive file that does not exist (never read: the hook only sees the path)."""
-    from plasma import lib
     return _norm_slash(os.path.join(lib.MACHINE, "credentials", "plasma-doctor-canary.json"))
 
 
@@ -1203,7 +1187,6 @@ def hooks_row():
     """Doctor `agy hooks` row: SKIP when agy off; FAILS when plasma's PreToolUse entry is missing or is not the matcher and
     command plasma renders, or when that command exits non-zero, prints invalid JSON, does not allow a benign `read_file`, or does
     not deny a `read_file` of a secrets path (the canary: a hook that always allows must not pass)."""
-    from plasma import lib
     if not lib.on("agy"):
         return lib.Result("SKIP", "agy hooks", lib.NOT_ARMED + "agy is off in config/plasma.json")
     path = hooks_json_path()
@@ -1257,7 +1240,6 @@ def hooks_row():
 def deny_row():
     """Doctor `agy deny` row: SKIP when agy off; checks all secret_deny_rules() are present in
     ~/.gemini/antigravity-cli/settings.json."""
-    from plasma import lib
     if not lib.on("agy"):
         return lib.Result("SKIP", "agy deny", lib.NOT_ARMED + "agy is off in config/plasma.json")
     path = cli_settings_path()
@@ -1290,7 +1272,7 @@ def deny_row():
 def skill_gaps_row():
     """The `agy skill gaps` doctor row: projects whose `common_opt_out` (on a common skill) or `common_exclude` cannot be enforced in
     Antigravity, which has no per-project hiding of a global skill (skills.skill_trim_gaps)."""
-    from plasma import lib, skills
+    from plasma import skills
     if not lib.on("agy"):
         return lib.Result("SKIP", "agy skill gaps", lib.NOT_ARMED + "agy is off in config/plasma.json")
     gaps = skills.skill_trim_gaps()
@@ -1318,7 +1300,7 @@ def doctor_rows():
 def uninstall(run, scope):
     """Take out plasma's by-construction Antigravity items in `scope`: skills.json entry, hooks.json entry,
     settings.json deny rules, per-project .agents/mcp_config.json registry keys, and framework apex entries."""
-    from plasma import lib, mcp, owned
+    from plasma import mcp
     n = 0
     if scope.has("whole", "agy"):
         # 1. skills.json
