@@ -4,7 +4,7 @@ on another machine of the user's), while the real defects stay FAILs: `skills_ke
 file that cannot be read, and no project read at all. A dangling name next to one of those is a FAIL.
 
 Toy world: scripts/sync/verify_skill_refs.py in a mini root, a toy HOME with ~/.claude/skills and projects in the toy stack's config/projects.
-The row is looked up in cli.CHECKS and run as cmd_doctor runs it (a callable gives its Result; a command is PASS on exit 0, else FAIL).
+The row is looked up in cli.CHECKS and run as cmd_doctor runs it.
 Controls: skills_keep [] alone, an unreadable file alone, dangling plus [], dangling plus an unreadable file, and no project at all are each
 a FAIL; every name resolving is a PASS saying how many projects and names it looked at.
 Seen failing on 45cdd4d7 (the row a command that exits 1 on any dangling name):
@@ -27,15 +27,10 @@ PROBE = """
 import sys; sys.path.insert(0, %r)
 from plasma import lib, cli
 lib.ROOT = %r
-name, cmd, fix = [c for c in cli.CHECKS if c[0] == "skill refs"][0]
-if callable(cmd):
-    r = cmd(*sys.argv[1:])
-    r = r._replace(detail="%%s -- %%s" %% (r.detail, fix)) if r.level != "PASS" else r
-    print(r.level + "|" + r.detail)
-else:
-    p = lib.run(cmd, capture=True)
-    last = ((p.stdout or p.stderr).strip().splitlines() or [""])[-1].strip()
-    print(("PASS|" + last) if p.returncode == 0 else "FAIL|%%s -- %%s" %% (last, fix))
+name, check, fix = [c for c in cli.CHECKS if c[0] == "skill refs"][0]
+r = check(*sys.argv[1:])
+r = r._replace(detail="%%s -- %%s" %% (r.detail, fix)) if r.level != "PASS" else r
+print(r.level + "|" + r.detail)
 """
 
 
