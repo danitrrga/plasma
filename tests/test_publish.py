@@ -1985,6 +1985,30 @@ def escaped_token_cases():
     want("a key prefix inside a word", plasma_publish.scan("a.txt", j("the%20di", "sk-", "ant-", "a1B2" * 6).encode(), None), [])
 
 
+def comment_line_cases():
+    """A `#` line stays in the commit of a message no editor opened (`-m`, `-F`): git says so with GIT_EDITOR=: in the hook. Of an
+    edited one git drops it.
+    Control: with every `#` line blanked, "a commit -m with a # line = (exit, moved) = (0, True), want (1, False)"."""
+    planted = "# seen in " + HOME_DIR + "alice/x"
+    root = toy("comment", hooks=True)
+    message = os.path.join(TMP, "comment-msg")
+    with open(message, "w") as f:
+        f.write("feat: x\n\n%s\n" % planted)
+    for label, env, rc in (("no editor", dict(ENV, GIT_EDITOR=":"), 1), ("an editor", ENV, 0)):
+        code, out = run([sys.executable, os.path.join(root, "bin", "plasma"), "lint", "--message", message], root, env)
+        want("a # line, %s = exit" % label, code, rc)
+        if rc:
+            has("a # line, %s" % label, out, "(message):3 [home path]")
+    for label, argv, moves in (("-m", ("commit", "-q", "-m", "feat: x", "-m", planted), False),
+                               ("-F", ("commit", "-q", "-F", message), False),
+                               ("an editor", ("-c", "core.editor=true", "commit", "-q", "-e", "-F", message), True)):
+        write(root, "a.txt", label + "\n")
+        git_out(root, "add", "a.txt")
+        before = head(root)
+        code, out = g(root, *argv)
+        want("a commit %s with a # line = (exit, moved)" % label, (code, head(root) != before), (0 if moves else 1, moves))
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -2011,6 +2035,7 @@ def main():
     remote_has_env_cases()
     name_cases()
     escaped_token_cases()
+    comment_line_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:
