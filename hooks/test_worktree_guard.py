@@ -397,6 +397,23 @@ WT_BLOCK = [
     bash("sudo -D apps tee %s/f" % MAIN) + ("outside this worktree",),
     bash("env -S 'rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
     bash("env --split-string='rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
+    # $(pwd) in inline code follows a tracked cd: the twin of the $(pwd) rows in WT_ALLOW.
+    bash("cd %s && python3 -c \"open('$(pwd)/x','w')\"" % MAIN) + ("interpreter write: %s/x " % MAIN,),
+    # A command's output as a target is a name in the folder it is written from (red before: "SHOULD BLOCK but rc=0").
+    bash("cd %s && touch $(date +%%F).log" % MAIN) + ("outside this worktree",),
+    bash("cd %s && echo x > $(date +%%F).log" % MAIN) + ("outside this worktree",),
+    bash("cd %s && rm $(git ls-files x)" % MAIN) + ("outside this worktree",),
+    # The path words of find, ls, dirname, echo and printf say where what they print points (red before: "SHOULD BLOCK
+    # but rc=0").
+    bash("rm -f $(find %s -name x.pyc 2>/dev/null)" % MAIN) + ("outside this worktree",),
+    bash("rm -rf $(ls -d %s/apps/old)" % MAIN) + ("outside this worktree",),
+    bash("rm -rf `ls -d %s/apps/old`" % MAIN) + ("outside this worktree",),
+    bash("mv $(ls %s/a.log) logs/" % MAIN) + ("outside this worktree",),
+    bash("cp a $(dirname %s/x)" % MAIN) + ("outside this worktree",),
+    bash("cp a \"$(echo %s/x)\"" % MAIN) + ("outside this worktree",),
+    bash("echo x > $(printf '%%s' %s/f)" % MAIN) + ("outside this worktree",),
+    bash("tee $(ls -d %s/logs)/x" % MAIN) + ("outside this worktree",),
+    bash("cat list | xargs rm $(find -L %s -name x)" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -623,6 +640,18 @@ WT_ALLOW = [
     bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
     bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),
     bash("env -S 'cat %s/AGENTS.md' && sudo -D apps tee f" % MAIN),
+    # $(pwd) in inline code is the folder the command runs in (red before: "SHOULD ALLOW but rc=2 (... interpreter
+    # write: /out.txt resolves to ...").
+    bash("python3 -c \"open('$(pwd)/out.txt','w').write('x')\""),
+    bash("node -e \"require('fs').writeFileSync('`pwd`/o','x')\""),
+    # A command's output written from inside the worktree, and a process substitution, which is a pipe and no file.
+    bash("touch $(date +%%F).log && echo x > `date +%%F`.log && rm $(cat %s/list)" % MAIN),
+    bash("cd %s && git log | tee >(head -1) && make > >(cat)" % MAIN),
+    # The twins of the find, ls, dirname, echo and printf blocks: paths inside, an operand of find's test that is not a
+    # starting point, a substitution that is only read, and one that leads back into the worktree.
+    bash("rm $(find . -name '*.pyc') && rm -f $(ls build/*.o) && cp a $(dirname out/x)"),
+    bash("rm $(find . -newer %s/AGENTS.md) && cp $(ls %s/AGENTS.md) ." % (MAIN, MAIN)),
+    bash("cd %s && rm $(echo %s/f)" % (MAIN, WT)),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
