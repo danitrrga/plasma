@@ -47,6 +47,12 @@ LINUX_ONLY_INTEGRATIONS = ("consent",)
 # (mcp.runnable). None today; the table stays for the next integration that brings a server.
 INTEGRATION_SERVERS = {}
 
+# A path may hold a letter the encoding of a pipe has none for (cp1252 on Windows): it is printed as an escape, never a traceback.
+# Here because bin/plasma and every generator import this module.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):  # not None (pythonw), and not a caller's StringIO
+        _stream.reconfigure(errors="backslashreplace")
+
 
 def stack_dir(*parts):
     """A path inside the stack `~/stack` (config/, skills/), read from STACK at each call."""
