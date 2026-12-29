@@ -1,7 +1,7 @@
 # Status: 07-simplify-past-work
 
 ## Now
-All nine areas are reviewed and verified. Stopped on 29 December for a restart of the computer; no run is open and every branch is pushed. At most two workers at once.
+All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
 1. `10` with `15`: pull request 615 at 3357f653, its last round is in. When its checks are green: `apex wave close` with the folder of part 15.
@@ -12,11 +12,11 @@ Next steps, in this order:
 
 Ready:
 - `01-apex-pin`: pull request 618, `09`: 613, `11`: 614. All three wait for the owner.
-- `12-metrics-are-tested`: pull request 616, medium, can be merged.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `12-metrics-are-tested`: pull request 616, merged as 0cfab14d. The 30 cases of the node test are back and run in CI, and the baseline counts what a session loads.
 - `07-ignore-block-old-line`: pull request 612, +7 -53, merged as fde4dbbf. Seen beside it and still to do: a case of its test that times out one step too early, a docstring that names four of five sample paths, `apex_commits` in the same test, and git output read in the system's code page (with `04`).
 - `08-code-nobody-runs`: pull request 611, +5 -896, merged as 4379e18b. What its reviewers saw beside it goes into the next deletion: a comment that names the deleted test, the unused parameter `world` of `common_skills`, `kill_mid_write`, `link_tool` and the empty `ASSETS` in `tests/sandbox.py`, two environment fallbacks nothing sets in `harness-metrics.mjs`, `HOME` in `relink_skills.py`, and a docstring in `plasma/system_doc.py`.
 - The map: nine areas and their order (`plan.md`).
