@@ -1253,7 +1253,7 @@ def check_worktree_location(piece, base, env):
 def main(argv=None):
     global CFG
     argv = sys.argv[1:] if argv is None else argv
-    raw = sys.stdin.read()
+    raw = sys.stdin.buffer.read().decode("utf-8", "replace")   # stdin's own decoding is the code page on Windows
     try:
         payload = json.loads(raw) if raw else None
     except ValueError:
