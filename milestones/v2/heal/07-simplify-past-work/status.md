@@ -4,15 +4,15 @@
 All nine areas are reviewed and verified. At most three workers at once, and one heavy suite at a time.
 
 Next steps, in this order:
-1. `13-update-waits-for-new-releases`: pull request 617, in its closing review. Gemini has read it on its own at bea80121 and found nothing; its seat goes into the record by hand.
-2. `17-accents-and-line-ends`: pull request 623, critical, in its closing review.
-3. A gap between runs after both, in which the engine is installed.
-4. `19-hooks-read-the-shell`: being built.
-5. Then the parts `18`, `21`, `14`, `22`, `23`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after 617 and `28`, `24` after `22`, `25` after `23`.
+1. `17-accents-and-line-ends`: pull request 623, critical, in its closing review; `plasma/publish.py` is repaired there as well.
+2. A gap between runs, in which the engine is installed.
+3. `19-hooks-read-the-shell`: pull request 625 at bb35c85c, built, critical. Next: `apex wave close`.
+4. Then the parts `18`, `21`, `14`, `22`, `23`, `26`, `28`, and after them `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`, `25` after `23`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
 
 ## Done
+- `13-update-waits-for-new-releases`: pull request 617, merged as 061d3f51. An update takes a version only when it has been out for the days the owner sets, one by default.
 - `20-adapters-say-it-once`: pull request 624, merged as d56fe0b9. The three adapter files are about 130 lines shorter.
 - `16-one-read-per-run`: pull request 621, merged as 6f6e9a7c. A sync of one project takes 0.6 s in place of 1.9, one of all projects 2.8 in place of 7, with the same output.
 - `01-apex-pin`: pull request 618, merged as 399cce44. The review gate runs Apex 9293dfac.
