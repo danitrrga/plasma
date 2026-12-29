@@ -414,6 +414,14 @@ WT_BLOCK = [
     bash("echo x > $(printf '%%s' %s/f)" % MAIN) + ("outside this worktree",),
     bash("tee $(ls -d %s/logs)/x" % MAIN) + ("outside this worktree",),
     bash("cat list | xargs rm $(find -L %s -name x)" % MAIN) + ("outside this worktree",),
+    # So do those of realpath, readlink and a grep that lists files, and find's -O level is no starting point (red
+    # before: "SHOULD BLOCK but rc=0").
+    bash("sed -i 's/a/b/' $(grep -rl a %s/docs)" % MAIN) + ("outside this worktree",),
+    bash("rm $(grep -L --include '*.md' a %s/docs)" % MAIN) + ("outside this worktree",),
+    bash("rm $(grep --files-with-matches -e a %s/docs)" % MAIN) + ("outside this worktree",),
+    bash("rm $(realpath %s/x)" % MAIN) + ("outside this worktree",),
+    bash("rm $(readlink -f %s/x)" % MAIN) + ("outside this worktree",),
+    bash("rm -f $(find -O3 %s -name x)" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -652,6 +660,8 @@ WT_ALLOW = [
     bash("rm $(find . -name '*.pyc') && rm -f $(ls build/*.o) && cp a $(dirname out/x)"),
     bash("rm $(find . -newer %s/AGENTS.md) && cp $(ls %s/AGENTS.md) ." % (MAIN, MAIN)),
     bash("cd %s && rm $(echo %s/f)" % (MAIN, WT)),
+    # A grep's pattern and pattern file are only read, and so is every operand of one that lists no files.
+    bash("rm $(grep -rl %s/x .) $(grep -l -f %s/pats .) $(grep -c a %s/x)" % (MAIN, MAIN, MAIN)),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under

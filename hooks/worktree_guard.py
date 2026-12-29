@@ -106,9 +106,9 @@ Known limits:
     substitution in one; the folder `env -C` or `sudo -D` moves to; a `cd` behind a shell
     keyword (`then cd x`); git acting on the main checkout (`git -C <main> reset --hard`, and
     `checkout`, `commit` or `stash` there; `git --work-tree=`); a target that starts with a
-    variable set outside the command; where a command's output points (other than pwd, mktemp
-    and the path words of find, ls, dirname, echo and printf, a target that starts with one is
-    judged as a name in the folder it is written from, so only a `cd` outside refuses it);
+    variable set outside the command; where a command's output points (other than pwd, mktemp and
+    the path words of find, ls, dirname, echo, printf, realpath, readlink and a grep that lists
+    files: the output of `git ls-files`, `cat` or any other is a name in the folder it is run from);
     `find -exec`; and a `cd` in an earlier Bash call when the harness keeps the shell's
     directory. Claude Code resets a subagent's directory between calls, and refuses git commands
     aimed outside an isolated worktree on its own. A text guard cannot close these: real
@@ -859,15 +859,19 @@ UNREAD_MARK = re.compile(r"\$__wtguard_unread_([0-9a-f]*)__")
 
 
 def unread(body, env):
-    """The stand-in for `$(body)`. Of find, ls, dirname, echo and printf it carries the path words (of find, the
-    starting points): what they print lies there."""
+    """The stand-in for `$(body)`, carrying the path words of a command that prints paths: what it prints lies there."""
     words = strip_prefix(split_words(split_unquoted(body.strip(), PIPE)[0]) or [])
     name, args = prog(words[0]) if words else "", strip_redirect_words(words[1:])
     if name == "find":
-        args = args[next((i for i, a in enumerate(args) if a not in ("-H", "-L", "-P")), 0):]
+        args = args[next((i for i, a in enumerate(args) if not re.match(r"-([HLP]|O\d*)$", a)), 0):]
         args = args[:next((i for i, a in enumerate(args) if a[:1] in ("-", "(", "!")), len(args))]
-    elif name in ("ls", "dirname", "echo", "printf"):
+    elif name in ("ls", "dirname", "echo", "printf", "realpath", "readlink"):
         args = [a for a in args if not a.startswith("-")]
+    elif name == "grep":   # paths only when it lists files; the first operand is the pattern unless -e or -f gave it
+        seen = {k for k, _ in options(args, "efmABCdD")}
+        rest = operands(args, "efmABCdD", {"--regexp", "--file", "--include", "--exclude", "--exclude-dir"})
+        rest = rest[0 if seen & {"e", "f", "--regexp", "--file"} else 1:]
+        args = rest if seen & {"l", "L", "--files-with-matches", "--files-without-match"} else []
     else:
         args = []
     paths = "\0".join(p for p in (expand(a, env) for a in args) if p)
