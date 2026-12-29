@@ -64,15 +64,16 @@ def _holds_secret(path, secrets, names):
     return any(form in text for n in names for form in (lib.dumps(str(secrets[n]))[1:-1], toml_str(secrets[n])[1:-1]))
 
 
-def secrets_for(apply, ppath, rel, secrets, wanted):
+def secrets_for(in_place, ppath, rel, secrets, wanted):
     """(the secrets that may be resolved into <ppath>/<rel>: `secrets` or none of them; why none, or None). `wanted` holds what the
     caller would resolve there, and git is asked only when `secrets` has one of its `${NAME}`s. In a repository a file git does not
-    ignore gets none: an ignore line has no effect on a tracked file and a later line undoes it, so git is asked, after the line is
-    written. A dry run has not written it, so there only a tracked file counts. Where git cannot answer, the file gets none. With none,
-    a .bak that holds a value is named and never removed: it may be the only copy of what the person had."""
+    ignore gets none: an ignore line has no effect on a tracked file and a later line undoes it, so git is asked, with the line in
+    place (`in_place`). A dry run that would still add it cannot ask that, so there only a tracked file counts. Where git cannot
+    answer, the file gets none. With none, a .bak that holds a value is named and never removed: it may be the only copy of what the
+    person had."""
     names = sorted(n for n in _references(wanted) if secrets.get(n) not in ("", None))
     root = repo_path(ppath)
-    if not names or not lib.in_git_repo(root) or (lib.git_ignores(root, rel) if apply else not lib.git_tracks(root, rel)):
+    if not names or not lib.in_git_repo(root) or (lib.git_ignores(root, rel) if in_place else not lib.git_tracks(root, rel)):
         return secrets, None
     # -f: without it git refuses a file that is staged and differs from what is on the disk.
     tracked = [p for p in (rel, rel + ".bak") if lib.git_tracks(root, p)]
@@ -568,7 +569,7 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
         preserved = kept
 
     servers = [registry[n] for n in sel if isinstance(registry.get(n), dict)]
-    secrets, held = secrets_for(ctx.apply, ppath, ".codex/config.toml", secrets,
+    secrets, held = secrets_for("would add" not in gi_line, ppath, ".codex/config.toml", secrets,
                                 [prof.get("env")] + [s.get("env") for s in servers])
     old_pol = existing_doc.get(POLICY) if isinstance(existing_doc.get(POLICY), dict) else {}
     lines = ["[shell_environment_policy]", 'inherit = "core"']

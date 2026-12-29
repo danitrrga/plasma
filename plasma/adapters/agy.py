@@ -588,7 +588,7 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
     # The fields _resolve_agy_server resolves.
     resolved_fields = [{k: registry[n].get(k) for k in ("command", "cwd", "url", "serverUrl", "args", "env", "headers")}
                        for n in sel if isinstance(registry.get(n), dict)]
-    secrets, held = mcp.secrets_for(ctx.apply, ppath, ".agents/mcp_config.json", secrets, resolved_fields)
+    secrets, held = mcp.secrets_for("would add" not in gi_line, ppath, ".agents/mcp_config.json", secrets, resolved_fields)
     claims = []
     seen = set()
     written_count = 0

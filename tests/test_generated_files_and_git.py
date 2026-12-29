@@ -30,6 +30,14 @@ and, for a server that authenticates by a header, 1 of 158:
 and, for the mode of a .bak where the values stay out, 3 of 163:
   a readable .bak, config.toml and mcp_config.json: private after the sync -- others can still read it
   a readable .bak: the next sync names no mode -- "(content current, chmod 600 config.toml.bak)" (and mcp_config.json.bak)
+and, for the dry run of a file let back in, before it asked git with the ignore line in place, 4 of 168:
+  let back in, dry run (all three): the line of --apply -- lines []; the exit code of --apply -- exit 0
+and, with the dry run reading .gitignore and not yet catching what --apply catches, 1 of 169:
+  an unreadable .gitignore, dry run: asks git -- raised 'utf-8' codec can't decode byte 0xff in position 65
+and, for the mode of settings.local.json.bak where the values stay out, 3 of 178:
+  a readable .bak, settings.local.json: private after the sync that takes the values out -- others can still read it
+  a readable .bak, settings.local.json: private after a sync with nothing to write -- others can still read it
+  a readable .bak, dry run: each is named with its mode -- only config.toml.bak and mcp_config.json.bak are named
 """
 import contextlib
 import io
@@ -56,7 +64,7 @@ from plasma import lib  # noqa: E402
 lib.SETTINGS = os.path.join(TOY, "plasma.json")
 with open(lib.SETTINGS, "w", encoding="utf-8") as fh:
     json.dump({"integrations": {"codex": True, "agy": True}, "codex_harness": True}, fh)
-from plasma import memory, sync  # noqa: E402
+from plasma import memory, skills, sync  # noqa: E402
 
 assert lib.HOME == HOME, "plasma/lib.py saw the real HOME"
 sandbox.assert_toy_homes(lib, HOME)
@@ -213,8 +221,12 @@ for rel in FILES:
 code, out = run(cfg)
 table("added by force, after the command", proj, out, code, ())
 
-# 3. A later line of .gitignore lets the files back in: the line names the command that shows that rule.
+# 3. A later line of .gitignore lets the files back in: the line names the command that shows that rule, and a dry run says what
+# --apply does. Before the first sync the ignore lines are still to be added, so there a dry run holds nothing back.
 proj, cfg = project("let-back-in")
+code, out = run(cfg, apply=False)
+check("a new project, dry run: no '!' line, exit 0", code == 0 and not [l for rel in FILES for l in said(out, rel)],
+      "exit %r, lines %r" % (code, [l for rel in FILES for l in said(out, rel)]))
 run(cfg)
 lets = "".join("!%s\n" % p for p in (".claude/settings.local.json", ".agents/", ".codex/"))
 with open(os.path.join(proj, ".gitignore"), "a", encoding="utf-8", newline="\n") as fh:
@@ -225,6 +237,23 @@ for rel in FILES:
     check("let back in, %s: the line names check-ignore" % rel, commands(out, rel) == ["git check-ignore -v %s" % rel],
           "commands %r" % commands(out, rel))
     check("let back in, %s: no .bak holds the value" % rel, VALUE not in (text_of(proj, rel + ".bak") or ""), "the .bak holds it")
+dry_code, dry = run(cfg, apply=False)
+code, out = run(cfg)  # the value has left the files, so this is the --apply the dry run speaks for
+for rel in FILES:
+    check("let back in, dry run, %s: the line of --apply" % rel, said(dry, rel) == said(out, rel),
+          "lines %r" % said(dry, rel))
+check("let back in, dry run: the exit code of --apply", dry_code == code, "exit %r" % dry_code)
+
+# A .gitignore that cannot be read gets no line from --apply, which goes on to ask git: a dry run (the doctor's frozen drift
+# row is one) does the same and does not raise.
+with open(os.path.join(proj, ".gitignore"), "ab") as fh:
+    fh.write(b"\xff\n")
+try:
+    built = skills.settings_document({"project_path": proj, "env": {"TOKEN": "${TOY_KEY}"}}, {"TOY_KEY": VALUE})
+    got = "held %s" % bool(built.held)
+except lib.Unreadable as e:
+    got = "raised %s" % e.reason
+check("an unreadable .gitignore, dry run: asks git", got == "held True", got)
 
 # 4. Outside git the files are written as ever.
 proj, cfg = project("no-repo", repo=False)
@@ -377,20 +406,40 @@ for label in ("ignored", "tracked"):
                                     [l for l in out.splitlines() if "codex mcp" in l]))
 
 # 9. Where the values stay out, a .bak others can read still gets the mode the line says, so the next sync says nothing of it.
+# Twice: with the file rewritten, then with its content current.
+def loosen(proj):
+    """Each file's .bak anew, one that others can read (a new file: on Windows 644 does not loosen a private one)."""
+    for rel in FILES:
+        bak = os.path.join(proj, rel + ".bak")
+        if os.path.exists(bak):
+            os.remove(bak)
+        seed(bak, "\n")
+        os.chmod(bak, 0o644)
+        check("a readable .bak, %s: others can read it before the sync" % rel, lib.readable_by_others(bak),
+              "private already, so this row would prove nothing")
+
+
+def private(proj, label):
+    for rel in FILES:
+        check("a readable .bak, %s: private after %s" % (rel, label),
+              not lib.readable_by_others(os.path.join(proj, rel + ".bak")), "others can still read it")
+
+
 proj, cfg = project("bak-mode")
 run(cfg)
-for rel in (CODEX, AGY):
-    seed(os.path.join(proj, rel + ".bak"), "\n")
-    os.chmod(os.path.join(proj, rel + ".bak"), 0o644)
-    check("a readable .bak, %s: others can read it before the sync" % rel, lib.readable_by_others(os.path.join(proj, rel + ".bak")),
-          "private already, so this row would prove nothing")
-git(proj, "add", "-f", CODEX, AGY)
+loosen(proj)
+git(proj, "add", "-f", *FILES)
 run(cfg)
-for rel in (CODEX, AGY):
-    check("a readable .bak, %s: private after the sync" % rel, not lib.readable_by_others(os.path.join(proj, rel + ".bak")),
-          "others can still read it")
+private(proj, "the sync that takes the values out")
 code, out = run(cfg)
 check("a readable .bak: the next sync names no mode", "chmod" not in out, "lines %r" % [l for l in out.splitlines() if "chmod" in l])
+loosen(proj)
+code, out = run(cfg, apply=False)
+check("a readable .bak, dry run: each is named with its mode",
+      all("would chmod 600 %s.bak" % os.path.basename(rel) in out for rel in FILES),
+      "lines %r" % [l for l in out.splitlines() if "chmod" in l])
+run(cfg)
+private(proj, "a sync with nothing to write")
 
 sandbox.cleanup(bool(failures))
 if failures:
