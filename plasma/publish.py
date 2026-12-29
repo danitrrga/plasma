@@ -20,6 +20,7 @@ an issue that includes no private list, and a file that is empty or not UTF-8 te
 """
 import hashlib
 import ipaddress
+import json
 import os
 import re
 import subprocess
@@ -249,6 +250,15 @@ def load_deny(root):
     return pats
 
 
+def holds_picture(data):
+    """Whether an Excalidraw drawing's bytes hold an embedded file, however it is written. One that cannot be read counts, since
+    what is in it was not checked."""
+    try:
+        return bool(json.loads(data).get("files"))
+    except (ValueError, AttributeError, RecursionError):
+        return True
+
+
 def scan(path, data, deny, docs=False):
     """[(line or 0, rule, text)] for one file's bytes and its path, which is published too: the private list and the token shapes
     read the path, as line 0; the public rules do not, since a pnpm patch name has the shape of an address. LICENSE is exempt from the private list: it
@@ -260,7 +270,7 @@ def scan(path, data, deny, docs=False):
     ext = os.path.splitext(path)[1].lower()
     pinned = data is not None and path in PUBLIC_ASSETS and PUBLIC_ASSETS[path] == hashlib.sha256(data).hexdigest()
     if data is not None and not pinned:
-        if ext in ASSET_EXT or (ext == ".excalidraw" and b"data:image/" in data):  # a drawing that holds a picture is one too
+        if ext in ASSET_EXT or (ext == ".excalidraw" and holds_picture(data)):  # a drawing that holds a picture is one too
             out.append((0, "binary asset", ext))
         if len(data) > MAX_BYTES:
             out.append((0, "size", "%d bytes" % len(data)))

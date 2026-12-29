@@ -424,16 +424,22 @@ def pinned_board_cases(publish):
     deny = [(1, re.compile("zzforbidden", re.I))]
     rules = lambda path, data: sorted(r for _, r, _ in publish.scan(path, data, deny))
     pin = lambda path, data: setattr(publish, "PUBLIC_ASSETS", {path: hashlib.sha256(data).hexdigest()})
-    board = ('{"text": "fine", "dataURL": "data:image/png;base64,zzforbidden' + "A" * publish.MAX_BYTES + '"}\n').encode()
+    board = ('{"text": "fine", "files": {"1": {"dataURL": "data:image/png;base64,zzforbidden' + "A" * publish.MAX_BYTES + '"}}}\n').encode()
     pin("b/x.excalidraw", board)
     want("a pinned board: no size rule, no private list over its picture data", rules("b/x.excalidraw", board), [])
     want("the same bytes at another path", rules("b/y.excalidraw", board), ["binary asset", "private list", "size"])
     want("one changed byte at the pinned path", rules("b/x.excalidraw", board + b" "), ["binary asset", "private list", "size"])
     # A drawing that holds a picture is an image, however small: a screenshot in it is read by no rule.
-    small = b'{"dataURL": "data:image/png;base64,AAAA"}\n'
-    want("a small unpinned board with a picture", rules("b/y.excalidraw", small), ["binary asset"])
+    small = '{"files": {"1": {"dataURL": "data:image/png;base64,AAAA"}}}\n'
+    # However the picture is written: red with a search for the bytes "data:image/", "= [], want ['binary asset']" for each of these.
+    for what, data in (("plain", small.encode()), ("with an escaped slash", small.replace("image/", "image\\/").encode()),
+                       ("in capitals", small.replace("data:image", "DATA:IMAGE").encode()), ("in UTF-16", small.encode("utf-16")),
+                       ("of no image type", small.replace("image/png", "application/octet-stream").encode()),
+                       ("that cannot be read", b'{"files": {')):
+        want("a small unpinned board %s" % what, rules("b/y.excalidraw", data), ["binary asset"])
+    want("a drawing whose words only name a data URL", rules("b/y.excalidraw", b'{"text": "data:image/png", "files": {}}\n'), [])
     want("a small unpinned drawing without one", rules("b/y.excalidraw", b'{"text": "fine"}\n'), [])
-    for path, data in (("b/x.excalidraw", b'{"dataURL": "data:image/png;base64,AAAA", "text": "zzforbidden"}\n'),
+    for path, data in (("b/x.excalidraw", b'{"files": {"1": {"dataURL": "data:image/png;base64,AAAA"}}, "text": "zzforbidden"}\n'),
                        ("b/x.svg", b'<svg><image href="data:image/png;base64,AAAA"/><text>zzforbidden</text></svg>\n')):
         pin(path, data)
         want("a private word after a picture on its line, pinned %s" % path, rules(path, data), ["private list"])
