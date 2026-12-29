@@ -304,16 +304,9 @@ USER_HOOKS, OFF_HOOKS = _split()
 # hook of a memory package that is no longer part of plasma; they are warded rather than deleted once so that a package that
 # is still installed and re-merges its hooks without a word does not bring them back.
 #
-# reap_claude_mem_worker.py: the claude-mem schema audit fired on every SessionStart until claude-mem
-# was retired. Warded, not just dropped from USER_HOOKS,
-# because reconcile() never touches an entry no row owns -- a dropped row would leave the
-# old entry firing forever against a script that no longer exists.
-#
 # CODEX is warded only while `codex_harness` is true (write_codex_hooks): the Codex package's own
-# SessionStart entry has the same flaw, and the claude-mem audit fired there too. With it false plasma
-# takes out nothing it did not write, by exact command.
-HOOK_WARDS = {CLAUDE: ("claude-sessionstart-hook.js", "reap_claude_mem_worker.py"),
-              CODEX: ("codex-sessionstart-hook.js", "reap_claude_mem_worker.py")}
+# SessionStart entry has the same flaw. With it false plasma takes out nothing it did not write, by exact command.
+HOOK_WARDS = {CLAUDE: ("claude-sessionstart-hook.js",), CODEX: ("codex-sessionstart-hook.js",)}
 
 # Files no Claude session should read, as native permission rules (settings.json permissions.deny),
 # so the refusal comes from the harness and not from a hook that can be skipped. Unioned in order
