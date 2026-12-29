@@ -1389,7 +1389,7 @@ def owned_row():
 def doctor_extra_row():
     """config/plasma.json's `doctor_extra`: [name, argv, fix] rows, each a Python script and its arguments (a `python3` or
     `python` before it is this interpreter), run from ROOT, that exits 0 when healthy, shown as a row of its own named `name` (the last line of its output, and the
-    fix when it fails), exactly as a command row of CHECKS is. Each argv word has `<ROOT>` and a leading `~`
+    fix when it fails). Each argv word has `<ROOT>` and a leading `~`
     expanded, so one shared file names this machine's paths. An optional fourth element, `needs` (a program or
     a path, plasma.hooks.missing_need), makes the row a SKIP (NOT RUN, NOT ARMED) where this machine lacks it: its
     command never runs. A row that is not that shape is a FAIL line, never skipped. None configured: no line."""
@@ -1545,10 +1545,6 @@ def local_plugins_row():
                       "plugin folder of your own; then empty local_plugins")
 
 
-# (name, command, fix). A command exits 0 when healthy. A callable returns a lib.Result instead,
-# which is how a check can be a WARN: a command's exit code is only ever PASS or FAIL
-# (argparse exits with 2). The fix is appended to the
-# detail of any result that is not a PASS.
 def devmode_row():
     """The `developer mode` row: on Windows, FAIL when this process may not make a symbolic link (Developer Mode off and not an
     administrator), naming how to turn it on: plasma links each skill and the projects' AGENTS.md, and nothing stands in for a link.
@@ -2021,6 +2017,7 @@ def toolchain_row():
                          "reported)")
 
 
+# (name, check, fix). A check returns a lib.Result, or a list of them; the fix is appended to the detail of a WARN or a FAIL.
 CHECKS = [
     ("skill refs", skill_refs_row, "fix the project's skills_keep, or install the skill on this machine if it is meant to be here"),
     ("skills", skills_row, None),  # each problem carries its own fix
@@ -2444,25 +2441,17 @@ def cmd_doctor(a):
             return 1
         rows = project_checks(project, known.get(project), unreadable.get(project))
     results = []
-    for name, cmd, fix in rows:
+    for name, check, fix in rows:
         if linux_only(name):
             results.append(linux_only(name))
             continue
-        if callable(cmd):
-            try:
-                res = cmd()
-            except Exception as e:  # a check that cannot run is a failure, and must not hide the rest
-                res = lib.Result("FAIL", name, "%s: %s" % (type(e).__name__, e))
-            # A callable gives one result, or a list of them (one line per guarded project).
-            results += pointed(name, [r._replace(detail="%s -- %s" % (r.detail, fix)) if fix and r.level in ("WARN", "FAIL") else r
-                                      for r in (res if isinstance(res, list) else [res])])
-            continue
-        r = lib.run(cmd, capture=True)
-        last = ((r.stdout or r.stderr).strip().splitlines() or [""])[-1].strip()
-        # A script that looked at nothing ends in NOT RUN, NOT ARMED: neither a PASS nor a FAIL (a SKIP row).
-        level = "SKIP" if r.returncode == 0 and last.startswith(NOT_ARMED) else "PASS"
-        results += pointed(name, [lib.Result(level, name, last) if r.returncode == 0
-                                  else lib.Result("FAIL", name, "%s -- %s" % (last, fix))])
+        try:
+            res = check()
+        except Exception as e:  # a check that cannot run is a failure, and must not hide the rest
+            res = lib.Result("FAIL", name, "%s: %s" % (type(e).__name__, e))
+        # A check gives one result, or a list of them (one line per guarded project).
+        results += pointed(name, [r._replace(detail="%s -- %s" % (r.detail, fix)) if fix and r.level in ("WARN", "FAIL") else r
+                                  for r in (res if isinstance(res, list) else [res])])
     return lib.report(results)
 
 
