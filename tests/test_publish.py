@@ -1931,6 +1931,174 @@ def remote_has_env_cases():
             os.environ["GIT_DIR"] = old
 
 
+# --- 7. names and messages that are published beside the content
+def name_cases():
+    """A tracked file's path is published too: the private list and the token shapes read it, and the hit has no line number and no token
+    value. The public rules do not read it: a pnpm patch name has the shape of an address.
+    Control: with only the content read, "a name, a private word in a file name, --all = exit = 0, want 1"."""
+    import re
+    word = j("zq", "xv-name")
+    body = "Zq7" * 14
+    root = toy("names")
+    write(root, "config/publish-deny.txt", word + "\n")
+    for label, rel, rule in (
+            ("a private word in a file name", "notes/" + word + ".md", "private list"),
+            ("a private word in a folder name", word.upper() + "/a.md", "private list"),
+            ("a token in a file name", "notes/" + j("gh", "p_", body) + ".md", "GitHub token"),
+            ("a patch named after a package and its version", j("patches/name@1", ".2.3.patch"), None),
+            ("a token prefix inside a word", j("notes/di", "sk-", "ant-", "a1B2" * 6, ".md"), None),
+            ("folders named as a home is", j("docs", HOME_DIR, "alice/a.md"), None)):
+        write(root, rel, "hello\n")
+        git_out(root, "add", rel)
+        for mode in ("--all", "--staged"):
+            code, out = plasma(root, "lint", mode)
+            want("a name, %s, %s = exit" % (label, mode), code, 1 if rule else 0)
+            if rule:
+                has("a name, %s, %s" % (label, mode), out, " [%s]" % rule, "FAIL lint: 1 hit(s) in 1 of 1 file(s)")
+                lacks("a name, %s, %s, the token's value" % (label, mode), out, body)
+        git_out(root, "rm", "-qf", "--", rel)
+    write(root, "a.txt", "clean\n")
+    commit_files(root, "one", "a.txt")
+    first = head(root)
+    write(root, word + ".md", "clean\n")
+    commit_files(root, "two", word + ".md")
+    code, out = plasma(root, "lint", "--range", first + "..HEAD")
+    want("a name, a private word in a range = exit", code, 1)
+    has("a name, a private word in a range", out, ":%s.md [private list]" % word)
+    dates = [(1, re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}"))]
+    day = j("2026-", "03-09")
+    want("a name, a date in apex's documents", plasma_publish.scan(".apex/%s-x.md" % day, b"x", dates), [])
+    want("a name, a date elsewhere", [h[:2] for h in plasma_publish.scan("docs/%s-x.md" % day, b"x", dates)], [(0, "private list")])
+    for made_up in ("(message)", "(issue)"):
+        want("a name, %s is no file and is not read" % made_up, plasma_publish.scan(made_up, b"clean", [(1, re.compile("[a-z]{5}"))]), [(1, "private list", "clean")])
+
+
+def escaped_token_cases():
+    """A token written right after a percent escape or a `\\uXXXX` one, as a redirect address and some JSON encoders write `=`.
+    Control: with no letter or digit allowed before a prefix, "a token after a percent escape = [], want ['GitHub token']"."""
+    token = j("gh", "p_", "Zq7" * 14)
+    for label, before, rules in (("a percent escape", "callback%3Faccess_token%3D", ["GitHub token"]),
+                                 ("a unicode escape", "token" + j("\\u00", "3d"), ["GitHub token"]),
+                                 ("a letter", "x", []), ("a percent sign and one hex digit", "%D", []),
+                                 ("a unicode escape short of a digit", j("\\u0", "3d"), [])):
+        want("a token after %s" % label, [r for _, r, _ in plasma_publish.scan("a.txt", (before + token).encode(), None)], rules)
+    want("a key prefix inside a word", plasma_publish.scan("a.txt", j("the%20di", "sk-", "ant-", "a1B2" * 6).encode(), None), [])
+
+
+def comment_line_cases():
+    """A `#` line stays in the commit of a message no editor opened (`-m`, `-F`): git says so with GIT_EDITOR=: in the hook. Of an
+    edited one git drops it.
+    Control: with every `#` line blanked, "a commit -m with a # line = (exit, moved) = (0, True), want (1, False)"."""
+    planted = "# seen in " + HOME_DIR + "alice/x"
+    root = toy("comment", hooks=True)
+    message = os.path.join(TMP, "comment-msg")
+    with open(message, "w") as f:
+        f.write("feat: x\n\n%s\n" % planted)
+    for label, env, rc in (("no editor", dict(ENV, GIT_EDITOR=":"), 1), ("an editor", ENV, 0)):
+        code, out = run([sys.executable, os.path.join(root, "bin", "plasma"), "lint", "--message", message], root, env)
+        want("a # line, %s = exit" % label, code, rc)
+        if rc:
+            has("a # line, %s" % label, out, "(message):3 [home path]")
+    for label, argv, moves in (("-m", ("commit", "-q", "-m", "feat: x", "-m", planted), False),
+                               ("-F", ("commit", "-q", "-F", message), False),
+                               ("an editor", ("-c", "core.editor=true", "commit", "-q", "-e", "-F", message), True)):
+        write(root, "a.txt", label + "\n")
+        git_out(root, "add", "a.txt")
+        before = head(root)
+        code, out = g(root, *argv)
+        want("a commit %s with a # line = (exit, moved)" % label, (code, head(root) != before), (0 if moves else 1, moves))
+
+
+def pushed_name_cases():
+    """The name of a pushed ref is public: pre-push hands it to `lint --ref`, which reads it as a file's name is read.
+    Control: with the name not handed over, "push, a branch named after a private word = (exit, arrived) = (0, True), want (1, False)"."""
+    word = j("zq", "xv-ref")
+    body = "Zq7" * 14
+    root = toy("pushed-name")
+    write(root, "config/publish-deny.txt", word + "\n")
+    remote = os.path.join(TMP, "pushed-name-%d.git" % _n[0])
+    run(["git", "init", "-q", "--bare", remote], TMP)
+    git_out(root, "add", "bin", "plasma", "githooks")
+    git_out(root, "commit", "-q", "-m", "base")
+    git_out(root, "remote", "add", "origin", remote)
+    git_out(root, "config", "core.hooksPath", "githooks")
+    for label, ref, rule in (("a clean branch", "refs/heads/feat/clean", None),
+                             ("a branch named like a picture", "refs/heads/fix/logo.png", None),
+                             ("a branch named after a private word", "refs/heads/feat/" + word, "private list"),
+                             ("a tag named after a private word", "refs/tags/" + word, "private list"),
+                             ("a branch named with a token", "refs/heads/x/" + j("gh", "p_", body), "GitHub token")):
+        code, out = g(root, "push", "origin", "master:" + ref)
+        arrived = run(["git", "--git-dir", remote, "rev-parse", "--verify", "-q", ref], TMP)[0] == 0
+        want("push, %s = (exit, arrived)" % label, (code, arrived), (1, False) if rule else (0, True))
+        if rule:
+            has("push, %s" % label, out, "[%s]" % rule, "pre-push: refused")
+        lacks("push, %s, the token's value" % label, out.split("To ")[0].split("error:")[0], body)
+
+
+def linked_hook_cases():
+    """A commit in a linked worktree: git hands its hook GIT_DIR and GIT_INDEX_FILE, and the check still reads the main checkout's private
+    list and the worktree's staged files.
+    Control: with main_checkout given the hook's GIT_DIR, "a commit in a linked worktree, a private word = (exit, moved) = (0, True),
+    want (1, False)"."""
+    word = j("zq", "xv-linked")
+    root = toy("linked-hook")
+    write(root, "config/publish-deny.txt", word + "\n")
+    git_out(root, "add", "bin", "plasma", "githooks")
+    git_out(root, "commit", "-q", "-m", "base")
+    git_out(root, "config", "core.hooksPath", os.path.join(root, "githooks"))
+    tree = os.path.join(TMP, "linked-hook-tree-%d" % _n[0])
+    git_out(root, "worktree", "add", "-q", "-b", "wt", tree)
+    write(tree, "a.txt", "clean\n")
+    git_out(tree, "add", "a.txt")
+    before = head(tree)
+    code, out = g(tree, "commit", "-q", "-m", "about " + word)
+    want("a commit in a linked worktree, a private word = (exit, moved)", (code, head(tree) != before), (1, False))
+    has("a commit in a linked worktree, a private word", out, "(message):1 [private list]", "commit-msg: refused")
+
+
+def tag_message_cases():
+    """The message of an annotated tag is published by its push. Its `tagger` line is not read, as a commit's author is not.
+    Control: with the commits alone read, "push, a tag with an address in its message = (exit, arrived) = (0, True), want (1, False)"."""
+    root = toy("tag-message")
+    remote = os.path.join(TMP, "tag-message-%d.git" % _n[0])
+    run(["git", "init", "-q", "--bare", remote], TMP)
+    git_out(root, "add", "bin", "plasma", "githooks")
+    git_out(root, "commit", "-q", "-m", "base")
+    git_out(root, "remote", "add", "origin", remote)
+    git_out(root, "config", "core.hooksPath", "githooks")
+    git_out(root, "push", "-q", "origin", "master")
+    address = "bob@" + j("acme", ".io")
+    tagger = dict(ENV, GIT_COMMITTER_EMAIL=address)
+    for name, message, rc in (("v1", "a release", 0), ("v2", "released with " + address, 1)):
+        code, out = run(["git", "-C", root] + GIT_C + ["tag", "-a", name, "-m", message], root, tagger)
+        want("setup: tag %s = exit" % name, code, 0)
+        code, out = g(root, "push", "origin", name)
+        arrived = run(["git", "--git-dir", remote, "rev-parse", "--verify", "-q", "refs/tags/" + name], TMP)[0] == 0
+        want("push, a tag %s = (exit, arrived)" % message.split()[0], (code, arrived), (rc, not rc))
+        if rc:
+            has("push, a tag with an address in its message", out, ":(tag):1 [email]")
+    # a tag of a tag carries both messages
+    git_out(root, "tag", "-a", "v3", "-m", "on top", "v2")
+    code, out = plasma(root, "lint", "--range", "HEAD..v3")
+    want("a tag of a tag = exit", code, 1)
+    has("a tag of a tag", out, ":(tag):1 [email]")
+
+
+def deleted_count_cases():
+    """`lint --all` reads files, so it says how many tracked ones git calls deleted: on Windows that is also a name the system cannot open.
+    Control: with the files dropped without a count, "a deleted tracked file: output lacks '1 tracked file(s) left out as deleted'"."""
+    root = toy("deleted")
+    write(root, "a.txt", "clean\n")
+    write(root, "b.txt", "clean\n")
+    git_out(root, "add", "a.txt", "b.txt")
+    code, out = plasma(root, "lint", "--all")
+    lacks("no tracked file deleted", out, "left out")
+    os.remove(os.path.join(root, "b.txt"))
+    code, out = plasma(root, "lint", "--all")
+    want("a deleted tracked file = exit", code, 0)
+    has("a deleted tracked file", out, "1 tracked file(s) left out as deleted", "PASS lint: 1 file(s) checked")
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -1955,6 +2123,13 @@ def main():
     docs_secrets_cases()
     hooks_path_row_cases()
     remote_has_env_cases()
+    name_cases()
+    escaped_token_cases()
+    comment_line_cases()
+    pushed_name_cases()
+    linked_hook_cases()
+    tag_message_cases()
+    deleted_count_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:

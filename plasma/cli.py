@@ -49,6 +49,7 @@ import sys
 import tempfile
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 
 from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, plugins, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
 from plasma import world as worlds
@@ -1477,8 +1478,7 @@ def pr_guard_row(only=None, projects=None, plugins_root=None, gh=None, eng=None)
                           % (len(found.repos), len(found.looked), ", ".join(found.unreadable)))
     if not found.repos:
         return lib.Result("SKIP", "pr guard", NOT_ARMED + "looked at 0 repositories%s" % note)
-    bad, good = [], []
-    for r in found.repos:
+    def judge(r):  # one repository: (whether it is guarded, its line)
         fix = "plasma guard %s --apply" % r.name
         try:
             steps, notes = guard.plan(r, ask, eng, pr=False)
@@ -1497,9 +1497,13 @@ def pr_guard_row(only=None, projects=None, plugins_root=None, gh=None, eng=None)
             blocked = [n for n in notes if n.startswith((guard.POLICY_BLOCKED, guard.UNBOUND))]
         except (guard.GhError, guard.GuardError, ValueError) as e:
             problems, blocked = ["cannot be read: %s" % e], []
-        (bad if problems or blocked else good).append("%s (%s)%s" % (r.slug, ", ".join(r.names), ": " + "; ".join(problems + blocked) if problems or blocked else ""))
-        if problems:
-            bad[-1] += " -- fix: " + fix
+        line = "%s (%s)%s" % (r.slug, ", ".join(r.names), ": " + "; ".join(problems + blocked) if problems or blocked else "")
+        return not (problems or blocked), line + (" -- fix: " + fix if problems else "")
+
+    bad, good = [], []
+    with ThreadPoolExecutor(4) as pool:  # almost all of the row is waiting for GitHub; map keeps the order of the repositories
+        for ok, line in pool.map(judge, found.repos):
+            (good if ok else bad).append(line)
     if bad:
         return lib.Result("FAIL", "pr guard", "looked at %d repositor%s%s: %s | a private repository out of Actions minutes holds every PR "
                           "(the gate never runs, so nothing merges): check the account's Actions minutes before blaming the guard"
@@ -3130,6 +3134,7 @@ def build_parser():
     mode.add_argument("--issue", metavar="FILE", help="the text of an issue before it is published, the title on its first line: `#` lines are read and a bare date is "
                                                       "not flagged; exit 2 when it could not be checked (no private list, an empty file, not UTF-8 text)")
     c.add_argument("--docs", action="store_true", help="the docs branch's mode (the git hooks pick it for apex-docs): a bare date is not flagged, every other pattern is")
+    c.add_argument("--ref", help="the name of a ref being pushed, read as a file's name is (pre-push)")
     c.add_argument("--root", help="scan this other git repository instead of the checkout (its tracked files, plasma's lists)")
     c.set_defaults(fn=lambda a: _publish().cmd_lint(a))
     i = sub.add_parser("init", help="first run: the two homes (~/stack, your setup; ~/.plasma, plasma's machine folder), then it first installs what "

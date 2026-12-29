@@ -71,6 +71,8 @@ SITE_LOCK = "apps/webpage/pnpm-lock.yaml"
 SITE_DIGESTS = {"b3da2e21fcc5bd5e29f104d1d5095d887a836a26b523617fbea3f6c09b485bc2"}
 LOCK_DIGEST_RE = re.compile(r"integrity: (sha512-[A-Za-z0-9+/]{86}==)")
 SAMPLE_DATE = "-".join(("2000", "01", "31"))  # joined, so this line holds no date
+# The labels of published text that is no file: there is no name to read.
+NOT_FILES = ("(message)", "(tag)", "(issue)")
 # The one home name that is documentation, not a person.
 HOME_OK = {"user"}
 # example.com and example.org are IANA documentation names (RFC 2606); example.test sits under the .test TLD that RFC 6761 reserves
@@ -98,8 +100,9 @@ TAILNET_RE = re.compile(r"[A-Za-z0-9.-]{0,253}\.ts\.net(?![A-Za-z0-9-])", re.IGN
 KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|---- BEGIN SSH2 (?:ENCRYPTED )?PRIVATE KEY ----")
 # Access tokens, by the prefix their issuer gives them. Only the kind is reported: the value is taken out of the line before the other
 # rules read it, since one of them would print it (a token before `@github.com` has the shape of an address).
-# No letter or digit stands before one, except that of an escape (`\n`, `\t`): a JSON log holds its line ends that way.
-TOKEN_RES = {kind: re.compile(r"(?<!(?<!\\)[A-Za-z0-9])" + shape) for kind, shape in {
+# No letter or digit stands before one, except that of an escape: `\n` and `\t` (a JSON log holds its line ends that way), `%XX` (an
+# address) and `\uXXXX` (some JSON encoders write `=` that way).
+TOKEN_RES = {kind: re.compile(r"(?:(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})|(?<!(?<!\\)[A-Za-z0-9]))" + shape) for kind, shape in {
     "GitHub token": r"(?:gh[pousr]|github_pat)_[A-Za-z0-9_.-]{36,2000}",
     "Anthropic key": r"sk-ant-[A-Za-z0-9_-]{20,2000}",
     "OpenAI key": r"sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,2000}|[A-Za-z0-9]{32,2000})",
@@ -154,11 +157,6 @@ def public_hits(line):
     return out
 
 
-# What a git hook exports and a git call with -C must not inherit: git would take them over the -C repository.
-GIT_LOCATION_ENV = ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_NAMESPACE",
-                    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES")
-
-
 def main_checkout(root):
     """The main working tree of the repository `root` is a linked worktree of, else None (`root` is not a linked
     worktree, or the repository is bare and has no main tree). The common git dir's `core.worktree` names it
@@ -166,9 +164,8 @@ def main_checkout(root):
     Git records nothing else: after `git init --separate-git-dir` the main tree is known only to the `.git`
     file inside it, and `git worktree list` then reports the git dir itself as the main tree. A linked worktree
     of that layout cannot find its main tree and so cannot read the private list: that raises CheckError, never
-    a None the caller would take for "no private list". The inherited GIT_DIR and friends (a git hook sets
-    them) would make git ignore -C, so they are taken out of the environment."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
+    a None the caller would take for "no private list"."""
+    env = lib.git_env()
     try:
         r = subprocess.run(["git", "-C", root, "rev-parse", "--git-dir", "--git-common-dir"],
                            capture_output=True, env=env, **lib.GIT_TEXT)
@@ -227,27 +224,32 @@ def load_deny(root):
 
 
 def scan(path, data, deny, docs=False):
-    """[(line or 0, rule, text)] for one file's bytes. LICENSE is exempt from the private list: it
+    """[(line or 0, rule, text)] for one file's bytes and its path, which is published too: the private list and the token shapes
+    read the path, as line 0; the public rules do not, since a pnpm patch name has the shape of an address. LICENSE is exempt from the private list: it
     must name a holder. A file under DATED_DATA, or any file with `docs` (the docs branch's mode and an issue's: their
     text holds dates), is exempt from its date patterns only. Bytes with a NUL are read as UTF-16 in both byte orders
     (Windows PowerShell 5.1 writes it with `>`), and as UTF-8 without the NULs: what is read the wrong way, as a binary file is, gives
-    characters no rule matches. A hit that two readings give counts once."""
+    characters no rule matches. A hit that two readings give counts once. `data` None: `path` is a name alone, of a pushed ref."""
     out = []
-    if os.path.splitext(path)[1].lower() in ASSET_EXT and PUBLIC_ASSETS.get(path) != hashlib.sha256(data).hexdigest():
-        out.append((0, "binary asset", os.path.splitext(path)[1].lower()))
-    if len(data) > MAX_BYTES:
-        out.append((0, "size", "%d bytes" % len(data)))
+    if data is not None:
+        if os.path.splitext(path)[1].lower() in ASSET_EXT and PUBLIC_ASSETS.get(path) != hashlib.sha256(data).hexdigest():
+            out.append((0, "binary asset", os.path.splitext(path)[1].lower()))
+        if len(data) > MAX_BYTES:
+            out.append((0, "size", "%d bytes" % len(data)))
+    data = data or b""
     private = None if path == "LICENSE" else deny
     if private and (docs or path.startswith(DATED_DATA)):
         private = [(n, pat) for n, pat in private if not pat.search(SAMPLE_DATE)]
     texts = [data.replace(b"\0", b"").decode("utf-8", "replace")]
     texts += [data.decode(enc, "replace") for enc in ("utf-16-le", "utf-16-be") if b"\0" in data]
-    for n, line in (numbered for text in texts for numbered in enumerate(text.splitlines(), 1)):
+    lines = [] if path in NOT_FILES else [(0, path)]
+    lines += [numbered for text in texts for numbered in enumerate(text.splitlines(), 1)]
+    for n, line in lines:
         for kind, pat in TOKEN_RES.items():
             line, found = pat.subn(" ", line)
             if found:
                 out.append((n, kind, "(the value is not shown)"))
-        for rule, text in public_hits(SITE_SAMPLE_RE.sub(" ", line) if path.startswith(SITE_DOCS) else line):
+        for rule, text in public_hits(SITE_SAMPLE_RE.sub(" ", line) if path.startswith(SITE_DOCS) else line) if n else ():
             out.append((n, rule, text))
         checked = ALLOW_RE.sub(" ", line) if private else line
         if path == SITE_DATES_PAGE:
@@ -306,7 +308,7 @@ def source_staged(root=None):
 
 
 def source_all(root=None):
-    items, deleted = [], None
+    items, deleted, left_out = [], None, 0
     for p in engine_files(root):
         full = os.path.join(root or lib.ROOT, p)
         if os.path.islink(full):
@@ -317,6 +319,9 @@ def source_all(root=None):
             deleted = set(nul_list(git(["ls-files", "-d", "-z"], root=root))) if deleted is None else deleted
             if p not in deleted:
                 raise CheckError("%s is tracked and not deleted, but there is no file to read (a sparse checkout), so it was not checked" % p)
+            left_out += 1
+    if left_out:  # on Windows git also calls a name the system cannot open deleted
+        print("lint: %d tracked file(s) left out as deleted, so not checked" % left_out)
     return items, 0
 
 
@@ -365,6 +370,12 @@ def source_range(spec, root=None):
                ["diff-tree", "-c", "-r", "--no-commit-id", "--root"])
         for _, sha, p in raw_entries(git(how + ["--raw", "-z", "--no-renames", c], root=root)):
             items.append((tag, p, ("blob", sha)))
+    # An annotated tag is published with its message, which rev-list turns into the commit it points at; a tag of a tag carries each one's.
+    tip = spec.rsplit("..", 1)[-1]
+    while git(["cat-file", "-t", tip], check=False, root=root).strip() == "tag":
+        head, _, message = git(["cat-file", "tag", tip], binary=True, root=root).partition(b"\n\n")
+        items.append((tip[:7], "(tag)", ("bytes", message)))
+        tip = head.split()[1].decode()  # `object <sha>`
     return items, len(revs)
 
 
@@ -374,9 +385,11 @@ def source_message(path):
             data = f.read()
     except OSError as e:
         raise CheckError("cannot read the message file: %s" % e)
-    # git strips the comment lines; keep their line numbers.
-    lines = [b"" if l.startswith(b"#") else l for l in data.split(b"\n")]
-    return [("", "(message)", ("bytes", b"\n".join(lines)))], 0
+    # Of a message an editor opened git strips the comment lines; of any other they stay in the commit, and git says which with GIT_EDITOR=:
+    # in the hook. A blanked line keeps the line numbers.
+    if os.environ.get("GIT_EDITOR") != ":":
+        data = b"\n".join(b"" if l.startswith(b"#") else l for l in data.split(b"\n"))
+    return [("", "(message)", ("bytes", data))], 0
 
 
 def source_issue(path):
@@ -449,6 +462,8 @@ def cmd_lint(a):
             items, ncommits = source_issue(a.issue)
         else:
             items, ncommits = source_range(a.range, root)
+        if a.ref:
+            items.append(("", a.ref, ("bytes", None)))
         cache, hits, bad_files = {}, [], set()
         for tag, path, src in items:
             key = (src[1], path) if src[0] == "blob" else None  # a range names one blob in many commits
@@ -458,17 +473,17 @@ def cmd_lint(a):
                 if key:
                     cache[key] = found
             label = (tag + ":" if tag else "") + path
+            for pat in TOKEN_RES.values():  # a token in a name is printed no more than one in a line
+                label = pat.sub("***", label)
             for n, rule, text in found:
                 hits.append("FAIL %s%s [%s] %s" % (label, ":%d" % n if n else "", rule, text[:80]))
                 bad_files.add(label)
-    except CheckError as e:
-        print("plasma lint: %s" % e, file=sys.stderr)
-        return 2
-    except OSError as e:
+    except (CheckError, OSError) as e:
         print("plasma lint: %s" % e, file=sys.stderr)
         return 2
     lists = "public list" + (" + private list, %d pattern(s)" % len(deny) if deny else "")
     where = ", %d commit(s)" % ncommits if a.range else ""
+    where += ", the ref name among them" if a.ref else ""
     for h in hits:
         print(h)
     if hits:
@@ -479,5 +494,5 @@ def cmd_lint(a):
         return 1
     print("PASS lint: %d file(s) checked (%s%s)" % (len(items), lists, where))
     if a.range and not ncommits:
-        print("lint: no new commit in the range, so nothing was scanned (a range that cannot be listed is exit 2, not this)")
+        print("lint: no new commit in the range, so no commit was scanned (a range that cannot be listed is exit 2, not this)")
     return 0

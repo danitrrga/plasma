@@ -27,12 +27,16 @@ Negative controls are inside the cases (a status by another login, a PR with no 
 ruleset without pull_request, a gh that logs, may_write true): each one makes the opposite assertion."""
 import ast
 import base64
+import copy
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fakebin  # noqa: E402
@@ -1069,6 +1073,47 @@ def case_row():
     check("pr guard" in names, "plasma doctor NAME has no pr guard row: %s" % names)
 
 
+def case_row_together():
+    """The row asks GitHub about four repositories at a time, reports them in their order, and loads the provider's catalogue code once
+    (a load replaces the package in sys.modules, under the threads that use it).
+    Control: with one repository after the other, "the row asked about one repository at a time"; with a load for each repository, "the
+    catalogue code was loaded 4 times"."""
+    top, _, _ = toy()
+    hub, r, projects = guarded_world(top)
+    for n in "bcd":
+        hub.repos["o/" + n] = copy.deepcopy(r)
+        p = project_repo(top, n, "https://github.com/o/%s.git" % n, {"README.md": "x\n", "infra/fw.v4": "r\n"})
+        projects[n] = dict(projects["a"], project_path=p)
+    together, alone, loads = threading.Barrier(4, timeout=5), [], []
+
+    def gh(method, path, body=None):
+        if path.endswith("/rulesets?includes_parents=false"):
+            try:
+                together.wait()
+            except threading.BrokenBarrierError:
+                alone.append(path)
+            if path.startswith("repos/o/a/"):
+                time.sleep(0.2)  # the first of them answers last
+        return hub(method, path, body)
+
+    real = importlib.util.spec_from_file_location
+
+    def counted(name, *a, **kw):
+        if name == "gatelib":
+            loads.append(name)
+        return real(name, *a, **kw)
+
+    importlib.util.spec_from_file_location = counted
+    try:
+        res = row(top, gh, projects)
+    finally:
+        importlib.util.spec_from_file_location = real
+    check(not alone, "the row asked about one repository at a time")
+    check(res.level == "PASS" and res.detail.endswith(", ".join("o/%s (%s)" % (n, n) for n in "abcd")),
+          "four guarded repositories: want PASS naming a, b, c, d in order, got %s %s" % (res.level, res.detail))
+    check(len(loads) == 1, "the catalogue code was loaded %d times" % len(loads))
+
+
 def case_row_no_provider():
     """No installed plugin brings the review gate: the row is a SKIP that says so, and offers no `plasma guard`, which would only refuse.
     Red (seen): "no gate provider: want SKIP NOT RUN, NOT ARMED, got FAIL looked at 1 repository: o/a (a): cannot be read: no installed
@@ -1457,7 +1502,26 @@ def case_catalogue_path():
     check(ctl.stdout.strip() == "imported", "control: a module beside the package is not importable once its folder is on sys.path: %s" % ctl.stderr[-200:])
 
 
-for case in (case_find, case_stages, case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder, case_name_not_utf8, case_guard_branch_in_use, case_provider, case_own_gate, case_catalogue_path, case_writes, case_sync_calls, case_row, case_row_no_provider, case_row_open_guard_pr, case_unreadable, case_stage2_late, case_pin, case_bad_catalogue, case_policy):
+def case_git_env():
+    """A git of the guard reads the folder it is asked about, whatever repository the environment names.
+    Control: with the caller's environment passed on, "slug_of with GIT_DIR at another repository: got o/other"."""
+    top, _, _ = toy()
+    here = project_repo(top, "here", "https://github.com/o/here.git")
+    other = project_repo(top, "other", "https://github.com/o/other.git")
+    check(guard.slug_of(here) == "o/here", "control: slug_of without GIT_DIR: got %s" % guard.slug_of(here))
+    saved = os.environ.get("GIT_DIR")
+    os.environ["GIT_DIR"] = os.path.join(other, ".git")
+    try:
+        got = guard.slug_of(here)
+        check(got == "o/here", "slug_of with GIT_DIR at another repository: got %s" % got)
+    finally:
+        if saved is None:
+            del os.environ["GIT_DIR"]
+        else:
+            os.environ["GIT_DIR"] = saved
+
+
+for case in (case_git_env, case_find, case_stages, case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder, case_name_not_utf8, case_guard_branch_in_use, case_provider, case_own_gate, case_catalogue_path, case_writes, case_sync_calls, case_row, case_row_together, case_row_no_provider, case_row_open_guard_pr, case_unreadable, case_stage2_late, case_pin, case_bad_catalogue, case_policy):
     try:
         case()
     except Exception as exc:  # a case that raises is a failure, with where
