@@ -12,10 +12,9 @@ Seen failing on 94fab40, before plasma/lockfile.py existed: "ImportError: cannot
 newest plugin entry chosen by the wrong key, a NOTICE form left unparsed, the unparsable-skill failure removed,
 the sort removed, the dry-run writing.
 
-GSD is not part of the lock. Seen failing against the code that still read the runtime's VERSION file, with one
-(9.9.9) in the toy HOME: "no gsd key, whatever a gsd-core/VERSION holds = {'gsd': '9.9.9'}, want {}". And, with
-SECTIONS already without `gsd` but `changes` unchanged, a lock file that still carries a `gsd` key was "up to date"
-and the key could never leave: "a stale gsd key in the lock: the dry-run names it = (0, False), want (0, True)"."""
+A key that is no section any more leaves the lock at the next write. Seen failing against a `changes` that looked at the
+sections alone: a lock that still carried one was "up to date": "a stale key in the lock: the dry-run names it = (0, False),
+want (0, True)"."""
 import contextlib
 import io
 import json
@@ -77,14 +76,13 @@ put(os.path.join(root, "skills", "two", "NOTICE.md"),
 put(os.path.join(root, "skills", "three", "NOTICE.md"),
     "From the npm package pkg-x@6.5.0 (https://www.npmjs.com/package/pkg-x/v/6.5.0, dist.integrity sha512-abc==), skills/three.\n")
 put(os.path.join(root, "skills", "mine", "SKILL.md"), "plasma's own\n")
-put(os.path.join(home, ".claude", "gsd-core", "VERSION"), "9.9.9")  # bait: the lock no longer reads it
 put(os.path.join(root, "config", "mcp-registry.json"), json.dumps({"servers": {
     "pinned": {"command": "npx", "args": ["-y", "@scope/pkg-p@1.3.0"]},
     "floating": {"command": "npx", "args": ["-y", "@scope/pkg-f@latest", "--flag"]},
     "bare": {"command": "npx", "args": ["-y", "pkg-b", "mcp"]},
     "remote": {"command": "npx", "args": ["-y", "mcp-remote", "https://example.invalid/mcp"]},
     "script": {"command": "python", "args": ["x.py"]}, "url": {"url": "https://example.invalid"}}}))
-# the lock is the stack's own file and never published: every installed plugin is in it, and `lock_exclude` is gone
+# the lock is the stack's own file and never published: every installed plugin is in it
 # Red before the move: "want <stack>/config/plasma.lock.json, got <engine>/config/plasma.lock.json" (the first lock case)
 put(lib.SETTINGS, json.dumps({}))
 put(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "26.12.1", "why": "runtime"},
@@ -100,7 +98,6 @@ want("skills: the three NOTICE forms, and not a skill with none", doc.get("skill
     "one": {"repo": "https://github.com/o/r", "commit": SHA_A},
     "two": {"repo": "https://github.com/o/s", "commit": SHA_B},
     "three": {"npm": "pkg-x@6.5.0"}})
-want("no gsd key, whatever a gsd-core/VERSION holds", {k: v for k, v in doc.items() if k == "gsd"}, {})
 want("mcp: by package, not by the server's name (a project's name must not reach the lock); a version as written, else floating",
      doc.get("mcp"), {"@scope/pkg-p": "1.3.0", "@scope/pkg-f": "floating", "pkg-b": "floating", "mcp-remote": "floating"})
 want("collect is deterministic: the same document twice, keys sorted", (lockfile.dumps(doc) == lockfile.dumps(lockfile.collect()[0]),
@@ -140,35 +137,24 @@ os.remove(os.path.join(root, "skills", "odd", "NOTICE.md"))
 
 code, out = run(lockfile.cmd_lock, argparse.Namespace(apply=False))
 want("lock (a dry-run): exit 0, writes nothing, says how much it saw",
-     (code, os.path.exists(LOCK), "4 plugin(s), 3 skill(s), 4 mcp package(s)" in out and "gsd" not in out, "would write" in out), (0, False, True, True))
+     (code, os.path.exists(LOCK), "4 plugin(s), 3 skill(s), 4 mcp package(s)" in out, "would write" in out), (0, False, True, True))
 code, out = run(lockfile.cmd_lock, argparse.Namespace(apply=True))
 written = json.load(open(LOCK)) if os.path.exists(LOCK) else {}
 want("lock --apply writes the document, plugins in sorted order on disk", (code, written, list(written.get("plugins", {}))),
      (0, doc, ["alpha@market", "beta@market", "private@market", "zeta@market"]))
 code, out = run(lockfile.cmd_lock, argparse.Namespace(apply=False))
 want("lock again: up to date", (code, "up to date" in out), (0, True))
-# A lock written before GSD left carries a `gsd` key: the next lock names it and drops it, and is then up to date.
-put(LOCK, lockfile.dumps(dict(doc, gsd="1.42.3")))
+# A lock that carries a key which is no section: the next lock names it and drops it, and is then up to date.
+put(LOCK, lockfile.dumps(dict(doc, old="1.42.3")))
 code, out = run(lockfile.cmd_lock, argparse.Namespace(apply=False))
-want("a stale gsd key in the lock: the dry-run names it", (code, "gsd: 1.42.3 -> absent" in out), (0, True))
+want("a stale key in the lock: the dry-run names it", (code, "old: 1.42.3 -> absent" in out), (0, True))
 code, out = run(lockfile.cmd_lock, argparse.Namespace(apply=True))
-want("a stale gsd key in the lock: --apply drops it", (code, json.load(open(LOCK))), (0, doc))
+want("a stale key in the lock: --apply drops it", (code, json.load(open(LOCK))), (0, doc))
 code, out = run(lockfile.cmd_lock, argparse.Namespace(apply=False))
-want("a stale gsd key dropped: up to date", (code, "up to date" in out), (0, True))
-
-# The lock on disk is the clean one. Put the legacy `gsd` key back first, so "no gsd row" is asserted against a lock
-# that carries one (a clean lock has nothing to show), and the other rows are compared with the clean lock's.
-# Control: with rows() appending ("gsd", "gsd", lock["gsd"]) this printed
-#   FAIL versions with a legacy gsd key in the lock: no gsd row, the other rows unchanged = (False, [('gsd', 'gsd', '1.42.3')], False), want (True, [], False)
-clean_rows, clean_out = lockfile.rows(), versions()[1]
-put(LOCK, lockfile.dumps(dict(doc, gsd="1.42.3")))
-want("versions with a legacy gsd key in the lock: no gsd row, the other rows unchanged",
-     (lockfile.rows() == clean_rows, [r for r in lockfile.rows() if "gsd" in r[0] + r[1]], "1.42.3" in clean_out), (True, [], False))
-code, out = versions()
-want("versions with a legacy gsd key: the printed table is the clean one", (code, out == clean_out, "gsd" in out, "1.42.3" in out), (0, True, False, False))
+want("a stale key dropped: up to date", (code, "up to date" in out), (0, True))
 code, out = versions()
 want("versions: tools, pip and the lock together",
-     (code, "node 26.12.1" in out, "PyYAML 6.0.3" in out, "alpha@market 1.5.0" in out, "one " in out, "gsd" in out, "pkg-p 1.3.0" in out), (0, True, True, True, True, False, True))
+     (code, "node 26.12.1" in out, "PyYAML 6.0.3" in out, "alpha@market 1.5.0" in out, "one " in out, "pkg-p 1.3.0" in out), (0, True, True, True, True, True))
 want("versions: a tool whose `when` is off is not listed (it is not installed)", "pipx:optional" in out, False)
 put(lib.SETTINGS, json.dumps({"integrations": {"agy": True}}))
 lib.settings.cache_clear()
@@ -203,6 +189,17 @@ want("... but not over a lock that cannot be read", versions()[0], 1)
 put(lockfile.path(), "{}")
 put(toolchain.MANIFEST, "{")
 want("... nor over a list that cannot be read", versions()[0], 1)
+# Nor is a lock that pins something a whole table without the list. Red before:
+# "a refused list beside a lock that pins: (exit, says why, a table) = (0, False, True), want (1, True, False)"
+# "an unreadable lock beside a good list: (exit, a table) = (0, True), want (1, False)"
+put(lockfile.path(), lockfile.dumps({"mcp": {"pkg": "1.0.0"}}))
+put(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "1.0.0"}], "pip": []}))  # no `why`: refused
+code, out = versions()
+want("a refused list beside a lock that pins: (exit, says why, a table)", (code, "! config/toolchain.json" in out, "pkg 1.0.0" in out), (1, True, False))
+put(lockfile.path(), "{")
+put(toolchain.MANIFEST, json.dumps({"tools": [{"name": "node", "version": "1.0.0", "why": "w"}], "pip": []}))
+code, out = versions()
+want("an unreadable lock beside a good list: (exit, a table)", (code, "node 1.0.0" in out), (1, False))
 os.remove(toolchain.MANIFEST)
 toolchain.MANIFEST = real_manifest
 put(lockfile.path(), lockfile.dumps({"mcp": {}, "plugins": {}, "skills": {}}))

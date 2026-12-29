@@ -19,8 +19,8 @@ Plain `plasma update` (`--apply` and `--all --apply` say the same) moves everyth
 version is worse (`everything`). NAME alone, `--all` alone and `--dry-run` look, print one line per entry and write nothing. `NAME --apply` moves that
 entry, plugin (`plasma plugin update NAME` is the same) or `plasma`, the engine, and writes no setup. For entries it writes config/toolchain.json and then
 runs what makes the machine match it, stopping at the first step that fails and saying what to run from there:
-`plasma toolchain --fix`, the install of each changed pip library (--fix never upgrades one that is present),
-`plasma skills --apply` when an archive changed, `plasma lock --apply`.
+`plasma toolchain --fix`, the install of each changed pip library and of each that is older than its pin (--fix never upgrades one that is
+present; a newer one is never taken back), `plasma skills --apply` when an archive changed, `plasma lock --apply`.
 The pip libraries pin Linux wheels, so off Linux they are a SKIP. The swaps and the pin moves run on every OS.
 
 `plasma update --check [--md]` asks upstream nothing: it prints the pins of the manifest and the lock as they are, for release
@@ -31,6 +31,7 @@ import concurrent.futures
 import contextlib
 import datetime
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -69,8 +70,11 @@ class Row:
 def fetch(url):
     """The bytes at an https URL. The one place this module reaches the network besides mise and git."""
     req = urllib.request.Request(url, headers={"User-Agent": "plasma-update"})
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as r:
-        data = r.read(MAX_BYTES + 1)
+    try:
+        with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as r:
+            data = r.read(MAX_BYTES + 1)
+    except http.client.HTTPException as ex:  # a dropped download (IncompleteRead) is no OSError, which the callers expect
+        raise OSError("%s was cut off (%s)" % (url, type(ex).__name__)) from ex
     if len(data) > MAX_BYTES:
         raise ValueError("%s is larger than %d MB" % (url, MAX_BYTES // 2**20))
     return data
@@ -266,7 +270,7 @@ def resolve_archive(e, skills, days, now):
             infos = tar.getmembers()
         # every file of a GitHub archive has the time of its commit
         committed = datetime.datetime.fromtimestamp(max((i.mtime for i in infos), default=0), datetime.timezone.utc)
-    except (OSError, OverflowError, ValueError, tarfile.TarError) as ex:
+    except (OSError, EOFError, OverflowError, ValueError, tarfile.TarError) as ex:  # EOFError: a gzip stream that ends early
         return Row(name, "tools", e, "error", note="%s could not be downloaded and read (%s: %s)" % (url, type(ex).__name__, ex))
     members = [i.name for i in infos]
     top = members[0].split("/")[0] if members else ""
@@ -399,47 +403,26 @@ def write_manifest(rows):
     lib.write_text(toolchain.MANIFEST, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 
 
+def behind(entries):
+    """([(name, pin)], why not): the pip `entries` that are installed older than their pin, which is what an update that stopped, or a pin that
+    came with the stack, leaves: `plasma toolchain --fix` lets a library that is present be. A newer one is never taken back."""
+    if not entries or not sysutil.LINUX:
+        return [], None
+    have, why = toolchain.pip_state(toolchain.python_exe())
+    return [(e["name"], e["version"]) for e in entries if older(have.get(toolchain.pip_name(e["name"]), e["version"]), e["version"])], why
+
+
 def step_toolchain():
     return toolchain.cmd(argparse.Namespace(fix=True))
 
 
-@contextlib.contextmanager
-def with_python(version):
-    """While it runs, the bin directory of mise's python@<version> is first on PATH. It decides only when mise names no
-    python3 (toolchain.python_exe asks mise first): plain `python3`, which pip and the check then ask, is the python that
-    `plasma toolchain --fix` just installed and not the one this process started with. Yields why not (the directory
-    could not be found) or None; no version: nothing changes."""
-    if not version or sysutil.WINDOWS:  # on Windows python_exe asks no PATH, and mise's python there has no bin/python3
-        yield None
-        return
-    code, out, err = toolchain.tool_run(["mise", "where", "python@" + version], toolchain.LIST_TIMEOUT, cwd=lib.HOME)
-    bindir = os.path.join(out.strip(), "bin") if code == 0 and out.strip() else ""
-    if not bindir or not os.path.isfile(os.path.join(bindir, "python3")):
-        yield "`mise where python@%s` gave no bin/python3 (%s)" % (version, err or out.strip() or "no path")
-        return
-    old = os.environ.get("PATH")
-    os.environ["PATH"] = bindir + (os.pathsep + old if old else "")
-    try:
-        yield None
-    finally:
-        if old is None:
-            os.environ.pop("PATH", None)
-        else:
-            os.environ["PATH"] = old
-
-
-def step_pips(pips, python_ver=None):
-    """Install each changed library at its new pin (`plasma toolchain --fix` leaves a library that is present at
+def step_pips(pips):
+    """Install each of `pips` at its pin (`plasma toolchain --fix` leaves a library that is present at
     another version alone), then check the manifest again: the verdict is the check, and a library that is
     still at its old version is a failure the check only calls a WARN. Both run in the python3 that mise names
-    from HOME, on Windows in the one plasma runs in (toolchain.python_exe). With `python_ver` (python itself moved) the moved python
-    decides only when mise names none, and the check runs even when no library changed: the python that is asked must hold every pin."""
-    with with_python(python_ver) as why:
-        if why:
-            print("! " + why)
-            return 1
-        ran = toolchain.install({"tools": [], "pip": pips}) if pips else {}
-        results, _, where = toolchain.check()
+    from HOME, on Windows in the one plasma runs in (toolchain.python_exe)."""
+    ran = toolchain.install({"tools": [], "pip": pips})
+    results, _, where = toolchain.check()
     print(where)
     code = lib.report(results)
     stuck = [r for r in results if r.name in ran and r.level != "PASS"]
@@ -578,7 +561,7 @@ def stack_found(fetch):
 
 def stack_step(apply, found):
     """A second machine keeps up with the stack by it. One that cannot follow stays as it is and is no failure: the exit code is 0 always."""
-    if found and follow("stack", lib.STACK, found, apply, move_stack):
+    if found and follow("stack", lib.STACK, found, apply, move_stack) and found[0]:  # no commit read: no branch to give advice about
         git = '    git -C "%s" ' % lib.STACK
         try:
             ahead = swap._git(lib.STACK, "rev-list", "@{u}..HEAD")  # none: the branch can follow, and something else stopped it
@@ -898,25 +881,27 @@ def toolchain_part(a, names):
         if updates and names:
             print("nothing written; pass --apply to write config/toolchain.json and install them")
         return 1 if errors else 0
-    if not updates:
-        return 1 if errors else 0
-    write_manifest(updates)
-    print("wrote config/toolchain.json (%d entr%s)" % (len(updates), "y" if len(updates) == 1 else "ies"))
+    lag, why = behind([r.entry for r in rows if r.section == "pip" and r.status != "update" and r.entry.get("track", "latest") != "frozen"])
+    if why:
+        print("! " + why)
+    if not updates and not lag:
+        return 1 if errors or why else 0
+    if updates:
+        write_manifest(updates)
+        print("wrote config/toolchain.json (%d entr%s)" % (len(updates), "y" if len(updates) == 1 else "ies"))
     steps = [("plasma toolchain --fix", step_toolchain)]
-    pips = [(r.entry["name"], r.latest) for r in updates if r.section == "pip"]
-    new_python = next((r.latest for r in updates if r.label == "python"), None)
-    if pips:
-        steps.append(("pip install " + " ".join("%s==%s" % p for p in pips), lambda: step_pips(pips, new_python)))
-    elif new_python:
-        steps.append(("check the pip libraries in python@" + new_python, lambda: step_pips([], new_python)))
+    pips = [(r.entry["name"], r.latest) for r in updates if r.section == "pip"] + lag
+    if pips:  # named when it is said: toolchain --fix may have brought the python that is asked
+        steps.append((lambda: toolchain.pip_command(toolchain.python_exe(), ["%s==%s" % p for p in pips]), lambda: step_pips(pips)))
     if any(r.entry["name"].startswith("http:") for r in updates):
         steps.append(("plasma skills --apply", step_skills))
     steps.append(("plasma lock --apply", step_lock))
+    said = lambda name: name() if callable(name) else name  # noqa: E731
     for i, (name, fn) in enumerate(steps):
-        print("\n== plasma update: %s ==" % name, flush=True)
+        print("\n== plasma update: %s ==" % said(name), flush=True)
         code = fn()
         if code:
             print("\nplasma update: stopped at `%s` (exit %s). config/toolchain.json already holds the new pins (restore it from its history "
-                  "to go back). Fix that, then run: %s" % (name, code, "; ".join(n for n, _ in steps[i:])))
+                  "to go back). Fix that, then run: %s" % (said(name), code, "; ".join(said(n) for n, _ in steps[i:])))
             return 1
-    return 1 if errors else 0
+    return 1 if errors or why else 0
