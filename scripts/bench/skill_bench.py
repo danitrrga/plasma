@@ -508,6 +508,8 @@ def select_tasks(bench, selector):
         limit = float(hard[0].partition(":")[2] or 0.7)
         rates = calibration(bench)["tasks"]
         chosen = [t for t in chosen if t in rates and rates[t]["rate"] <= limit]
+    if not chosen:
+        sys.exit("! no task matches %r in %s" % (selector, bench))
     return chosen
 
 
@@ -924,6 +926,9 @@ def load(bench):
 
 def cmd_validate(a):
     concepts, ids = load(a.bench)
+    if not ids:
+        print("! no task in %s: nothing to validate" % a.bench)
+        return 1
     problems, per_concept = 0, {c: 0 for c in concepts}
     for tid in ids:
         bad, n = validate_task(a.bench, tid, concepts, a.oracle_timeout)
