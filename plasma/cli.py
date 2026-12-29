@@ -3130,6 +3130,7 @@ def build_parser():
     mode.add_argument("--issue", metavar="FILE", help="the text of an issue before it is published, the title on its first line: `#` lines are read and a bare date is "
                                                       "not flagged; exit 2 when it could not be checked (no private list, an empty file, not UTF-8 text)")
     c.add_argument("--docs", action="store_true", help="the docs branch's mode (the git hooks pick it for apex-docs): a bare date is not flagged, every other pattern is")
+    c.add_argument("--ref", help="the name of a ref being pushed, read as a file's name is (pre-push)")
     c.add_argument("--root", help="scan this other git repository instead of the checkout (its tracked files, plasma's lists)")
     c.set_defaults(fn=lambda a: _publish().cmd_lint(a))
     i = sub.add_parser("init", help="first run: the two homes (~/stack, your setup; ~/.plasma, plasma's machine folder), then it first installs what "

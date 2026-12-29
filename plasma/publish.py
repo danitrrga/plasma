@@ -235,12 +235,14 @@ def scan(path, data, deny, docs=False):
     must name a holder. A file under DATED_DATA, or any file with `docs` (the docs branch's mode and an issue's: their
     text holds dates), is exempt from its date patterns only. Bytes with a NUL are read as UTF-16 in both byte orders
     (Windows PowerShell 5.1 writes it with `>`), and as UTF-8 without the NULs: what is read the wrong way, as a binary file is, gives
-    characters no rule matches. A hit that two readings give counts once."""
+    characters no rule matches. A hit that two readings give counts once. `data` None: `path` is a name alone, of a pushed ref."""
     out = []
-    if os.path.splitext(path)[1].lower() in ASSET_EXT and PUBLIC_ASSETS.get(path) != hashlib.sha256(data).hexdigest():
-        out.append((0, "binary asset", os.path.splitext(path)[1].lower()))
-    if len(data) > MAX_BYTES:
-        out.append((0, "size", "%d bytes" % len(data)))
+    if data is not None:
+        if os.path.splitext(path)[1].lower() in ASSET_EXT and PUBLIC_ASSETS.get(path) != hashlib.sha256(data).hexdigest():
+            out.append((0, "binary asset", os.path.splitext(path)[1].lower()))
+        if len(data) > MAX_BYTES:
+            out.append((0, "size", "%d bytes" % len(data)))
+    data = data or b""
     private = None if path == "LICENSE" else deny
     if private and (docs or path.startswith(DATED_DATA)):
         private = [(n, pat) for n, pat in private if not pat.search(SAMPLE_DATE)]
@@ -457,6 +459,8 @@ def cmd_lint(a):
             items, ncommits = source_issue(a.issue)
         else:
             items, ncommits = source_range(a.range, root)
+        if a.ref:
+            items.append(("", a.ref, ("bytes", None)))
         cache, hits, bad_files = {}, [], set()
         for tag, path, src in items:
             key = (src[1], path) if src[0] == "blob" else None  # a range names one blob in many commits
@@ -479,6 +483,7 @@ def cmd_lint(a):
         return 2
     lists = "public list" + (" + private list, %d pattern(s)" % len(deny) if deny else "")
     where = ", %d commit(s)" % ncommits if a.range else ""
+    where += ", the ref name among them" if a.ref else ""
     for h in hits:
         print(h)
     if hits:
@@ -489,5 +494,5 @@ def cmd_lint(a):
         return 1
     print("PASS lint: %d file(s) checked (%s%s)" % (len(items), lists, where))
     if a.range and not ncommits:
-        print("lint: no new commit in the range, so nothing was scanned (a range that cannot be listed is exit 2, not this)")
+        print("lint: no new commit in the range, so no commit was scanned (a range that cannot be listed is exit 2, not this)")
     return 0
