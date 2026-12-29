@@ -785,9 +785,7 @@ def write_targets(seg):
     elif cmd == "dd":
         out += [a[3:] for a in args if a.startswith("of=")]
     elif cmd in FETCHERS:
-        # The whole segment is read too, pipes and all: `tar -cf - src | tar -xf -` is two commands.
-        cut = next((k for k, a in enumerate(args) if a in ("|", "|&", "||", "&&", ";")), len(args))
-        out += fetch_targets(cmd, args[:cut])
+        out += fetch_targets(cmd, args)
     if cmd == "xargs":
         rest = xargs_command(args)
         if rest:
