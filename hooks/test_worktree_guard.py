@@ -99,6 +99,9 @@ REAL_HOME = BASE
 ENGINE = J(BASE, "engine")
 TOY = sandbox.stack_of(BASE)
 TOY_HOOK = J(ENGINE, "hooks", "worktree_guard.py")
+APEX = J(MAIN, ".apex")              # apex's documents, in the main checkout
+LINKED = J(BASE, "linked")          # a repository whose .apex is itself a link to the checkout
+LINKED_WT = J(LINKED, ".claude", "worktrees", "agent-l")
 PARKED = J(BASE, "parked")           # an extra worktree_dirs folder of project `toy`
 SV = J(BASE, "sv-")                  # a worktree_dirs prefix of project `toy`, like GSD's /tmp/sv-
 PROJECTS = {
@@ -116,6 +119,10 @@ PROJECTS = {
     "stackproj": {"project_path": "<STACK>/../main", "worktree_guard": True},
     "rootx": {"project_path": "<ROOT>main", "worktree_guard": True},
     "elsewhere": {"project_path": OTHER, "worktree_guard": True},
+    # A project that lists apex, in its own file or in the file its team shares: its main checkout's .apex/ is writable too.
+    "apexed": {"project_path": MAIN, "worktree_guard": True, "plugins": ["apex"]},
+    "apexshared": {"project_path": MAIN, "worktree_guard": True, "shared": "team.json"},
+    "apexlinked": {"project_path": LINKED, "worktree_guard": True, "plugins": ["apex"]},
     # Guard off, its parameters declared (plasma's own project): the hook reads them alike.
     "off": {"project_path": MAIN, "worktree_guard": {"on": False, "worktree_dirs": [{"path": PARKED, "why": "w"}]}},
     "nopath": {"worktree_guard": True},
@@ -178,6 +185,14 @@ def build_fixture():
     if CAN_LINK:
         sysutil.symlink(MAIN, J(WT, "link-to-main"))
     os.makedirs(J(WT, "apps"))
+    os.makedirs(J(APEX, "milestones"))
+    with open(J(MAIN, "team.json"), "w") as fh:
+        json.dump({"plugins": ["apex"]}, fh)
+    git("init", "-q", LINKED, cwd=BASE)
+    git("commit", "-qm", "init", "--allow-empty", cwd=LINKED)
+    git("worktree", "add", "-q", "-b", "agent-l", LINKED_WT, cwd=LINKED)
+    link_folder(MAIN, J(APEX, "out"))
+    link_folder(LINKED, J(LINKED, ".apex"))
     for d, body in ((HALF, b"gitd"), (NOT_UTF8, b"gitdir: \xff\xfe\n"), (BROKEN_ELSEWHERE, b"gitd")):
         os.makedirs(d)
         with open(J(d, ".git"), "wb") as fh:
@@ -186,6 +201,53 @@ def build_fixture():
     os.makedirs(ELP_X)
     if CAN_LINK:
         sysutil.symlink(ELSEWHERE, J(ELP_X, "out"))
+
+
+def link_folder(target, link):
+    """A link to a folder: a junction on Windows, which needs no right to make, else a symbolic link."""
+    if WIN:
+        import _winapi
+        _winapi.CreateJunction(os.path.normpath(target), os.path.normpath(link))
+    else:
+        os.symlink(target, link)
+
+
+def apex_cases():
+    """The main checkout's .apex/ from a linked worktree. Red before the hook knew a project's plugins: "SHOULD ALLOW but
+    rc=2 (... <main>/.apex/... outside this worktree ...)". Refused beside it: the rest of the main checkout, the folder
+    itself (removing it takes its git file with it), git's files in it, a link out of it, another checkout's .apex, and
+    everything for a project that does not list apex."""
+    apexed, out, why = ("--project", "apexed"), [], "outside this worktree"
+    doc = J(APEX, "milestones", "v1", "context.md")
+    allow = [write(doc), write(J(APEX, "project.md")), ("Edit", {"file_path": doc, "old_string": "x", "new_string": "y"}),
+             bash("echo x >> %s" % doc), bash("mkdir -p %s/milestones/v1/phases/01-x" % APEX), bash("cp a %s" % doc),
+             bash("rm -f %s" % doc), bash("python3 -c \"open('%s','w')\"" % doc)]
+    for tool, ti in allow:
+        out.append(("allow", tool, ti, WT, None, None, apexed))
+        out.append(("allow", tool, ti, WT, None, None, ("--project", "apexshared")))
+        out.append(("block", tool, ti, WT, why, None, BARE))
+    for path, reason in [(J(MAIN, "apps", "x.ts"), why), (J(MAIN, ".apexx", "x"), why), (J(MAIN, ".apex-agent", "x"), why),
+                         (J(MAIN, "apps", ".apex", "x"), why), (J(OTHER, ".apex", "x"), why), (J(APEX, "..", "AGENTS.md"), why),
+                         (APEX, why), (J(APEX, ".git"), "git"), (J(APEX, ".git", "config"), "git"),
+                         (J(APEX, "sub", ".git", "hooks", "pre-commit"), "git"), (J(APEX, ".GIT"), "git"),
+                         (J(APEX, "out", "AGENTS.md"), why)]:
+        out.append(("block", "Write", {"file_path": path, "content": "x"}, WT, reason, None, apexed))
+        out.append(("block", "Bash", {"command": "echo x > %s" % path}, WT, reason, None, apexed))
+    for cmd in ("rm -rf %s" % APEX, "rm -rf %s/" % APEX, "mv %s gone" % APEX):
+        out.append(("block", "Bash", {"command": cmd}, WT, why, None, apexed))
+    # .apex is itself a link to its checkout: nothing of the checkout opens through it.
+    for path in (J(LINKED, ".apex", "x"), J(LINKED, "x")):
+        out.append(("block", "Write", {"file_path": path, "content": "x"}, LINKED_WT, why, None, ("--project", "apexlinked")))
+    if WIN:
+        for spell in (backslashed, str.lower, str.upper, msys):
+            out.append(("allow", "Write", {"file_path": spell(doc), "content": "x"}, WT, None, None, apexed))
+            out.append(("block", "Write", {"file_path": spell(J(APEX, ".git")), "content": "x"}, WT, "git", None, apexed))
+        out.append(("allow", "Bash", {"command": "echo x > %s" % msys(doc)}, WT, None, None, apexed))
+        for name in (".git.", ".git ", ".git::$DATA", ".git./config"):
+            out.append(("block", "Write", {"file_path": J(APEX, name), "content": "x"}, WT, "git", None, apexed))
+    else:   # another folder where case counts
+        out.append(("block", "Write", {"file_path": J(MAIN, ".APEX", "x"), "content": "x"}, WT, why, None, apexed))
+    return out
 
 
 def run(tool, ti, cwd, env_extra=None, raw=None, args=("--project", "toy")):
@@ -833,6 +895,7 @@ def cases():
                     "refused inside a worktree", None, args))
         out.append(("allow", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, MAIN, None, None, args))
         out.append(("allow", "Bash", {"command": "git worktree add /opt/wt"}, MAIN, None, None, args))
+    out += apex_cases()
     if WIN:
         out += windows_cases()
     for m in MALFORMED:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """worktree_guard.py — PreToolUse hook. An agent in a linked worktree writes only inside
-that worktree, to scratch (/tmp, $TMPDIR) or to a folder its project names, and a worktree it
+that worktree, to scratch (/tmp, $TMPDIR), to a folder its project names or, in a project that
+lists the plugin apex, to the main checkout's .apex/, and a worktree it
 creates goes under the main checkout's .claude/worktrees/ (or a folder its project names).
 Outside a linked worktree it only keeps the project's new worktrees there. Exit 2 + stderr blocks.
 
@@ -19,6 +20,10 @@ Run as `python3 <plasma>/hooks/worktree_guard.py --project NAME`, the entry the 
                      worktrees with `mktemp -d /tmp/sv-<phase>-reviewfix-XXXXXX`).
     Paths are absolute or ~/..., compared resolved, so a symlink inside one that points out is
     refused like any other outside write.
+  * plugins, and the plugins of the file `shared` names: with `apex` among them, everything under
+    <main checkout>/.apex/ is writable too, where apex's agents keep the documents all worktrees share.
+    Not the folder itself (removing or moving it takes its git file along), nothing named .git in it,
+    and nothing a link in it, or .apex itself as a link, leads to.
 A project that cannot be read or has a wrong shape is a crash of this hook: refused inside a
 worktree, allowed outside.
 
@@ -149,9 +154,9 @@ PARAM_KEYS = {"on": None, "write_roots": ("path", "prefix"), "worktree_dirs": ("
 
 
 # What the project says: root (the main checkout), write_roots and write_prefixes (resolved, a
-# prefix as <resolved parent>/<stem>), worktree_dirs (resolved, .claude/worktrees first) and
-# worktree_prefixes (as write_prefixes).
-Config = collections.namedtuple("Config", "root write_roots write_prefixes worktree_dirs worktree_prefixes")
+# prefix as <resolved parent>/<stem>), worktree_dirs (resolved, .claude/worktrees first),
+# worktree_prefixes (as write_prefixes) and documents (<root>/.apex when the project lists apex, else None).
+Config = collections.namedtuple("Config", "root write_roots write_prefixes worktree_dirs worktree_prefixes documents")
 
 
 CFG = None  # set in main() from the project, before any rule reads it
@@ -282,7 +287,29 @@ def load_config(argv):
         roots, prefixes, dirs, dir_prefixes = guard_folders(prof.get("worktree_guard", False))
     except ValueError as e:
         raise ValueError("%s: %s" % (path, e))
-    return Config(root, roots, prefixes, [os.path.join(root, ".claude", "worktrees")] + dirs, dir_prefixes)
+    # .apex is joined, never resolved: one that is a link elsewhere opens nothing.
+    documents = os.path.join(root, ".apex") if lists_apex(prof, pp) else None
+    return Config(root, roots, prefixes, [os.path.join(root, ".claude", "worktrees")] + dirs, dir_prefixes, documents)
+
+
+def lists_apex(prof, checkout):
+    """Whether the project's own `plugins`, or those of the file it shares with its team, name apex. A shared
+    file that cannot be read names nothing: plasma says what is wrong with it."""
+    listed = [prof.get("plugins")]
+    if isinstance(prof.get("shared"), str):
+        try:
+            with open(os.path.join(checkout, prof["shared"]), encoding="utf-8") as fh:
+                listed.append(json.load(fh).get("plugins"))
+        except (OSError, ValueError, AttributeError):
+            pass
+    return any(isinstance(names, list) and "apex" in names for names in listed)
+
+
+def in_documents(real):
+    """`real` is under the main checkout's .apex/ and is none of git's files there."""
+    if not CFG.documents or same(real, CFG.documents) or not inside(real, CFG.documents):
+        return False
+    return ".git" not in canon(real)[len(canon(CFG.documents)):].lower().split("/")
 
 
 def guard_folders(params):
@@ -412,7 +439,7 @@ def outside_reason(raw, base, wt):
                 "worktree from its repository and switch this guard off." % raw)
     if (inside(real, root) or any(inside(real, r) for r in CFG.write_roots)
             or any(in_prefix(real, p) for p in CFG.write_prefixes)
-            or any(inside(real, s) for s in scratch_roots())):
+            or any(inside(real, s) for s in scratch_roots()) or in_documents(real)):
         return None
     return ("%s resolves to %s, outside this worktree (%s). An agent in a worktree writes "
             "only inside it, to /tmp scratch or to a folder the project's worktree_guard.write_roots "
