@@ -27,9 +27,8 @@ WHAT IT CHECKS, and why each one earns its place:
                     parse FAILs whatever `codex_harness` says: Codex loads none of its
                     hooks, and no next session fixes that.
   lite-*            A claude-mem-lite store: CLAUDE_MEM_DIR derived from the project name,
-                    the directory present and writable, rows written, no session stuck
-                    'active' (it breaks the next SessionStart), rows labelled for this
-                    project, and the plugin actually enabled.
+                    the directory present and writable, rows written, rows labelled for
+                    this project, and the plugin actually enabled.
 
   hindsight-*       A project whose `memory` field names hindsight, on a machine where its client is staged
                     (~/.hindsight/coding-agents/dist/claude-hook.js): the two hook rows in its settings.local.json by exact
@@ -356,15 +355,9 @@ def check_project(name: str, prof: dict) -> None:
                       else "no claude-mem-lite.db yet — nothing has been written"
                       if rows is None else str(rows))
                 # And that those rows answer to the name the plugin will ask for. lite derives
-                # the label from the directory as `<parent>--<basename>`; claude-mem used its
-                # own project name. A store seeded from claude-mem therefore holds its history
-                # under one label while every new row arrives under another, and the
-                # project-scoped surfaces see only the new ones -- measured on plasma's store,
-                # `recent` answered "No recent observations (Projects--plasma)" with 1,901 rows
-                # in the file. Nothing errors, which is why it needs a check rather than a
-                # reader. Only a store seeded from claude-mem can trip it, and claude-mem was retired
-                # since; the repair, relabel_lite_project.py, was removed since
-                # and is in git history.
+                # the label from the folder's path as `<parent>--<basename>`, so rows written
+                # under another path are invisible to every project-scoped read. Nothing
+                # errors, which is why it needs a check rather than a reader.
                 # A shared store holds rows labelled for every project that writes to it, so a
                 # project that has not written yet has none under its own label: not a fault.
                 if isinstance(rows, int) and rows and not shared:
@@ -384,8 +377,7 @@ def check_project(name: str, prof: dict) -> None:
                     check(name, "lite-rows-are-labelled-for-this-project", mine > 0,
                           "%d of %d under %r" % (mine, rows, want_label) if mine
                           else "0 rows under %r — the store's rows say %r, so every "
-                               "project-scoped read returns nothing (repair: "
-                               "relabel_lite_project.py from git history: git log --all -- scripts/sync/relabel_lite_project.py)"
+                               "project-scoped read returns nothing (the label comes from the folder's path)"
                                % (want_label, top[0] if top else "?"))
         plug = (settings_local.get("enabledPlugins", {}) or {}).get(memory.LITE_PLUGIN)
         installed = lib.read_json(os.path.join(lib.HOME, ".claude", "plugins", "installed_plugins.json"), quiet=True)
