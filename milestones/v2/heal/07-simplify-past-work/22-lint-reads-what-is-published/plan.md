@@ -34,7 +34,8 @@
         "githooks/pre-push",
         "githooks/commit-msg",
         "tests/test_publish.py",
-        "tests/test_pr_guard.py"
+        "tests/test_pr_guard.py",
+        "plasma/cli.py"
       ],
       "depends_on": [],
       "tests": [
@@ -75,8 +76,9 @@ The ids are those of the two private files named in `context.md`: `code-S1` stan
 5. code-S6, and code-S7 with code-11: one way to start git.
 6. code-S5: only when it takes a few lines; otherwise say so in the report.
 7. `plasma lint --all` on Windows: git lists a tracked file whose name the system cannot open as deleted, and the file leaves the count without a word. Say how many tracked files were left out as deleted, or read them from the index, whichever is shorter.
+8. The row `pr guard` of `plasma doctor` takes 20 of its 34 seconds: it asks GitHub about one repository after the other, 65 calls for seven. It asks about four at a time (`ThreadPoolExecutor.map`, the order of the results as before), and no question is left out. Look first whether `guard.Engine` keeps something the threads would share. The report names the time of the row before and after, measured three times each.
 
 Run `plasma lint --all` after each.
 
 ## Size
-Three engine files, seven small commits.
+Three engine files, eight small commits.
