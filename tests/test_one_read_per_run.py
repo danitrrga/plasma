@@ -7,6 +7,7 @@ a skill added and a plugin's manifest changed between the two, and so does a rea
 Seen failing on the base (2e882a10), every count many times one, e.g. "a sync loads the plugin once -- 17 reads of its file".
 Negative control of check 2, with plugins.one_run keeping one dict across runs: "the second sync sees the skill added and the manifest
 changed -- [... skills off 2, kept-global 1, perms allow 0)']"."""
+import argparse
 import builtins
 import contextlib
 import io
@@ -144,6 +145,19 @@ with opens as o, patched(sys, "argv", ["sync_system_doc.py", "--all"]), contextl
     except SystemExit:
         pass
 check("the system doc step loads the plugin once", len(o) == 1 and "managed projects: 2" in doc_out.getvalue(), "%d reads: %s" % (len(o), doc_out.getvalue()))
+
+# 4b. plasma sync runs both steps in its own process, never through the script's __main__, so the command itself has to open the run.
+# Seen failing without it: "plasma sync --all reads inside a run -- 3 walks, 9 reads of the plugin's file" and
+# "plasma sync first reads inside a run -- 7 walks, 15 reads of the plugin's file".
+for flags in ({"all": True, "project": None}, {"all": False, "project": "first"}):
+    label = "plasma sync " + (flags["project"] or "--all")
+    walks, opens = reads()
+    with walks as w, opens as o, contextlib.redirect_stdout(io.StringIO()) as said:
+        cli.cmd_sync(argparse.Namespace(apply=False, **flags))
+    check(label + " ran both steps", "== plasma: agent config ==" in said.getvalue() and "managed projects: 2" in said.getvalue(), said.getvalue())
+    # the two steps share the command's run. Seen failing with agent_config opening a fresh one inside it: "plasma sync --all reads
+    # once -- 2 walks, 2 reads of the plugin's file", and the same for plasma sync first.
+    check(label + " reads once", len(w) == 1 and len(o) == 1, "%d walks, %d reads of the plugin's file" % (len(w), len(o)))
 
 # 5. a session start reads the projects once
 with counted(lib, "projects", lambda *a: True) as asked, patched(lib, "run", lambda args, **k: subprocess.CompletedProcess(args, 0, "", "")), \

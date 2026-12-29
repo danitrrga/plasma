@@ -243,7 +243,8 @@ def _run(argv, rule, world):
     # to its own session's project (lib.context).
     ctx = lib.context(argv)
     # The skill and plugin listings are read once per run, never carried over from a previous one
-    # in the same process. The walk of skills/ and each plugin's file are kept by one_run (agent_config), which starts empty.
+    # in the same process. The walk of skills/ and each plugin's file are kept by the one_run of agent_config, or of the plasma sync
+    # around it: neither carries an answer over from an earlier run.
     skills.global_skills.cache_clear()
     skills.plugin_universe.cache_clear()
     registry, secrets = world.inputs(CFG)
