@@ -1304,21 +1304,18 @@ def union(existing, additions):
     return out
 
 
-def expand_extras(rows, table):
-    """{project file: names} with each `@group` replaced by the leaves `table` (groups(): {group: names}) lists for it. A group no folder
-    answers to is a ValueError: left as it is, `@group` would be written into a project as a skill."""
-    out = {}
-    for fn, row in rows.items():
-        names = []
-        for n in row:
-            if n.startswith("@"):
-                if n[1:] not in table:
-                    raise ValueError("config/plasma.json skill_keep.extras[%s] names %s, which is no group folder of skills/" % (fn, n))
-                names += table[n[1:]]
-            else:
-                names.append(n)
-        out[fn] = names
-    return out
+def expand_extras(row, table, fn):
+    """The names of `row`, the extras row of project file `fn`, with each `@group` replaced by the leaves `table` (groups(): {group: names})
+    lists for it. A group no folder answers to is a ValueError: left as it is, `@group` would be written into a project as a skill."""
+    names = []
+    for n in row:
+        if n.startswith("@"):
+            if n[1:] not in table:
+                raise ValueError("config/plasma.json skill_keep.extras[%s] names %s, which is no group folder of skills/" % (fn, n))
+            names += table[n[1:]]
+        else:
+            names.append(n)
+    return names
 
 
 def _opt_out(skill_keep, fn):
@@ -1399,7 +1396,7 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
             table = groups(os.path.join(lib.STACK, "skills")) if any(n.startswith("@") for n in rows[fn]) else {}
         # common_skills folded in HERE too: this branch full-replaces skills_keep, so leaving them to the union below
         # would strip and re-add them every run (a rewrite on each invocation instead of a clean no-op).
-        want = sorted(expand_extras({fn: rows[fn]}, table)[fn])
+        want = sorted(expand_extras(rows[fn], table, fn))
         if fn not in (skill_keep.get("common_exclude") or []):
             want = union(want, _common_names(skill_keep, fn, "common_skills"))
         if sorted(d.get("skills_keep", [])) != sorted(want):  # the same names in the file's own order stay as they are

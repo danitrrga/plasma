@@ -244,7 +244,7 @@ def resolve(project, prof, profile):
     for n in names:
         if n.startswith("@") and n[1:] not in table:
             raise fail("unknown skill group '%s' (the group folders of skills/ are: %s)" % (n, ", ".join(sorted(table)) or "none"))
-    skills_of = skills.expand_extras({profile: names}, table)[profile]
+    skills_of = skills.expand_extras(names, table, profile)
     installed = _installed()
     for n in skills_of:
         if n not in installed:
@@ -452,7 +452,7 @@ def _contributes(prof, profile, lists):
     a plugin, a server or instructions. The common layer is in resolve()'s lists, so they cannot say it."""
     d, row = definition(profile), prof["profiles"]["offered"][profile]
     names = d["skills"] + row.get("skills", [])
-    return bool(skills.expand_extras({profile: names}, skills.groups(os.path.join(lib.STACK, "skills")))[profile]
+    return bool(skills.expand_extras(names, skills.groups(os.path.join(lib.STACK, "skills")), profile)
                 or d["plugins"] or row.get("plugins") or lists["servers"] or lists.get("instructions"))
 
 
