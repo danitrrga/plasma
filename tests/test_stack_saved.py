@@ -430,6 +430,8 @@ del os.environ["PLASMA_STACK_SAVE"]
 check("doctor: the row is registered", [c().name for n, c, _ in cli.CHECKS if n == "stack saved"], ["stack saved"])
 
 # ---- what a save leaves on disk is remembered (review F5, F1, F6) ----
+MOVED = ("its pull request has other commits now: merge it and run `plasma update`, the next save takes this along "
+         "(an undo has to be made again)")
 ORIGINAL = "1\n2\n3\n4\n5\n"
 
 # F5 (a): one save that does not happen does not make the file the person's for good.
@@ -587,6 +589,22 @@ code, out = run({"config/b.json": "2\n"}, code=3)
 stacksave._scan = scan
 check("F10: interrupted", (code, out), (3, "! not saved: interrupted"))
 
+# A Ctrl+C during the push: the commit is made, and the line says so. Before: "interrupted push: got (3, '! not saved: interrupted')".
+w = World()
+real_try_ = stacksave._try
+
+
+def cut_push(*args, **kw):
+    if args[0] == "push":
+        raise KeyboardInterrupt
+    return real_try_(*args, **kw)
+
+
+stacksave._try = cut_push
+code, out = run({"config/b.json": "2\n"}, code=3)
+stacksave._try = real_try_
+check("interrupted push", (code, out), (3, "saved  config/b.json (committed, not pushed: interrupted)"))
+
 # F11: a folder of the stack that is its own repository is named, not passed over.
 w = World()
 os.makedirs(os.path.join(w.stack, "skills", "n"))
@@ -620,13 +638,27 @@ def moved(w, label):
 
 stacksave._run = recording
 
+
+
+def refused_moved(w, label, *writes):
+    """An open pull request whose branch is not where plasma left it: refused, and REF stays, so an undo is not taken for saved."""
+    ref, was = git(w.stack, "rev-parse", stacksave.REF), {b: git(w.remote, "rev-parse", b) for b in w.branches()}
+    code, out = run(dict(writes))
+    check("%s: refused" % label, out, "! not saved: %s: %s" % (", ".join(sorted(dict(writes))), MOVED))
+    check("%s: REF and the branches stay" % label,
+          (git(w.stack, "for-each-ref", "--format=%(objectname)", stacksave.REF), {b: git(w.remote, "rev-parse", b) for b in w.branches()}),
+          (ref, was))
+
+
+# Before: "somebody pushed to the branch: refused: got 'saved  config/a.json, config/b.json in pull request
+# https://github.example.test/o/stack/pull/2 (merge it)'", REF dropped, and the undo of a.json was not said anywhere.
 w = World(protected=True)
 run({"config/a.json": "new\n"})
 git(w.other, "fetch", "-q")
 git(w.other, "checkout", "-q", w.branch())
 git(w.other, "commit", "-q", "--allow-empty", "-m", "theirs")
 git(w.other, "push", "-q")
-moved(w, "F1: somebody pushed to the branch")
+refused_moved(w, "somebody pushed to the branch", ("config/a.json", ORIGINAL), ("config/b.json", "2\n"))
 
 w = World(protected=True)
 run({"config/a.json": "new\n"})
@@ -653,7 +685,10 @@ for first_ever in (True, False):
     stacksave._git = cut
     run({"config/a.json": "new\n"})
     stacksave._git = real_git
-    moved(w, "F5: a push cut off, %s" % ("the first one" if first_ever else "on the pull request"))
+    if first_ever:
+        moved(w, "F5: a push cut off, the first one")
+    else:  # plasma did not note its own push: the branch is not where it left it
+        refused_moved(w, "F5: a push cut off on the pull request", ("config/b.json", "2\n"))
 
 # F2: a file with a finding is left out and named with the entry that .gitleaksignore takes; the rest is saved. Before: "F2: the rest
 # is saved: got ('b\n', None), want ('2\n', None)".
@@ -967,6 +1002,39 @@ run({"skills/s/SKILL.md": "again\n"})
 git(w.stack, "fetch", "-q")
 why = update.move_stack(old, git(w.stack, "rev-parse", "origin/master"))
 check("F4: a deleted file written again", (why, read(w.stack, "skills/s/SKILL.md"), status(w.stack)), (None, "again\n", ["?? skills/s/SKILL.md"]))
+
+# A carried name is no pattern: restoring [ab].md leaves a.md, which somebody edited by hand, alone. Before: "a name with brackets:
+# got (None, 'a\\n', 'again\\n'), want (None, 'by hand\\n', 'again\\n')".
+w = World(protected=True, files={"skills/s/a.md": "a\n", "skills/s/[ab].md": "s\n"})
+old = w.head()
+run({"skills/s/[ab].md": "on\n"})
+w.merge()
+run({"skills/s/[ab].md": "again\n"})
+put(w.stack, "skills/s/a.md", "by hand\n")
+git(w.stack, "fetch", "-q")
+why = update.move_stack(old, git(w.stack, "rev-parse", "origin/master"))
+check("a name with brackets", (why, read(w.stack, "skills/s/a.md"), read(w.stack, "skills/s/[ab].md")), (None, "by hand\n", "again\n"))
+
+# A carried file keeps its mode, also one the move had deleted. Before (Linux): "the mode of a deleted file: got 384, want 493".
+if os.name == "nt":
+    print("NOT RUN: the mode of a carried file (this system knows no execute bit)")
+else:
+    w = World(protected=True, files={"skills/s/run.sh": "s\n"})
+    old = w.head()
+    run(deletes=["skills/s/run.sh"])
+    w.merge()
+    script = os.path.join(w.stack, "skills", "s", "run.sh")
+
+    def executable():
+        lib.write_text(script, "again\n")
+        os.chmod(script, 0o755)
+        return 0
+
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        stacksave.around(argparse.Namespace(cmd="config"), executable)
+    git(w.stack, "fetch", "-q")
+    why = update.move_stack(old, git(w.stack, "rev-parse", "origin/master"))
+    check("the mode of a deleted file", (why, os.stat(script).st_mode & 0o777), (None, 0o755))
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))
