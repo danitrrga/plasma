@@ -1184,29 +1184,13 @@ def deny_row():
                       % (len(expected), short, checked))
 
 
-def skill_gaps_row():
-    """The `agy skill gaps` doctor row: projects whose `common_opt_out` (on a common skill) or `common_exclude` cannot be enforced in
-    Antigravity, which has no per-project hiding of a global skill (skills.skill_trim_gaps)."""
-    from plasma import skills
-    if not lib.on("agy"):
-        return lib.Result("SKIP", "agy skill gaps", lib.NOT_ARMED + "agy is off in config/plasma.json")
-    gaps = skills.skill_trim_gaps()
-    parts = []
-    if gaps["common_opt_out"]:
-        parts.append("common_opt_out: " + ", ".join("%s (%s)" % (fn, ", ".join(ns)) for fn, ns in gaps["common_opt_out"].items()))
-    if gaps["common_exclude"]:
-        parts.append("common_exclude: " + ", ".join(gaps["common_exclude"]))
-    if parts:
-        return lib.Result("SKIP", "agy skill gaps", "%s%s -- %s" % (lib.NOT_ARMED, CAPABILITIES["skills"], "; ".join(parts)))
-    return lib.Result("PASS", "agy skill gaps", "no project uses common_opt_out (on common_skills) or common_exclude")
-
-
 def doctor_rows():
+    from plasma import skills
     return [
         ("agy hooks", hooks_row, "plasma sync --apply --all"),
         ("agy deny", deny_row, "plasma sync --apply --all"),
         ("agy apex", agy_row, "plasma sync --apply --all"),
-        ("agy skill gaps", skill_gaps_row, ""),
+        ("agy skill gaps", lambda: skills.skill_gaps_row("agy", CAPABILITIES["skills"]), ""),
     ]
 
 

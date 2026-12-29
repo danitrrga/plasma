@@ -314,23 +314,6 @@ def trust_row(only=None):
     return lib.Result("PASS", "codex trust", 'all %d managed project(s) have trust_level = "trusted" in %s' % (len(managed), short))
 
 
-def skill_gaps_row():
-    """The `codex skill gaps` doctor row: surfaces projects whose `common_opt_out` (on a common skill) or
-    `common_exclude` cannot be enforced in Codex (skills.skill_trim_gaps)."""
-    from plasma import lib, skills
-    if not lib.on("codex"):
-        return lib.Result("SKIP", "codex skill gaps", lib.NOT_ARMED + "codex is off in config/plasma.json")
-    gaps = skills.skill_trim_gaps()
-    parts = []
-    if gaps["common_opt_out"]:
-        parts.append("common_opt_out: " + ", ".join("%s (%s)" % (fn, ", ".join(ns)) for fn, ns in gaps["common_opt_out"].items()))
-    if gaps["common_exclude"]:
-        parts.append("common_exclude: " + ", ".join(gaps["common_exclude"]))
-    if parts:
-        return lib.Result("SKIP", "codex skill gaps", "%s%s -- %s" % (lib.NOT_ARMED, skills.SHARED_SKILL_GAP, "; ".join(parts)))
-    return lib.Result("PASS", "codex skill gaps", "no project uses common_opt_out (on common_skills) or common_exclude")
-
-
 def leftovers_row():
     """The `codex leftovers` doctor row, only while Codex is off: a FAIL with the lines of a dry-run that would still take something of
     plasma's out, or that leave it alone: a sync mends the first, a person the second. A link of plasma's shape that nothing says plasma
@@ -373,13 +356,13 @@ def leftovers_row():
 
 
 def doctor_rows():
-    from plasma import cli
+    from plasma import cli, skills
     return [
         ("codex hooks", cli.codex_hooks_row, "plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
          "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair"),
         ("codex leftovers", leftovers_row, ""),
         ("codex trust", trust_row, ""),
-        ("codex skill gaps", skill_gaps_row, ""),
+        ("codex skill gaps", lambda: skills.skill_gaps_row("codex", skills.SHARED_SKILL_GAP), ""),
     ]
 
 
