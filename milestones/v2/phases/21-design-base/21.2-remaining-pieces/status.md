@@ -1,6 +1,8 @@
 # Status: 21.2-remaining-pieces
 
 ## Now
+Since this was written: pull request 520 is closed without a merge, and the branch and the worktree are gone; its commits stay on the pull request.
+
 Stopped on 2026-12-22: the owner rejected both looks and starts the identity over in a chat of their own. No more work here. Pull request 520,
 `feat/design-base` at 1039f352, stays unmerged and its branch stays as it is. Everything in the worktree `design-base` is committed and pushed;
 the gallery is stopped (`npm run dev` in `design-base/` starts it again).

@@ -4,6 +4,8 @@ Closed: 2026-12-29
 The adoptions are merged, and the line of `AGENTS.local.md` is corrected.
 
 ## Now
+Since this was written the worktree `design-base` is gone too.
+
 Finished on 2026-12-22. Lane 3 corrects the Issues line of `AGENTS.local.md` after engine pull request 519 is merged. The worktree
 `design-base` stays: the owner uses it in the new design chat.
 

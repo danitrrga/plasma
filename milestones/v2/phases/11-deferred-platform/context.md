@@ -20,7 +20,7 @@ with a doctor SKIP row naming it.
 None.
 
 ## Research
-- The deferred list, from phase 10's plan (`../10-windows-compat/plan.md`, `later`): profiles on Windows and macOS (Claude Code; Codex
+- The deferred list, from phase 10's plan (its `later` list; the folder of phase 10 is not in these documents): profiles on Windows and macOS (Claude Code; Codex
   has config profiles and `CODEX_HOME`, agy has a session-only `--settings` flag and `--agent`, both to be researched), hindsight, the
   worktree prune timer (launchd, Task Scheduler), skill-bench (bwrap, /proc), toolchain/update (manylinux-only wheels), shell completion
   and the `claude` shim (PowerShell).

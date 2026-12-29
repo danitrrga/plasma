@@ -1,7 +1,10 @@
 # Status: 09-apex-for-bots
 
+Closed: 2026-12-29
+Merged: pull request 619 here and two pull requests in the stack; the result lives in those and in the guide.
+
 ## Now
-Built, tried and read. It waits for the owner's yes.
+Nothing: the heal is closed.
 
 ## Done
 - What a bots file takes of a plugin, and the plugin in the first chat of a new folder: pull request 619.
@@ -17,4 +20,4 @@ Built, tried and read. It waits for the owner's yes.
 - A line in Apex's skills for a chat outside a project: the command's own message was enough in each try.
 
 ## Blocked
-The owner's yes to each pull request.
+Nothing: every pull request is merged.

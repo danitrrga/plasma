@@ -2,6 +2,8 @@
 
 Closed by the lead on 24 December. #571 is merged since. apex#66 waits for the owner's yes, and #596 for apex#66.
 
+Since 2026-12-29: apex#66 (086e345b) and #596 (139477e4) are merged, so what this text says waits for them no longer does.
+
 ## Done
 - **Part 1, the update command:** #553, merged (master 465e50c1). `plasma update` moves the engine, the plugins, the stack and the tools, checks the result, and goes back by itself when the new version is broken. An open run stops it.
 - **Part 2, the move to two copies:** #571 at a959156e, ready. `scripts/maintenance/two_copies.py` looks, moves and undoes. All checks are green, the review record is valid at that head.

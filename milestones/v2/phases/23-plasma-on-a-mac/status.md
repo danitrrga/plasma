@@ -1,5 +1,7 @@
 # Status: 23-plasma-on-a-mac
 
+Since the resume point: #559 is merged (429a7793), and its worktree and branch are gone.
+
 Resume point, 2026-12-24. Stage `closed`: danitrrga/plasma#552 is merged (master `3e30716e`), #543 and #527 are closed.
 
 - **Cleaned up:** the phase's worktrees, runs, local branches and throwaway remote branches are gone; every phase commit is in master.
