@@ -155,6 +155,14 @@ RUNS += [(B, c) for c in (
     "perl -pi -e 's/^PORT=.*/PORT=4000/' .env", "perl -i -pe 's/a/b/' .env", "ruby -i -pe 'sub(/a/, \"b\")' .env",
     "node -e \"require('dotenv').config({path:'.env'})\"", "node -p \"require('./package.json').version\"",
     "perl -e 'print 1' .env", "ruby -rjson -e 1 .env", "perl -ne 'print' README.md")]
+# The commands that print a login itself; a plain look whether one works does not.
+REFUSED += [(B, c) for c in (
+    "gh auth status -t", "gh auth status --show-token", "gh auth status -h github.com -at", "gcloud auth print-access-token",
+    "aws configure export-credentials", "kubectl config view --raw", "kubectl config view --minify --raw",
+    "sudo -u ada aws configure export-credentials", "env -u X gcloud auth print-access-token")]
+RUNS += [(B, c) for c in (
+    "gh auth status --hostname github.com", "gh auth status -hgithub.com", "gh auth status -a", "kubectl config view", "gcloud auth list",
+    "aws configure list", "curl -H \"Authorization: Bearer $(gcloud auth print-access-token)\" https://example.com")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
