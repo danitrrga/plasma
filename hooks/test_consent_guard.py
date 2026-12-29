@@ -995,8 +995,207 @@ CONSENT_MATCH = [
     # "push hidden in a .txt heredoc run in the same call: wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0 (adapter calls: 0)".
     ("push hidden in a .txt heredoc run in the same call", "Bash",
      _sh("cat > /tmp/p.txt <<'EOF'\ngit push origin main\nEOF\nbash /tmp/p.txt"), A_A, _push_a),
+    # ---- inside a command substitution, with a comment, and the other refspecs. Each row that asks stands beside a
+    # neighbour that stays quiet (None). Red before, by a probe that calls consent_match on every row with git stubbed:
+    # each row that asks matched [], but for the ones marked "control", which asked before too and must go on asking. Two quiet
+    # rows, "main in the comment" and "in a comment, after a separator", asked: matches "push to origin/main: main ...".
+    ("push in $()", "Bash", _sh("out=$(git push origin main 2>&1); echo $out"), A_A, _push_a),
+    ("a harmless command in $()", "Bash", _sh("out=$(git status); echo push $out"), A_A, None),
+    ("push in $(), the assignment quoted", "Bash", _sh('out="$(git push origin main)"'), A_A, _push_a),
+    ("push in backticks", "Bash", _sh("out=`git push origin main 2>&1`; echo $out"), A_A, _push_a),
+    ("push of another branch in backticks", "Bash", _sh("out=`git push origin feature`"), A_A, None),
+    ("push in $() inside double quotes", "Bash", _sh('echo "$(git push origin main)"'), A_A, _push_a),
+    ("push in $() inside double quotes, quotes of its own", "Bash", _sh('echo "$(git push origin "main")"'), A_A, _push_a),
+    ("push in backticks inside double quotes, quotes of its own", "Bash", _sh('echo "`git push origin \\"main\\"`"'), A_A, _push_a),
+    ("$() of a push inside single quotes", "Bash", _sh("echo '$(git push origin main)'"), A_A, None),
+    ("$() of a push inside single quotes, after a separator", "Bash", _sh("echo 'a; $(git push origin main)'"), A_A, None),
+    ("push in a nested $()", "Bash", _sh("echo $(echo $(git push origin main))"), A_A, _push_a),
+    ("push in nested backticks", "Bash", _sh("echo `echo \\`git push origin main\\``"), A_A, _push_a),
+    ("an echo of a push in a nested $()", "Bash", _sh("echo $(echo $(echo git push origin main))"), A_A, None),
+    ("push in $() in a condition", "Bash", _sh("if ! out=$(git push origin main); then echo no; fi"), A_A, _push_a),
+    ("push in $() after a cd inside it", "Bash", lambda w: {"command": "out=$(cd %s && git push origin main)" % w.a}, A_OUT, _push_a),
+    ("push in $() after a cd inside it to a repo with no project file", "Bash",
+     lambda w: {"command": "out=$(cd %s && git push origin main)" % w.c}, A_OUT, None),
+    ("push in $() of a variable", "Bash", _sh("B=main; out=$(git push origin $B)"), A_A, _push_a),
+    ("push in $() after a heredoc with an apostrophe", "Bash",
+     _sh("cat > /tmp/n.md <<'EOF'\ndon't\nEOF\nout=$(git push origin main)"), A_A, _push_a),
+    ("command gh pr merge in $()", "Bash", _sh("out=$(gh pr merge 12)"), A_A, _cmd("gh pr merge")),
+    ("a gh command that is not production in $()", "Bash", _sh("out=$(gh pr view 12)"), A_A, None),
+    ("push with a comment behind it", "Bash", _sh("git push origin main  # it's the release"), A_A, _push_a),
+    ("push to feature with a comment behind it", "Bash", _sh("git push origin feature # it's not main"), A_A, None),
+    ("push to feature with main in the comment", "Bash", _sh("git push origin feature # not main"), A_A, None),
+    ("command gh pr merge with a comment behind it", "Bash", _sh("gh pr merge 12 # it's approved"), A_A, _cmd("gh pr merge")),
+    ("push in a comment", "Bash", _sh("git status # then git push origin main"), A_A, None),
+    ("push in a comment, after a separator", "Bash", _sh("git status # done; git push origin main"), A_A, None),
+    ("$() of a push in a comment", "Bash", _sh("git log # $(git push origin main)"), A_A, None),
+    ("push on the line after a comment that ends in a backslash", "Bash", _sh("ls # list \\\ngit push origin main"), A_A, _push_a),
+    ("push with a comment, in a heredoc run by bash", "Bash",
+     _sh("bash <<'EOF'\ngit push origin main # it's the release\nEOF"), A_A, _push_a),
+    ("$() of a push after a # in a heredoc the shell expands", "Bash",
+     _sh("cat <<EOF\n# $(git push origin main)\nEOF"), A_A, _push_a),
+    ("$() of a push after an apostrophe in a heredoc the shell expands", "Bash",
+     _sh("cat <<EOF\ndon't $(git push origin main)\nEOF"), A_A, _push_a),
+    ("$() of a push in a comment of a quoted heredoc", "Bash", _sh("cat <<'EOF'\n# $(git push origin main)\nEOF"), A_A, None),
+    ("push in $() nested deeper than is read", "Bash", _sh("echo " + "$(echo " * 7 + "$(git push origin main)" + ")" * 7), A_A,
+     lambda w: ["nests shells more than 6 deep"]),
+    ("a # inside a word starts no comment", "Bash", _sh("git push origin main#x"), A_A, None),
+    ("push after a quoted # (control)", "Bash", _sh('echo "a # b"; git push origin main'), A_A, _push_a),
+    ("push after a # in a quoted $() (control)", "Bash", _sh('echo "$(echo "a # b")"; git push origin main'), A_A, _push_a),
+    ("push after an escaped blank and a # (control)", "Bash", _sh("echo \\ #a; git push origin main"), A_A, _push_a),
+    ("push after a # in ${} (control)", "Bash", _sh("echo ${v/ #/}; git push origin main"), A_A, _push_a),
+    ("push after a # in $'' (control)", "Bash", _sh("echo $'it\\'s # x'; git push origin main"), A_A, _push_a),
+    ("push after a heredoc's apostrophe and a quoted # (control)", "Bash",
+     _sh("cat > /tmp/n.md <<'EOF'\ndon't\nEOF\necho 'a # b'; git push origin main"), A_A, _push_a),
+    ("push of every matching branch, :", "Bash", _sh("git push origin :"), A_A,
+     lambda w: ["every branch the remote also has is pushed, main included"]),
+    ("push of every matching branch, +:", "Bash", _sh("git push origin +:"), A_A,
+     lambda w: ["every branch the remote also has is pushed, main included", "--force: rewrites"]),
+    ("push origin :feature", "Bash", _sh("git push origin :feature"), A_A, None),
+    ("push heads/main", "Bash", _sh("git push origin heads/main"), A_A, lambda w: ["push to origin/main: "]),
+    ("push main:heads/main", "Bash", _sh("git push origin main:heads/main"), A_A, _push_a),
+    ("push origin :heads/main", "Bash", _sh("git push origin :heads/main"), A_A, lambda w: ["delete origin/main"]),
+    ("push feature:heads/feature", "Bash", _sh("git push origin feature:heads/feature"), A_A, None),
+    # ---- a redirect is no argument. Red before, by the same probe: each of the nine rows that ask matched [], and
+    # "push to feature, its log named main" asked: "push to origin/main: main ...".
+    ("push origin 2>&1", "Bash", _sh("git push origin 2>&1"), A_A, _push_head),
+    ("push origin 2>&1, piped", "Bash", _sh("git push origin 2>&1 | tail -5"), A_A, _push_head),
+    ("push origin >push.log", "Bash", _sh("git push origin >push.log"), A_A, _push_head),
+    ("push origin 2>/dev/null", "Bash", _sh("git push origin 2>/dev/null"), A_A, _push_head),
+    ("push > push.log", "Bash", _sh("git push > push.log"), A_A, _push_head),
+    ("push origin to a quoted log with a blank", "Bash", _sh('git push origin > "push log"'), A_A, _push_head),
+    ("push main>push.log, no blank between", "Bash", _sh("git push origin main>push.log"), A_A, _push_a),
+    ("command gh pr merge after a redirect", "Bash", _sh(">push.log gh pr merge 12"), A_A, _cmd("gh pr merge")),
+    ("command gh pr merge>push.log", "Bash", _sh("gh pr merge>push.log 12"), A_A, _cmd("gh pr merge")),
+    ("push origin 2>&1 from a feature branch", "Bash", _sh("git push origin 2>&1"), A_B, None),
+    ("push origin 2>&1, piped, from a feature branch", "Bash", _sh("git push origin 2>&1 | tail -5"), A_B, None),
+    ("push origin >push.log from a feature branch", "Bash", _sh("git push origin >push.log"), A_B, None),
+    ("push origin 2>/dev/null from a feature branch", "Bash", _sh("git push origin 2>/dev/null"), A_B, None),
+    ("push > push.log from a feature branch", "Bash", _sh("git push > push.log"), A_B, None),
+    ("push --dry-run to main 2>&1", "Bash", _sh("git push --dry-run origin main 2>&1"), A_A, None),
+    ("push to feature, its log named main", "Bash", _sh("git push origin feature > main"), A_A, None),
+    # ---- a here-string is no file name: its text stays, and a shell runs it. Red while it was dropped as a redirect
+    # target: "push in a here-string to bash: wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter
+    # calls: 0)", and so for every row below that asks.
+    ("push in a here-string to bash", "Bash", _sh('bash <<< "git push origin main"'), A_A, _push_a),
+    ("push in a here-string to sh, no blank after <<<", "Bash", _sh("sh <<<'git push origin main'"), A_A, _push_a),
+    ("push in a here-string to zsh", "Bash", _sh('zsh <<< "git push origin main"'), A_A, _push_a),
+    ("command gh pr merge in a here-string to dash", "Bash", _sh("dash <<< 'gh pr merge 12'"), A_A, _cmd("gh pr merge")),
+    ("push of another branch in a here-string to bash", "Bash", _sh('bash <<< "git push origin feature"'), A_A, None),
+    ("push in a here-string that no shell runs", "Bash", _sh('cat <<< "git push origin main"'), A_A, None),
+    ("push to main, the refspec a here-string of xargs", "Bash", _sh("xargs git push origin <<< main"), A_B,
+     lambda w: ["push to origin/main: main ("]),
+    # What a substitution prints into a shell is what that shell runs. Red while only the echo was read: "push printed
+    # into bash by <(): wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the
+    # piped row the same.
+    ("push printed into bash by <()", "Bash", _sh('bash <(echo "git push origin main")'), A_A, _push_a),
+    ("push printed into a shell behind a pipe and sudo", "Bash",
+     _sh("true | sudo sh <(echo 'git push origin main')"), A_A, _push_a),
+    ("push printed by <() for a program that is no shell", "Bash",
+     _sh('diff <(echo "git push origin main") notes.txt'), A_A, None),
+    # ---- a comment's words are neither refspecs nor flags. Red before comments were dropped at all, by the same probe:
+    # the first three rows matched [], and "push to feature, a merge to main in the comment" asked. The next three are
+    # controls, which asked before too.
+    ("push with a one-word comment", "Bash", _sh("git push # deploy"), A_A, _push_head),
+    ("push origin with a comment", "Bash", _sh("git push origin # deploy it"), A_A, _push_head),
+    ("push to main with a flag in the comment", "Bash", _sh("git push origin main # not -n"), A_A, _push_a),
+    ("push after a # that starts a quoted text (control)", "Bash", _sh("echo '# x'; git push origin main"), A_A, _push_a),
+    ("push after a quoted #, an apostrophe in the comment above (control)", "Bash",
+     _sh("ls # it's here\necho 'a # b'; git push origin main"), A_A, _push_a),
+    ("push in a comment behind an echo", "Bash", _sh("echo ok # git push origin main"), A_A, None),
+    ("push in a comment on its own", "Bash", _sh("# git push origin main"), A_A, None),
+    ("push to feature, a merge to main in the comment", "Bash", _sh("git push origin feature # later merge to main"), A_A, None),
+    ("push of a branch with a quoted # in its name", "Bash", _sh("git push origin 'fix#1'"), A_A, None),
+    # ---- a substitution counts only where a shell runs it. Red before, by the same probe: "$() of a push in a quoted
+    # commit message" and the two rows of a quoted heredoc that no shell runs asked: "push to origin/main: main ...".
+    # Of the rows that ask, "push in <()" and the three quoted heredocs a shell runs failed before substitutions were read
+    # at all: "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)". The control asked then
+    # too: the cut at its `;` left `git push origin main)`, and the `)` was taken off.
+    ("push in <()", "Bash", _sh("<(git push origin main)"), A_A, _push_a),
+    ("push in $() after a separator (control)", "Bash", _sh("x=$(true; git push origin main)"), A_A, _push_a),
+    ("$() of a push in a quoted heredoc run by bash", "Bash", _sh("bash <<'EOF'\nx=$(git push origin main)\nEOF"), A_A, _push_a),
+    ("$() of a push in a quoted heredoc that bash -c runs", "Bash",
+     _sh("bash -c \"$(cat <<'EOF'\nx=$(git push origin main)\nEOF\n)\""), A_A, _push_a),
+    ("$() of a push in a quoted heredoc written to a script", "Bash",
+     _sh("cat > /tmp/p.sh <<'EOF'\nx=$(git push origin main)\nEOF\n/tmp/p.sh"), A_A, _push_a),
+    ("$() of a push in a quoted commit message", "Bash", _sh("git commit -m 'a $(git push origin main)'"), A_A, None),
+    ("an escaped $() of a push", "Bash", _sh("echo \\$(git push origin main)"), A_A, None),
+    ("$() that reads origin/main", "Bash", _sh("x=$(git log origin/main); echo push"), A_A, None),
+    ("arithmetic", "Bash", _sh("echo push $((1+2))"), A_A, None),
+    ("push of another branch in $() 2>&1", "Bash", _sh("out=$(git push origin feature 2>&1)"), A_A, None),
+    ("backticks and $() of a push in a note", "Bash",
+     _sh("cat > notes.md <<'EOF'\nrun `git push origin main`, or $(git push origin main)\nEOF"), A_A, None),
+    ("backticks of a push in a text given as an argument", "Bash",
+     _sh("gh api x --body \"$(cat <<'EOF'\nrun `git push origin main`\nEOF\n)\""), A_A, None),
+    # ---- one prefix is stripped, refs/heads/ or else heads/. Red before heads/ was stripped, by the same probe: the row
+    # that asks matched [], as "push origin :heads/main" above did.
+    ("push HEAD:heads/main", "Bash", _sh("git push origin HEAD:heads/main"), A_B, lambda w: ["push to origin/main: "]),
+    ("push main:heads/feature", "Bash", _sh("git push origin main:heads/feature"), A_A, None),
+    ("push heads/feature", "Bash", _sh("git push origin heads/feature"), A_A, None),
+    ("push --dry-run of every matching branch", "Bash", _sh("git push --dry-run origin :"), A_A, None),
+    ("push main to a tag", "Bash", _sh("git push origin main:refs/tags/main"), A_A, None),
+    ("push feature to tags/main", "Bash", _sh("git push origin feature:tags/main"), A_A, None),
+    # ---- a subshell with something behind its parenthesis. Red before, by the same probe: the three rows that ask matched []
+    # (the two redirected ones until redirects were dropped, the piped one until this row's own change).
+    ("push in a subshell, redirected", "Bash", _sh("(git push origin main) 2>&1"), A_A, _push_a),
+    ("push in a subshell, piped", "Bash", _sh("(git push origin main) | tail -3"), A_A, _push_a),
+    ("command gh pr merge in a subshell, redirected", "Bash", _sh("(gh pr merge) >merge.log"), A_A, _cmd("gh pr merge")),
+    ("push to feature in a subshell, redirected", "Bash", _sh("(git push origin feature) 2>&1"), A_A, None),
+    # ---- a subshell piped into another: the `)` to take off is the unmatched one, not the last. Red while the last one
+    # was taken: the three rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter
+    # calls: 0)". The control got the same while the group opened behind the pipe was not counted.
+    ("push in a subshell piped into a subshell", "Bash", _sh("(git push origin main) | (tee /tmp/log)"), A_A, _push_a),
+    ("command gh pr merge in a subshell piped into a subshell", "Bash", _sh("(gh pr merge) | (tee /tmp/log)"), A_A,
+     _cmd("gh pr merge")),
+    ("push in a subshell piped into a subshell of two commands", "Bash", _sh("(git push origin main) | (cat; true)"), A_A, _push_a),
+    ("push to feature in a subshell piped into a subshell", "Bash", _sh("(git push origin feature) | (tee /tmp/log)"), A_A, None),
+    ("push after a cd, past two subshells piped (control)", "Bash",
+     lambda w: {"command": "(cd %s; (true) | (true; true); git push origin main)" % w.a}, A_OUT, _push_a),
+    # ---- a word split over two lines. Red before, by the same probe: the first two rows matched [].
+    ("push to a branch split over two lines", "Bash", _sh("git push origin ma\\\nin"), A_A, _push_a),
+    ("push, the word itself split over two lines", "Bash", _sh("git pu\\\nsh origin main"), A_A, _push_a),
+    ("push continued on the next line (control)", "Bash", _sh("git push \\\n  origin main"), A_A, _push_a),
+    ("push to feature split over two lines", "Bash", _sh("git push origin fea\\\nture"), A_A, None),
+    # ---- a comment behind the `)` of a group. Behind the `)` of a substitution inside another one, or of an array
+    # assignment, bash reads a `#` as part of the word, and what follows it runs. Red while no `)` started a word: the
+    # first two rows, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)". The two
+    # controls got the same while every `)` started one.
+    ("push with a comment right behind a subshell", "Bash", _sh("(git push origin)#release"), A_A, _push_head),
+    ("push with a comment with an apostrophe right behind a subshell", "Bash", _sh("(git push origin main)#it's"), A_A, _push_a),
+    ("push to feature, main in the comment right behind a subshell", "Bash", _sh("(git push origin feature)#main"), A_A, None),
+    ("push after a # behind a nested $() (control)", "Bash",
+     _sh("out=$(echo $(date)#1; git push origin main)"), A_A, _push_a),
+    ("push after a # behind an array assignment (control)", "Bash", _sh("x=(a)#; git push origin main"), A_A, _push_a),
+    # ---- a # in a pattern is text: in [[ ]] and in a group inside a word. Red while the one behind a `(`, a `|` or a `)` of
+    # such a group started a comment: the rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got
+    # rc=0  (adapter calls: 0)". The quiet rows are controls: bash reads a comment there.
+    ("push after a regex group that starts with #", "Bash",
+     _sh("[[ $l =~ ^(#|$) ]] && continue; git push origin main"), A_A, _push_a),
+    ("command gh pr merge after a regex group that starts with #", "Bash", _sh("[[ $l =~ ^(#|$) ]] || gh pr merge 12"), A_A,
+     _cmd("gh pr merge")),
+    ("push after a regex group that is a word of its own", "Bash", _sh("[[ $l =~ (#|x) ]]; git push origin main"), A_A, _push_a),
+    ("push after a # behind a | of a regex group", "Bash", _sh("[[ $l =~ ^(x|#) ]]; git push origin main"), A_A, _push_a),
+    ("push after a # behind a group in a regex group", "Bash", _sh("[[ $l =~ (^|x)# ]]; git push origin main"), A_A, _push_a),
+    ("push after a # in an extended glob", "Bash", _sh("case $l in @(#*|b)) ;; esac; git push origin main"), A_A, _push_a),
+    ("push in a comment behind a regex group", "Bash", _sh("[[ $l =~ ^(#|$) ]] # git push origin main"), A_A, None),
+    ("push in a comment of a $() in [[ ]]", "Bash", _sh("[[ -n $(date # git push origin main\n) ]]"), A_A, None),
+    ("push in a comment right behind the ( of an array", "Bash", _sh("x=(# git push origin main\n)"), A_A, None),
+    # ---- a carriage return ends no word, so a `#` behind one starts no comment. Red while it ended one: "wanted rc=2
+    # 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)".
+    ("push behind a # that follows a carriage return", "Bash", _sh("echo a \r# b; git push origin main"), A_A, _push_a),
+    # ---- a heredoc delimiter with a blank, a separator or `$()` in it. Red while the delimiter was not masked: the three
+    # rows that ask, "wanted rc=2 'CONSENT_DECLINED:' after one adapter call, got rc=0  (adapter calls: 0)", and the two
+    # `$()` rows, "got rc=2 CONSENT_ERROR: the consent rules failed on this call (StopIteration: )".
+    ("push with a heredoc whose delimiter holds a blank", "Bash", _sh("git push origin main <<'END OF'\nnote\nEND OF"), A_A, _push_a),
+    ("push whose refspec follows a heredoc whose delimiter holds a ;", "Bash", _sh("git push <<'a;b' origin main\nnote\na;b"), A_B,
+     lambda w: ["push to origin/main: main ("]),
+    ("command gh pr merge with a heredoc whose delimiter holds a blank", "Bash", _sh('gh pr merge <<"END OF"\nnote\nEND OF'), A_A,
+     _cmd("gh pr merge")),
+    ("push to feature with a heredoc whose delimiter holds a blank", "Bash",
+     _sh("git push origin feature <<'END OF'\nnote\nEND OF"), A_A, None),
+    ("a heredoc whose quoted delimiter holds $()", "Bash", _sh("cat <<'a$()b'\npush\na$()b"), A_A, None),
+    ("a heredoc whose delimiter is $ before ()", "Bash", _sh("cat <<$()\npush"), A_A, None),
     # ---- an MCP tool that writes to production
-    ("mcp execute_sql", "mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
+    ("mcp execute_sql","mcp__db-toy__execute_sql", {"sql": "DROP TABLE users;\nSELECT 1"}, A_ROOT,
      lambda w: ["tool mcp__db-toy__execute_sql, project toy", "sql: DROP TABLE users;", "sql: SELECT 1"]),
     ("mcp execute_sql from another project's directory", "mcp__db-toy__execute_sql", {"query": "delete from t"}, A_OUT,
      lambda w: ["query: delete from t"]),

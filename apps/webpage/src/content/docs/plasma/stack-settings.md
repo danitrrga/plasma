@@ -145,7 +145,7 @@ A missing required key stops the sync. A missing script fails the `integrations`
 
 ## `skill_keep`
 
-In a new file: a table of 7 entries.
+In a new file: a table of 9 entries.
 
 Shared skills, plugins, permissions, and environment variables applied when projects are read without modifying individual project files. Per-project keys inside this table use the project file name, such as `shop.claude.json`, rather than `shop`.
 
@@ -172,6 +172,18 @@ Permission rules merged into every project in Claude Code's format (for example 
 In a new file: `{}`.
 
 Environment variables added to every project, overriding the same key in a project's own `env`. Exclude a variable for one project using `skill_keep.common_opt_out`.
+
+### `skill_keep.common_fields`
+
+In a new file: `{}`.
+
+Project fields, as `{field: value}`, that every project has whose file does not say them (such as `{"writes_tracked_files": true}`). Only these fields may be a default: `writes_tracked_files`, `enableAllProjectMcpServers`, `mcpjson_approved`, `plugins_keep`, `skills_keep`, `env`, `hooks` and `worktree_guard` (true or false only). Any other name stops `plasma sync` with one line that names `config/plasma.json`. `env` is joined key by key and the file's key wins. The `hooks` groups of one event are joined, the file's first, an equal group once, and an empty event in the file, `"hooks": {"SessionStart": []}`, turns it off. For every other field the file's value stands. Keys that begin with `_` are notes. A field a team's shared file sets is the team's, whole, a bots file takes nothing, and `common_exclude` does not apply.
+
+### `skill_keep.plugin_fields`
+
+In a new file: `{}`.
+
+The same, as `{plugin: {field: value}}`, for each project that lists that plasma plugin in `plugins`, in its own file or its shared file. It goes before `common_fields`; of two plugins that set the same value, the one listed first wins, and their `hooks` of one event are both kept.
 
 ### `skill_keep.common_plugins`
 
