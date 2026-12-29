@@ -447,22 +447,43 @@ def rows_for(agent):
     return [r for r in USER_HOOKS if agent in r[5] and (agent != CODEX or lib.codex_harness() or r[3] == SENSITIVE)]
 
 
-def prune_deny(s, prev, now):
-    """Take out of s["permissions"]["deny"] each rule plasma claimed last run (`prev`) and no longer declares
-    (`now`), while the file still holds it as plasma wrote it; returns one note, or none. Called only when
-    deny_secret_files found `permissions.deny` a list. A rule plasma stopped declaring stayed for good, its
-    claim forgotten with the next record (found in an attack round); one plasma never claimed is the user's."""
-    deny = s["permissions"]["deny"]
-    gone = [c["at"][2] for c in owned.stale(prev, now) if c["kind"] == "item" and len(c["at"]) == 3
-            and c["at"][:2] == ["permissions", "deny"] and c["at"][2] in deny and owned.removable(c, c["at"][2])]
-    if not gone:
-        return []
-    deny[:] = [r for r in deny if r not in gone]
-    if not deny:
-        del s["permissions"]["deny"]
-        if not s["permissions"]:
-            del s["permissions"]
-    return ["dropped %d permissions.deny rule(s) (plasma stopped declaring them)" % len(gone)]
+def prune(s, prev, now):
+    """Take out of `s` what plasma claimed last run (`prev`) and no longer declares (`now`), while the file still holds it as plasma
+    wrote it: a permissions.deny rule, a plain key, an `env` key. Returns (notes, warnings). A rule or a key plasma stopped declaring
+    stayed for good, its claim forgotten with the next record (found in an attack round). A value changed since is the person's: it
+    stays and is named. One plasma never claimed is theirs, and a claim with a `part` is another writer's."""
+    rules, notes, warnings = [], [], []
+    perms = s.get("permissions")
+    deny = perms.get("deny") if isinstance(perms, dict) else None
+    for c in owned.stale(prev, now):
+        kind, at = c["kind"], c["at"]
+        if c.get("part"):
+            continue
+        if kind == "item" and len(at) == 3 and at[:2] == ["permissions", "deny"]:
+            if isinstance(deny, list) and at[2] in deny and owned.removable(c, at[2]):
+                rules.append(at[2])
+            continue
+        if kind != "key" or not (len(at) == 1 or len(at) == 2 and at[0] == "env"):
+            continue
+        holder = s if len(at) == 1 else s.get("env")
+        if not isinstance(holder, dict) or at[-1] not in holder:
+            continue
+        name = " ".join(at)  # never the value: an env value may be a token
+        if not owned.removable(c, holder[at[-1]]):
+            warnings.append("! %s: %s was edited, left in place" % (lib.short(USER_SETTINGS), name))
+            continue
+        del holder[at[-1]]
+        notes.append("dropped %s (plasma stopped declaring it)" % name)
+        if len(at) == 2 and not holder:
+            del s["env"]
+    if rules:
+        deny[:] = [r for r in deny if r not in rules]
+        if not deny:
+            del s["permissions"]["deny"]
+            if not s["permissions"]:
+                del s["permissions"]
+        notes.append("dropped %d permissions.deny rule(s) (plasma stopped declaring them)" % len(rules))
+    return notes, warnings
 
 
 def _hook_list(g):
@@ -681,7 +702,7 @@ def write_user_settings(ctx):
     Hooks come from USER_HOOKS and the plain keys and env from config/plasma.json's `user_settings`. Its `permissions` may hold `deny`
     alone, rules that every chat on the machine gets beside SECRET_DENY: a deny is the one rule that holds in every permission mode.
     lib.read_owned() preserves every other key (enabledPlugins, theme, extraKnownMarketplaces,
-    statusLine...).
+    statusLine...). A key or rule taken out of `user_settings` goes out of the file (prune).
 
     MODEL DEFAULTS. Plain model defaults and flags such as CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1
     (to avoid uncached full-transcript consults) live in config/plasma.json's `user_settings`, so
@@ -698,9 +719,11 @@ def write_user_settings(ctx):
     tools and instructions into context. It is honoured from user-scope `env` and cannot be
     overridden from a project's settings.local.json, so it is configured at user scope."""
     s = lib.read_owned(USER_SETTINGS)
+    prev = owned.previous(USER_SETTINGS)[0]  # reconcile_owned says why when the record cannot be read
     wanted, slip = lib.settings().get("user_settings", {}), "user_settings.permissions may hold only deny, a list of rules"
-    if not isinstance(wanted, dict):
-        wanted, slip = {"permissions": None}, "user_settings is not an object"
+    stays, whole = "the deny rules the last sync wrote stay", isinstance(wanted, dict)
+    if not whole:
+        wanted, slip, stays = {"permissions": None}, "user_settings is not an object", "what the last sync wrote stays"
     plain = [(k, v) for k, v in wanted.items() if k not in ("env", "permissions")]
     notes = []
     for k, v in plain:
@@ -711,9 +734,14 @@ def write_user_settings(ctx):
     warnings, perms = [], wanted.get("permissions", {"deny": []})
     rules = perms["deny"] if isinstance(perms, dict) and list(perms) == ["deny"] and isinstance(perms["deny"], list) else [None]
     if not all(isinstance(r, str) for r in rules):
-        warnings.append("! %s: the deny rules the last sync wrote stay until it is fixed" % slip)
-        rules = [c["at"][2] for c in owned.previous(USER_SETTINGS)[0]
+        warnings.append("! %s: %s until it is fixed" % (slip, stays))
+        rules = [c["at"][2] for c in prev
                  if c["kind"] == "item" and c["at"][:2] == ["permissions", "deny"] and c["at"][2] not in SECRET_DENY]
+    env_wrong = not isinstance(wanted.get("env", {}), dict)
+    if env_wrong:
+        warnings.append("! user_settings.env is not an object: the env keys the last sync wrote stay until it is fixed")
+    # What cannot be read declares nothing and takes out nothing: its claims are recorded again, for the next good sync.
+    key_claims += [c for c in prev if c["kind"] == "key" and (not whole or env_wrong and c["at"][:1] == ["env"])]
     if isinstance(wanted.get("env"), dict) and wanted["env"]:
         env = s.setdefault("env", {})
         if not isinstance(env, dict):  # hand-edited into a shape Claude Code rejects too: not ours to fix
@@ -734,7 +762,9 @@ def write_user_settings(ctx):
         s["permissions"]["deny"].extend(added)
         notes += ["permissions.deny +%d (user_settings)" % len(added)] if added else []
         key_claims += [owned.claim("item", ["permissions", "deny", r], r, "core") for r in dict.fromkeys(SECRET_DENY + rules)]
-        notes += prune_deny(s, owned.previous(USER_SETTINGS)[0], key_claims)
+    prune_notes, prune_warnings = prune(s, prev, key_claims)
+    notes += prune_notes
+    warnings += prune_warnings
     n = sum(1 for row in USER_HOOKS if CLAUDE in row[5])
     current = ["%s=%s" % kv for kv in plain] + [
         "%d hooks" % n,
