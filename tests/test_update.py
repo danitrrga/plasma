@@ -978,8 +978,20 @@ def age_cases(tmp):
          (code, pins["node"], pins["http:toy-skills"], pins["python"], [l.split(" | ")[0] for l in w.calls() if l.startswith("mise install")],
           seen["skills"], os.path.exists(w.lock_file)), (0, "26.0.0", OLD, "3.15.3", ["mise install python@3.15.3"], [], True))
 
+    # whoever pushes to a repository sets its commit time: the last day of the calendar leaves no day to add to it, and the entry beside moves.
+    # Seen failing: "OverflowError: date value out of range", raised out of w.run by update.waiting.
+    end = datetime.datetime(9999, 12, 31, 12, 0, tzinfo=datetime.timezone.utc)
+    pages = web()
+    pages[TOY_URL.replace("{{ version }}", NEW)] = archive(NEW, mtime=int(end.timestamp()))
+    w = World(tmp, "faraway")
+    code, out, _ = w.run("update", "http:toy-skills", "node", "--apply", web_pages=pages)
+    pins = {e["name"]: e["version"] for e in json.loads(w.read(w.manifest))["tools"]}
+    want("a commit dated 9999-12-31: (exit, row, its pin, the pin beside it)",
+         (code, said(out, "http:toy-skills"), pins["http:toy-skills"], pins["node"]),
+         (0, "http:toy-skills skipped, held at aaaaaaaaaaaa: bbbbbbbbbbbb is younger than 1 day(s), and its release day is not known", OLD, "26.1.0"))
+
     # one second either side of the limit, with the time given
-    at = datetime.datetime(2020, 6, 15, 12, 0, tzinfo=datetime.timezone.utc)
+    at =datetime.datetime(2020, 6, 15, 12, 0, tzinfo=datetime.timezone.utc)
     keep = update.fetch, toolchain.tool_run
 
     def status(fn, *a):
