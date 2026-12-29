@@ -27,6 +27,9 @@ and, for a .bak the sync removed on the word of its claim, 8 of 156:
   a .bak without a value: there byte for byte -- it holds None
 and, for a server that authenticates by a header, 1 of 158:
   a header server, config.toml tracked: Codex skips it by name -- written True, "codex mcp -> ... (3 servers) (updated)"
+and, for the mode of a .bak where the values stay out, 3 of 163:
+  a readable .bak, config.toml and mcp_config.json: private after the sync -- others can still read it
+  a readable .bak: the next sync names no mode -- "(content current, chmod 600 config.toml.bak)" (and mcp_config.json.bak)
 """
 import contextlib
 import io
@@ -372,6 +375,22 @@ for label in ("ignored", "tracked"):
           '[mcp_servers."header-server"]' not in (text_of(proj, CODEX) or "") and "skipped ['header-server']" in out,
           "written %s, lines %r" % ('[mcp_servers."header-server"]' in (text_of(proj, CODEX) or ""),
                                     [l for l in out.splitlines() if "codex mcp" in l]))
+
+# 9. Where the values stay out, a .bak others can read still gets the mode the line says, so the next sync says nothing of it.
+proj, cfg = project("bak-mode")
+run(cfg)
+for rel in (CODEX, AGY):
+    seed(os.path.join(proj, rel + ".bak"), "\n")
+    os.chmod(os.path.join(proj, rel + ".bak"), 0o644)
+    check("a readable .bak, %s: others can read it before the sync" % rel, lib.readable_by_others(os.path.join(proj, rel + ".bak")),
+          "private already, so this row would prove nothing")
+git(proj, "add", "-f", CODEX, AGY)
+run(cfg)
+for rel in (CODEX, AGY):
+    check("a readable .bak, %s: private after the sync" % rel, not lib.readable_by_others(os.path.join(proj, rel + ".bak")),
+          "others can still read it")
+code, out = run(cfg)
+check("a readable .bak: the next sync names no mode", "chmod" not in out, "lines %r" % [l for l in out.splitlines() if "chmod" in l])
 
 sandbox.cleanup(bool(failures))
 if failures:

@@ -355,6 +355,11 @@ def loose_files(paths):
     return [p for p in paths if os.path.isfile(p) and not os.path.islink(p) and lib.readable_by_others(p)]
 
 
+def owner_only(path):
+    """Set a file that may carry resolved secrets to 600 (lib.chmod, which records it)."""
+    lib.chmod(path, 0o600)
+
+
 def loose_secrets(path):
     """`path` and its once-ever .bak, those whose mode a run must correct to 600: ~/.claude.json,
     which carries resolved secrets.
@@ -658,7 +663,8 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
     # Mode is part of the contract, as for ~/.claude.json: the file and its once-ever .bak
     # hold the resolved secrets, and round 2 found both 644 in every project (the writer
     # was called without a mode). A loose one is corrected even when the content is current.
-    loose = [os.path.basename(p) for p in loose_files((path, path + ".bak"))]
+    loose = loose_files((path, path + ".bak"))
+    loose_names = ", ".join(os.path.basename(p) for p in loose)
     msg = "   codex mcp -> %s (%d servers%s)%s" % (
         short, len(sel) - len(skipped),
         ", skipped %s: unexpressable headers" % skipped if skipped else "",
@@ -666,14 +672,16 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
     bang = "\n   ! " + held if held else ""
     if ctx.apply and (changed or loose):
         lib.write_text(path, content, mode=0o600, backup=not held)  # held: the .bak would keep the values this write takes out
+        for p in loose:  # without `backup` write_text leaves the .bak's mode
+            owner_only(p)
     if ctx.apply:  # the file holds `content` now, whoever wrote it last: only its hash is kept
         owned.record(path, [owned.claim("file", [], content, "codex")], True, part="codex")
     if ctx.apply and (changed or loose):
         if not changed:
-            return msg + " (content current, chmod 600 %s)" % ", ".join(loose) + bang
+            return msg + " (content current, chmod 600 %s)" % loose_names + bang
         return msg + (" (updated)" if existed else " (created)") + bang
     if not changed:
-        return msg + (" (would chmod 600 %s)" % ", ".join(loose) if loose else " (already current)") + bang
+        return msg + (" (would chmod 600 %s)" % loose_names if loose else " (already current)") + bang
     return msg + (" (would update)" if existed else " (would create)") + bang
 
 
@@ -1054,7 +1062,7 @@ class ClaudeJson:
         # the file a link resolves to; only its mode is read.
         for p in loose_secrets(path):
             if ctx.apply:
-                lib.chmod(p, 0o600)
+                owner_only(p)
             print("%schmod 600 %s (it carries resolved secrets)" % ("" if ctx.apply else "would ", lib.short(p)))
 
         mtime = os.stat(path).st_mtime_ns if os.path.exists(path) else None

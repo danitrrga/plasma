@@ -613,21 +613,24 @@ def write_project_mcp(ctx, prof, sel, registry, secrets, errors):
     content = lib.dumps(new_doc) + "\n"
     existed = os.path.exists(path)
     changed = not lib.holds(path, content)
-    loose = [os.path.basename(p) for p in mcp.loose_files((path, path + ".bak"))]
+    loose = mcp.loose_files((path, path + ".bak"))
+    loose_names = ", ".join(os.path.basename(p) for p in loose)
     msg = "   agy mcp -> %s (%d server(s))%s" % (short, written_count, gi_line)
     bang = "\n   ! " + held if held else ""
     if ctx.apply and (changed or loose):
         # No .bak: the file holds resolved secrets, and a copy of it beside it would outlive the file (the guard and the
         # deny rules protect this name, not a `.bak` of it, and `agy off` would leave it behind).
         lib.write_json(path, new_doc, mode=0o600, backup=False, newline=True)
+        for p in loose:  # a .bak an earlier plasma left: write_json without `backup` leaves its mode
+            mcp.owner_only(p)
     if ctx.apply:
         owned.record(path, claims, True, part="agy")
     if ctx.apply and (changed or loose):
         if not changed:
-            return msg + " (content current, chmod 600 %s)" % ", ".join(loose) + bang
+            return msg + " (content current, chmod 600 %s)" % loose_names + bang
         return msg + (" (updated)" if existed else " (created)") + bang
     if not changed:
-        return msg + (" (would chmod 600 %s)" % ", ".join(loose) if loose else " (already current)") + bang
+        return msg + (" (would chmod 600 %s)" % loose_names if loose else " (already current)") + bang
     return msg + (" (would update)" if existed else " (would create)") + bang
 
 
