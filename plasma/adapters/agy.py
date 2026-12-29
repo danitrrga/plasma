@@ -318,13 +318,8 @@ def secret_deny_gaps(root=None, home=None, windows=None, stack=None, machine=Non
     return _deny_plan(root, home, windows, stack, machine)[1]
 
 
-def secret_deny_checked(root=None, home=None, windows=None, stack=None, machine=None):
-    """How many `hooks.secret_deny` rules secret_deny_gaps looked at."""
-    return _deny_plan(root, home, windows, stack, machine)[2]
-
-
-def _deny_plan(root, home, windows, stack, machine):
-    """(rules, gaps, number of hooks.secret_deny rules looked at) behind secret_deny_rules, secret_deny_gaps and secret_deny_checked."""
+def _deny_plan(root=None, home=None, windows=None, stack=None, machine=None):
+    """(rules, gaps, number of hooks.secret_deny rules looked at) behind secret_deny_rules, secret_deny_gaps and deny_row."""
     from plasma import hooks, sysutil
     win = sysutil.WINDOWS if windows is None else windows
     checkout = lib.ROOT if root is None else root
@@ -1190,10 +1185,8 @@ def deny_row():
     deny = perms.get("deny") if isinstance(perms, dict) else None
     if not isinstance(deny, list):
         return lib.Result("FAIL", "agy deny", "%s has no permissions.deny list" % short)
-    expected = secret_deny_rules()
+    expected, gaps, checked = _deny_plan()
     missing = [r for r in expected if r not in deny]
-    gaps = secret_deny_gaps()
-    checked = secret_deny_checked()
     if not checked:
         return lib.Result("FAIL", "agy deny", "hooks.secret_deny holds no rule, so nothing was checked for secret stores agy cannot render")
     if missing or gaps:
