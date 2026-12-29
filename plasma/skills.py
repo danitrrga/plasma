@@ -392,46 +392,20 @@ def _prune_hook(sl, c, slp_short):
     return 0
 
 
-def _prune_row(sl, c, slp_short):
-    """Take the row claim `c` names out of its object (extraKnownMarketplaces, or enabledPlugins), when unchanged; an edited one
-    stays and is named on one '  ! ' line. Returns 1 for one removed, else 0. An object this empties goes with it."""
-    table, key = c["at"]
-    have = sl.get(table)
+def _prune_key(sl, c, slp_short):
+    """Take the key claim `c` names out of the file, or out of the object of it that `c` names too, when unchanged; an edited one
+    stays and is named on one '  ! ' line. Returns 1 for one removed, else 0. An object this empties goes with it, the file's
+    document never."""
+    *table, key = c["at"]
+    have = sl.get(table[0]) if table else sl
     if not isinstance(have, dict) or key not in have:
         return 0
     if not owned.removable(c, have[key]):
-        print("  ! %s: %s.%s was edited by hand, left in place" % (slp_short, table, key))
+        print("  ! %s: %s was edited by hand, left in place" % (slp_short, ".".join(c["at"])))
         return 0
     del have[key]
-    if not have:
-        del sl[table]
-    return 1
-
-
-def _prune_base_ref(sl, c, slp_short):
-    """Take the claim of worktree.baseRef out of the file's `worktree`, when unchanged; an edited one stays and is
-    named on one '  ! ' line. Returns 1 for one removed, else 0. An object this empties goes with it."""
-    have = sl.get("worktree")
-    if not isinstance(have, dict) or "baseRef" not in have:
-        return 0
-    if not owned.removable(c, have["baseRef"]):
-        print("  ! %s: worktree.baseRef was edited by hand, left in place" % slp_short)
-        return 0
-    del have["baseRef"]
-    if not have:
-        del sl["worktree"]
-    return 1
-
-
-def _prune_excludes(sl, c, slp_short):
-    """Take the claimed claudeMdExcludes out of the file, when unchanged; an edited one stays and is named on one '  ! '
-    line. Returns 1 for one removed, else 0."""
-    if "claudeMdExcludes" not in sl:
-        return 0
-    if not owned.removable(c, sl["claudeMdExcludes"]):
-        print("  ! %s: claudeMdExcludes was edited by hand, left in place" % slp_short)
-        return 0
-    del sl["claudeMdExcludes"]
+    if table and not have:
+        del sl[table[0]]
     return 1
 
 
@@ -744,12 +718,9 @@ def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
             pruned += _prune_item(sl, c)
         elif c["kind"] == "hook" and len(c["at"]) == 3 and c["at"][0] == "hooks":
             pruned += _prune_hook(sl, c, slp_short)
-        elif c["kind"] == "key" and len(c["at"]) == 2 and (c["at"][0] == "extraKnownMarketplaces" or (c["at"][0] == "enabledPlugins" and keep is None)):
-            pruned += _prune_row(sl, c, slp_short)
-        elif c["kind"] == "key" and c["at"] == ["worktree", "baseRef"]:
-            pruned += _prune_base_ref(sl, c, slp_short)
-        elif c["kind"] == "key" and c["at"] == ["claudeMdExcludes"]:
-            pruned += _prune_excludes(sl, c, slp_short)
+        elif c["kind"] == "key" and (c["at"] in (["worktree", "baseRef"], ["claudeMdExcludes"]) or len(c["at"]) == 2 and (
+                c["at"][0] == "extraKnownMarketplaces" or c["at"][0] == "enabledPlugins" and keep is None)):
+            pruned += _prune_key(sl, c, slp_short)
     pruned_summary = (", pruned %d" % pruned if pruned else "") + market_summary
 
     # .mcp.json approval, owned by the project when it declares `mcpjson_approved` (the list) or
