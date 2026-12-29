@@ -215,6 +215,10 @@ REFUSED += [(B, c) for c in (
     "gcloud auth print-identity-token", "gcloud auth application-default print-access-token", "aws configure get aws_secret_access_key",
     "sudo -u ada aws configure get aws_secret_access_key --profile x")]
 RUNS += [(B, "gcloud auth list"), (B, "aws configure get region")]
+# `-prune` leaves a name out only when `-o` comes after it: alone, what is pruned is what `-exec` gets. Negative control, the hook that
+# looked for `-prune` only: "FAIL Bash `find . -name .env -prune -exec cat {} +` is refused None".
+REFUSED += [(B, "find . -name .env -prune -exec cat {} +"), (B, "find . -name .env -prune -print | xargs cat")]
+RUNS += [(B, "find . -name .env -prune -o -name '*.py' -exec cat {} +"), (B, "find . -name .env -prune -or -name '*.py' -exec cat {} +")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:

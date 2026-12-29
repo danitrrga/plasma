@@ -148,7 +148,8 @@ def loads(words):
 
 def listed(words, bad):
     """Whether the words of a `find` or an `ls` name a sensitive file that it does not leave out (`! -name`, `-not`, `-prune`)."""
-    return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 2] == ["-prune"]) and (bad(a) or globbed(a)) for i, a in enumerate(words))
+    return any(not ({"!", "-not"} & set(words[max(0, i - 2):i]) or words[i + 1:i + 3] in (["-prune", "-o"], ["-prune", "-or"])) and (bad(a) or globbed(a))
+               for i, a in enumerate(words))
 
 
 def shown(cmd, cwd, windows=False, depth=0, held=()):
