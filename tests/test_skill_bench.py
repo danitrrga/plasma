@@ -187,6 +187,17 @@ def test_grader_is_sandboxed():
                  (argv == "make check" if task == "own" else argv[0] == sys.executable, kw.get("env")), (True, None))
 
 
+def test_temp_folder_is_the_sandbox_own():
+    """A TMPDIR of the shell may name a folder the sandbox leaves read-only or empty, so what runs in it is told `/tmp`. Red
+    before the change: "session: TMPDIR in the sandbox = None, want '/tmp'" and the same for the grader."""
+    with toy() as t:
+        _, _, sessions, graders = bench_run(t, "plain", {"claude": "/opt/claude/bin/claude", "bwrap": "/usr/bin/bwrap"})
+        for label, argv in (("session", sessions[0][0]), ("grader", graders[0][0])):
+            a = box(argv)
+            set_to = {a[i + 1]: a[i + 2] for i, x in enumerate(a) if x == "--setenv"}
+            want("%s: TMPDIR in the sandbox" % label, set_to.get("TMPDIR"), "/tmp")
+
+
 def test_overlay_stays_in_the_tree():
     """A link the agent leaves where the overlay is copied does not carry the hidden tests out of the work dir. Red before the
     change: "through a directory link: new files outside = ['test_x.py'], want []", "through a file link: the file outside =
