@@ -209,6 +209,12 @@ REFUSED += [(B, c) for c in (
     "echo \"$(find . \\( -name .env \\) -exec cat {} +)\"", "find . \\( -name .env \\)| xargs cat")]
 RUNS +=[(B, c) for c in (
     "find . \\( -name '*.py' -o -name '*.md' \\) -exec cat {} +", "find . \\( -name '*.py' -o -name '*.md' \\) | xargs cat", "grep '\\(a\\)' README.md")]
+# The other logins that rule K5 of the command guard lists. Negative control, the list without them:
+# "FAIL Bash `gcloud auth print-identity-token` is refused None".
+REFUSED += [(B, c) for c in (
+    "gcloud auth print-identity-token", "gcloud auth application-default print-access-token", "aws configure get aws_secret_access_key",
+    "sudo -u ada aws configure get aws_secret_access_key --profile x")]
+RUNS += [(B, "gcloud auth list"), (B, "aws configure get region")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
