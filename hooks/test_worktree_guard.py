@@ -397,6 +397,8 @@ WT_BLOCK = [
     bash("sudo -D apps tee %s/f" % MAIN) + ("outside this worktree",),
     bash("env -S 'rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
     bash("env --split-string='rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
+    # $(pwd) in inline code follows a tracked cd: the twin of the $(pwd) rows in WT_ALLOW.
+    bash("cd %s && python3 -c \"open('$(pwd)/x','w')\"" % MAIN) + ("interpreter write: %s/x " % MAIN,),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -623,6 +625,10 @@ WT_ALLOW = [
     bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
     bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),
     bash("env -S 'cat %s/AGENTS.md' && sudo -D apps tee f" % MAIN),
+    # $(pwd) in inline code is the folder the command runs in (red before: "SHOULD ALLOW but rc=2 (... interpreter
+    # write: /out.txt resolves to ...").
+    bash("python3 -c \"open('$(pwd)/out.txt','w').write('x')\""),
+    bash("node -e \"require('fs').writeFileSync('`pwd`/o','x')\""),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under

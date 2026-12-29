@@ -1101,7 +1101,7 @@ def _written(code, masked, start, end, hops=0):
     return False
 
 
-def interpreter_pieces(cmd):
+def interpreter_pieces(cmd, cwd):
     """The commands of cmd whose own word is an interpreter, nested shells and substitutions
     included. Inline code is read from these only: the same text quoted as prose, in a commit
     message heredoc or an echo, is not run. A nested shell's body is read as the shell unquotes
@@ -1113,7 +1113,7 @@ def interpreter_pieces(cmd):
         words = strip_prefix(split_words(piece) or [])
         if words and re.match(_INTERP + r"[\d.]*$", prog(words[0])):
             out.append(piece)
-    walk(cmd, "", {}, visit)
+    walk(cmd, cwd, {"HOME": HOME, "PWD": cwd}, visit)
     return out
 
 
@@ -1138,11 +1138,11 @@ def heredoc_code(cmd):
         pos = cmd.find("\n", starts[k]) + 1 or len(cmd)
 
 
-def interpreter_writes(cmd):
+def interpreter_writes(cmd, cwd):
     """The literal absolute or ~ paths an interpreter's inline code or heredoc writes."""
     out = []
     codes = [m.group(2).replace('\\"', '"') if m.group(1) == '"' else m.group(2)
-             for p in interpreter_pieces(cmd) for m in INLINE_CODE.finditer(p)] + list(heredoc_code(cmd))
+             for p in interpreter_pieces(cmd, cwd) for m in INLINE_CODE.finditer(p)] + list(heredoc_code(cmd))
     for code in codes:
         masked = _masked(code)
         for lit in PATH_LITERAL.finditer(code):
@@ -1170,7 +1170,7 @@ def check_shell(cmd, cwd, wt):
         check_worktree_location(part, base, env)
     walk(cmd, cwd, {"HOME": HOME, "PWD": cwd}, visit)
     if wt and re.search(_INTERP, cmd, _RE):
-        for t in interpreter_writes(cmd):
+        for t in interpreter_writes(cmd, cwd):
             why = outside_reason(t, cwd, wt)
             if why:
                 deny("interpreter write: " + why)
