@@ -627,8 +627,9 @@ def _do_job(job, a):
     td = os.path.join(a.bench, "tasks", task)
     err = materialize(td, work)
     if err:
+        os.makedirs(base, exist_ok=True)   # materialize can fail before it has made anything there
         res = {"task": task, "arm": arm, "trial": trial, "invalid": True, "passed": None, "invalid_reason": err, "started": time.time(),
-               "field": None, "concept": None, "skill_called": False, "tokens": 0, "cost_usd": None, "duration_s": 0, "checks": []}
+               "not_run": True, "field": None, "concept": None, "skill_called": False, "tokens": 0, "cost_usd": None, "duration_s": 0, "checks": []}
         return measure_login.store_json(os.path.join(base, "result.json"), res, a.login_env.get("CLAUDE_CODE_OAUTH_TOKEN"))
     skills = [d for d in paths if is_skill_dir(d)]
     overlays = [d for d in paths if not is_skill_dir(d)]
@@ -849,7 +850,7 @@ def cmd_report(a):
             rlo, rhi = bootstrap_ci(ratios, random.Random(20261029), a.bootstrap)
             print("  cost ratio %s/%s %.2f (95%% CI [%.2f, %.2f]) | costlier on %d of %d tasks"
                   % (x, a.base, mean(ratios), rlo, rhi, sum(r > 1 + 1e-9 for r in ratios), len(ratios)))
-        fields = sorted({r["field"] for r in res})
+        fields = sorted({r["field"] for r in res if r.get("field")})   # a job that never reached its task's metadata has none
         row = []
         for f in fields:
             fd = [mean(score[(t, x)]) - mean(score[(t, a.base)]) for t in tasks if any(r["task"] == t and r["field"] == f for r in res)]

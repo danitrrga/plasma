@@ -101,7 +101,7 @@ treat a run directory as private and do not share one without checking it. Each 
 environment loses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, the `CLAUDE_CODE_USE_*` provider switches,
 `CLAUDE_CODE_SIMPLE` and the OAuth refresh-token variables (the run says on stderr which of them it dropped). Claude Code's own built-in skills and plugins are loaded in every arm, so they are part of the baseline. Runs are
 resumable and interleaved across arms; an oracle that crashes makes an INVALID run, counted and never scored as a fail. So does a run in which the agent never ran
-(a prompt blocked by a hook, 0 turns, no result): it is marked `not_run`, left out of every score, and a re-run of the same `--out`
+(a failed setup, a prompt blocked by a hook, 0 turns, no result): it is marked `not_run`, left out of every score, and a re-run of the same `--out`
 redoes it. A run that times out is still a fail: the agent did run.
 
 ## Which model is which
