@@ -87,7 +87,7 @@ def entries():
         if sysutil.canonical(into) in folders:
             return [], "config/toolchain.json: two \"skills\" entries copy into skills/%s" % into
         folders.add(sysutil.canonical(into))
-    return [dict(e, tool=tools[e["source"]]) for e in items], None
+    return [dict(e, path=e.get("path", ""), tool=tools[e["source"]]) for e in items], None  # no path: the whole archive
 
 
 def read_tree(base):
@@ -140,7 +140,7 @@ def plan(e):
     if not want:
         return None, None, "%s holds no file in %s" % (e["path"] or "the archive", install)
     if "NOTICE.md" in want:
-        return None, None, "%s already has a NOTICE.md, which the generated one would replace" % e["path"]
+        return None, None, "%s already has a NOTICE.md, which the generated one would replace" % (e["path"] or "the archive")
     modes = {rel: stat.S_IMODE(os.stat(os.path.join(where, rel)).st_mode) for rel in want}
     for w in e.get("with", []):
         beside = os.path.join(install, w)

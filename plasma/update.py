@@ -277,7 +277,7 @@ def resolve_archive(e, skills, days, now):
     top = members[0].split("/")[0] if members else ""
     missing = []
     for s in skills:
-        for rel in (s.get("path", "").strip("/"), s.get("license_file")):
+        for rel in (s["path"].strip("/"), s.get("license_file")):
             if rel is not None:
                 prefix = "%s/%s" % (top, rel) if rel else top
                 if not any(n == prefix or n.startswith(prefix + "/") for n in members):
