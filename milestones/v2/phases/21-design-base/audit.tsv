@@ -3,3 +3,5 @@ date	kind	sha	detail	rc
 2026-12-21T21:25:29Z	stage	ab9514ce822882f418a6943bcf190e490807709c	planning pre-mortem: five objections, all taken into context.md	
 2026-12-21T21:33:44Z	stage	ab9514ce822882f418a6943bcf190e490807709c	postmortem plan written, lint clean	
 2026-12-21T21:50:12Z	stage	7a66142f0e3719442fc3e1a39dac2118c3e50719	executing part 1 branch feat/design-base; T1 started beside the post-mortem, which found no blocker	
+2026-12-29T00:13:40Z	stage	47319f1db4fa4827ded0ec757b21044d9f323fb1	phase-review finished outside these steps: the first look was stopped on 2026-12-22, and the website and its design system came with pull request 591	
+2026-12-29T00:13:44Z	stage	47319f1db4fa4827ded0ec757b21044d9f323fb1	closed 2026-12-29 by the owner's word: the result lives in apps/webpage, its design system in apps/webpage/src/design-system	

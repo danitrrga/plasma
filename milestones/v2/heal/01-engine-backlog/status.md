@@ -1,5 +1,8 @@
 # Status: 01-engine-backlog
 
+Closed: 2026-12-29
+Every pull request is merged, 536 too. What is left is in the issues 450 and 511.
+
 ## Now
 Closed on 2026-12-22 by the owner's word: the work is finished or tracked on GitHub, and no agent, worktree or branch of this heal is left on the machine. One pull request waits for the owner: forge 536, the leftovers of the reviews (critical, head 8c73813f, green, record valid).
 

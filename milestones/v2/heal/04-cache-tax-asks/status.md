@@ -1,5 +1,8 @@
 # Status: 04-cache-tax-asks
 
+Closed: 2026-12-29
+Pull request 3 of the cache-tax repository is merged.
+
 ## Now
 Pull request 3 of the cache-tax repository is ready to merge (head `c83c59b`). After the merge the installed checkout is updated and the worktree and
 branch are removed.

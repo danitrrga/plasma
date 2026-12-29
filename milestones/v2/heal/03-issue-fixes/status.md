@@ -1,5 +1,8 @@
 # Status: 03-issue-fixes
 
+Closed: 2026-12-29
+Pull request 547 is merged. The rest is in issues.
+
 ## Now
 Pull request 547 (#531, uninstall) is ready at da588c8d: checks and review gate green, severity high. After its merge: remove the worktree
 `uninstall-scope` and its branch, and the heal is finished.

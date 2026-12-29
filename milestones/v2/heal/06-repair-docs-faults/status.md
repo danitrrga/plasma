@@ -1,5 +1,8 @@
 # Status: 06-repair-docs-faults
 
+Closed: 2026-12-29
+All four groups are merged. The rest is in issue 588 here, 72 of Apex, and 577.
+
 ## Now
 Finished on 25 December. All four groups are merged, the worktree and the branch are removed, and the pages follow in pull request 598.
 

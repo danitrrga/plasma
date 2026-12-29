@@ -1,5 +1,8 @@
 # Status: 05-new-user-faults
 
+Closed: 2026-12-29
+Every fault of the plan is answered in twelve merged pull requests. The rest is in issue 577.
+
 ## Now
 Finished on 24 December. Every fault of the plan is answered: twelve pull requests are merged, and no worktree, branch or worker of this heal is left.
 
