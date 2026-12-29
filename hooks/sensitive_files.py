@@ -47,6 +47,9 @@ LONG_VALUES = re.compile(r"--(include|exclude|exclude-dir|glob|iglob|type|type-n
 LONG_RG = re.compile(r"--(color|colors|sort|sortr|max-depth|max-columns|max-filesize|threads|replace|encoding|engine)$")
 QUIET = {"diff": r"-[a-zA-Z]*q|--brief$", "cmp": r"-[a-zA-Z]*s|--(quiet|silent)$"}  # a comparison that says only whether the files differ
 INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
+# A word of perl's or ruby's switches: with `p` or `n` it loops over the files named, with `i` it changes them instead of printing.
+LOOPS = re.compile(r"-[acswWtTXl0-9]*[pn]")
+IN_PLACE = re.compile(r"-[acnpswWtTXl0-9]*i")
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 KEYWORDS = set("then do else if while until ! {".split())  # a command stands behind one
 LOADERS = set("export local declare readonly".split())  # what they are given goes into the environment, and only `-p` prints it
@@ -59,7 +62,7 @@ SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
 TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mcp get)\b")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
-OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
+OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|require|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
 COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|(])#[^\n]*""", re.S)  # group 1: what is no comment, a quoted text with a `#` in it
 
@@ -235,7 +238,9 @@ def stage(words, cwd, values, windows, depth):
     if TOKENS.match(line) and "--help" not in args:
         return line
     if INTERPRETER.match(verb):
-        return next((a for a in args if bad(a)), None) if "json.tool" in args else opened(" ".join(args), cwd)
+        loops = verb in ("perl", "ruby") and any(map(LOOPS.match, args)) and not any(map(IN_PLACE.match, args))
+        printed = args + reads if loops else args if "json.tool" in args else []
+        return next((a for a in printed if bad(a)), None) or opened(" ".join(args), cwd)
     if verb in SHELLS and depth < 3:
         inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"(-|//?)(\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]
         return shown(" ".join(inner), cwd, windows or verb in ("powershell", "pwsh", "cmd"), depth + 1) if inner else None
