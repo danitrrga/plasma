@@ -417,7 +417,11 @@ def outside_reason(raw, base, wt):
 # ------------------------------------------------------------------ shell reading
 # Standalone mirror of guard_tool_use.py's shell parser; see the module docstring for why.
 
-SEGMENT_SPLIT = re.compile(r"&&|\|\||;|(?<![>&])&(?![>&])|\n")
+# What cuts one command from the next outside quotes, a pipe into a subshell included. Unlike the command guard, this
+# hook does not also cut quote-blind: that turns an awk program (`'/x/{p=0}'`) or an arrow function in `node -e "..."`
+# into redirects, and a false block here stops a worktree agent.
+SEGMENT_SPLIT = re.compile(r"&&|\|\||;|(?<![>&])&(?![>&])|\n|(?<![|>])\|(?=\s*\()")
+SUBSTITUTION = re.compile("\0(\\d+)\0")   # where read_shell took a substitution out
 PIPE = re.compile(r"(?<!\|)\|(?!\|)")
 RELOCATE_COMMANDS = {"mv", "cp", "ln", "rsync", "install"}
 NESTING_SHELLS = ("bash", "sh", "zsh", "dash", "eval", "xargs")
@@ -446,13 +450,20 @@ def closing_lines(text):
     return rows
 
 
-# referent: read_shell of hooks/consent_guard.py. Differs: substitutions stay in the text, and the closing lines are
-# indexed once, so that openers with no closing line do not each search the rest of the command.
+# referent: read_shell of hooks/consent_guard.py. Differs: the closing lines are indexed once, so that openers with no
+# closing line do not each search the rest of the command, and a substitution's text is read by the caller.
 def read_shell(text):
-    """text without what the shell does not run: continued lines, comments and heredoc bodies. The line that opens a
-    heredoc stays (`cat > f <<EOF` writes f), and so does a body with no closing line. It is one scan from left to
-    right, since what a quote, a # or a << means depends on what is open around it."""
+    """(text without what the shell does not run, its outermost substitutions as (`$`, `` ` ``, `<` or `>`, what is
+    inside)). Continued lines, comments and heredoc bodies go; the line that opens a heredoc stays (`cat > f <<EOF`
+    writes f), and so does a body with no closing line. Each substitution becomes a SUBSTITUTION mark, so nothing
+    inside one cuts the command around it. It is one scan from left to right, since what a quote, a # or a << means
+    depends on what is open around it."""
     out, heredocs, ends = [], [], None
+    subs, sub = [], None   # sub: the outermost open substitution, (its depth, where it opens in out, its kind)
+
+    def take(kind, start, body):
+        out[start:] = ["\0%d\0" % len(subs)]
+        subs.append((kind, body))
     # What is open: (what closes it, whether it reads as inside double quotes, whether # and << are plain text in it,
     # whether what closes it is part of a word, behind which no comment starts).
     stack, i, fresh = [], 0, True   # fresh: a word may start here
@@ -468,10 +479,19 @@ def read_shell(text):
             i = len(text) if end < 0 else end
             continue
         joined = False
+        if t[0] == "`" and len(t) > 1 and not sub:
+            take("`", len(out), t[1:-1])
+            continue
         if t == closer:
             joined = stack.pop()[3]
+            if sub and len(stack) < sub[0]:
+                take(sub[2], sub[1], "".join(out[sub[1] + 1:]))
+                sub = None
+                continue
         elif t in ("$(", "<(", ">("):
             stack.append((")", False, False, True))
+            if not sub and not (t == "$(" and text[i:i + 1] == "("):   # $((...)) is arithmetic, not a command
+                sub = (len(stack), len(out), t[0])
         elif t in ("${", '"'):
             stack.append(("}" if t == "${" else '"', quoted or t == '"', True, True))
         elif t == "(" and not quoted and closer != "}":
@@ -497,7 +517,9 @@ def read_shell(text):
                 if found:
                     i = min(found)[1]
             heredocs = []
-    return "".join(out)
+    if sub:
+        take(sub[2], sub[1], "".join(out[sub[1] + 1:]))
+    return "".join(out), subs
 
 
 def _quoted_spans(seg):
@@ -631,14 +653,6 @@ def nested_bodies(words):
     return []
 
 
-def segments(text):
-    """The commands of text, cut at ; && || & and newlines outside quotes. Unlike the
-    command guard, this hook does not also use the quote-blind cut: that cut turns an awk
-    program (`'/x/{p=0}'`) or an arrow function in `node -e "..."` into redirects, and a false
-    block here stops a worktree agent. Heredoc bodies and comments are removed first (read_shell)."""
-    return split_unquoted(text, SEGMENT_SPLIT)
-
-
 REDIRECT_WORD = re.compile(r"^(?:\d*|&)(?:>>?|<<?<?|>\||>&|<&|&>>?)")
 
 
@@ -741,9 +755,6 @@ def sed_files(args):
 def write_targets(seg):
     """Paths one shell command writes, removes or moves, as far as its text shows."""
     out = redirect_targets(seg)
-    for body in substitution_bodies(seg):
-        for part in pieces(body):
-            out += write_targets(part)
     # The command's own words are those of its first stage: the -i of `sed -n 5p f | grep -iE x` is
     # grep's. The later stages of a pipe are commands of their own (walk() and pieces() visit each).
     words = strip_prefix(split_words(split_unquoted(seg, PIPE)[0]) or [])
@@ -777,9 +788,6 @@ def write_targets(seg):
         # The whole segment is read too, pipes and all: `tar -cf - src | tar -xf -` is two commands.
         cut = next((k for k, a in enumerate(args) if a in ("|", "|&", "||", "&&", ";")), len(args))
         out += fetch_targets(cmd, args[:cut])
-    for body in nested_bodies(words):
-        for part in pieces(body):
-            out += write_targets(part)
     if cmd == "xargs":
         rest = xargs_command(args)
         if rest:
@@ -857,48 +865,6 @@ def fetch_targets(cmd, args):
     return []
 
 
-def substitution_bodies(seg):
-    """The commands inside $(...), `...`, <(...) and >(...) of seg, outside single quotes and
-    inside double quotes alike: `x=$(cp a /main/f)` and `echo "$(echo x > /main/f)"` write."""
-    return [body for _, _, _, body in substitution_spans(seg)]
-
-
-def substitution_spans(seg):
-    """(kind, start, end, body) of each substitution of seg: kind is `$`, `` ` ``, `<` or `>`.
-    $((...)) is arithmetic, not a command. An unclosed one runs to the end of seg."""
-    out, i, n, dq = [], 0, len(seg), False
-    while i < n:
-        c = seg[i]
-        if c == "\\":
-            i += 2
-            continue
-        if c == "'" and not dq:
-            j = seg.find("'", i + 1)
-            i = n if j < 0 else j + 1
-            continue
-        if c == '"':
-            dq = not dq
-        elif c == "`":
-            j = seg.find("`", i + 1)
-            out.append(("`", i, n if j < 0 else j + 1, seg[i + 1:j if j > 0 else n]))
-            i = n if j < 0 else j + 1
-            continue
-        elif c in "$<>" and seg[i + 1:i + 2] == "(" and seg[i + 2:i + 3] != "(":
-            depth, j = 1, i + 2
-            while j < n and depth:
-                depth += {"(": 1, ")": -1}.get(seg[j], 0)
-                j += 1
-            out.append((c, i, j, seg[i + 2:j - 1 if not depth else n]))
-            i = j
-            continue
-        i += 1
-    return out
-
-
-def pieces(text):
-    return [p for s in segments(text) for p in [s] + split_unquoted(s, PIPE)[1:]]
-
-
 VAR = re.compile(r"\$\{(\w+)\}|\$(\w+)")
 
 
@@ -966,43 +932,49 @@ def substitution_value(body, base, env):
     return forward(os.path.join(tmp if in_tmp else base, native(template)))
 
 
-def substitute(seg, base, env):
-    """seg with each $(...) and `...` replaced by what it prints (substitution_value), or by
-    UNREAD when the guard cannot tell."""
-    out, last = [], 0
-    for kind, a, b, body in substitution_spans(seg):
-        if kind in "$`":
-            v = substitution_value(body, base, env)
-            out += [seg[last:a], UNREAD if v is None else v]
-            last = b
-    return "".join(out) + seg[last:]
-
-
 ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
 
 
-def walk(cmd, start, visit):
-    """Calls visit(piece_text, base, env) for every command of cmd, following `cd`,
-    `pushd` and `NAME=value` (also after export, local, declare, readonly) within it. $PWD is
-    the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude
-    Code spawned it, which is the main checkout for a subagent in a worktree."""
-    for segs in (segments(read_shell(cmd)),):
-        base = start
-        env = {"HOME": HOME, "PWD": start}
-        for seg in segs:
-            # A subshell or group opener: `(cd /x && echo > f)`, `{ cd /x; echo > f; }`.
-            s = seg.lstrip()
-            opened = len(s) - len(s.lstrip("("))
-            seg = s.lstrip("(").lstrip()
-            if seg.startswith("{ "):
-                seg = seg[2:]
-            if opened:
-                seg = seg.rstrip()
-                while opened and seg.endswith(")"):
-                    seg, opened = seg[:-1], opened - 1
+def subshells(seg):
+    """(seg cut at each `)` that closes a subshell opened before it, how many `(` it leaves open)."""
+    depth, parts, last = 0, [], 0
+    for at, c in enumerate(re.sub(r"\\.", "xx", _masked(seg))):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if depth < 0:
+            parts.append(seg[last:at])
+            last, depth = at + 1, 0
+    return parts + [seg[last:]], depth
+
+
+def walk(cmd, base, env, visit):
+    """Calls visit(piece_text, base, env) for every command of cmd, following `cd`, `pushd` and `NAME=value` (also
+    after export, local, declare, readonly) as the shell does: what a subshell, a substitution or a nested shell changes
+    ends with it. In piece_text a substitution is what it prints (substitution_value), or UNREAD. $PWD is the event's
+    cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude Code spawned it, which is the main
+    checkout for a subagent in a worktree."""
+    code, subs = read_shell(cmd)
+    outer = []   # (base, env) as each open subshell found them
+
+    def value(m):
+        kind, body = subs[int(m.group(1))]
+        walk(body, base, dict(env), visit)
+        v = substitution_value(body, base, env) if kind in "$`" else None
+        return UNREAD if v is None else v
+    for seg in split_unquoted(code, SEGMENT_SPLIT):
+        seg = seg.lstrip()
+        while seg.startswith(("(", "{ ")):   # a `(` opens a subshell; a `{` group keeps the folder
+            if seg[0] == "(":
+                outer.append((base, dict(env)))
+            seg = seg[1:].lstrip()
+        parts, left_open = subshells(seg)
+        outer += [(base, dict(env)) for _ in range(left_open)]
+        for k, part in enumerate(parts):
+            if k and outer:
+                base, env = outer.pop()
             # Read with its substitutions replaced, so `wt=$(mktemp -d)` (two words to shlex before
             # substitution) is recorded as a single assignment of a known folder.
-            words = split_words(substitute(seg, base, env)) or []
+            part = SUBSTITUTION.sub(value, part)
+            words = split_words(part) or []
             assigns = words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
                 words if len(words) == 1 else []
             for w in assigns:
@@ -1014,8 +986,12 @@ def walk(cmd, start, visit):
                 if d is not None and d != "-":
                     base = os.path.join(base, native(d))
                     env["PWD"] = base
-            for part in [seg] + split_unquoted(seg, PIPE)[1:]:
-                visit(part, base, env)
+            stages = split_unquoted(part, PIPE)
+            for stage in stages:
+                for body in nested_bodies(strip_prefix(split_words(stage) or [])):
+                    walk(body, base, dict(env), visit)
+            for stage in [part] + stages[1:]:
+                visit(stage, base, env)
 
 
 # ------------------------------------------------------------------ interpreter code
@@ -1152,15 +1128,13 @@ def interpreter_pieces(cmd):
     message heredoc or an echo, is not run. A nested shell's body is read as the shell unquotes
     it: in `sh -c "python3 -c \\"...\\""` the inner code starts after an escaped quote, which
     INLINE_CODE does not take for one."""
-    todo = [read_shell(cmd)]
-    out, budget = [], 64
-    while todo and budget:
-        for p in pieces(todo.pop()):
-            budget = max(budget - 1, 0)
-            words = strip_prefix(split_words(p) or [])
-            if words and re.match(_INTERP + r"[\d.]*$", prog(words[0])):
-                out.append(p)
-            todo += nested_bodies(words) + substitution_bodies(p)
+    out = []
+
+    def visit(piece, base, env):
+        words = strip_prefix(split_words(piece) or [])
+        if words and re.match(_INTERP + r"[\d.]*$", prog(words[0])):
+            out.append(piece)
+    walk(cmd, "", {}, visit)
     return out
 
 
@@ -1215,7 +1189,7 @@ def check_shell(cmd, cwd, wt):
             if why:
                 deny("shell write: " + why)
         check_worktree_location(part, base, env)
-    walk(cmd, cwd, visit)
+    walk(cmd, cwd, {"HOME": HOME, "PWD": cwd}, visit)
     if wt and re.search(_INTERP, cmd, _RE):
         for t in interpreter_writes(cmd):
             why = outside_reason(t, cwd, wt)
@@ -1224,14 +1198,7 @@ def check_shell(cmd, cwd, wt):
 
 
 def check_worktree_location(piece, base, env):
-    # What a substitution runs is a command like any other: `echo $(git worktree add /x)`.
-    for body in substitution_bodies(piece):
-        for p in pieces(body):
-            check_worktree_location(p, base, env)
-    words = strip_prefix(split_words(substitute(piece, base, env)) or [])
-    for body in nested_bodies(words):
-        for p in pieces(body):
-            check_worktree_location(p, base, env)
+    words = strip_prefix(split_words(piece) or [])
     if not words or prog(words[0]) != "git":
         return
     where, sub = git_subcommand(words[1:])
