@@ -254,6 +254,8 @@ def _save(a, lines, before, why):
                 if _protected():  # settled first: it decides what counts as saved
                     remote = remote or "origin"
                     settled = _settle(branch, remote)
+            except KeyboardInterrupt:  # the wait and the network are where one presses it
+                refusal = "interrupted"
             except TimeoutError:
                 refusal = "another plasma command is saving the stack"
             except Exception as e:  # whatever it is, the files are remembered first

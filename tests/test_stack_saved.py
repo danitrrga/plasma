@@ -880,6 +880,17 @@ stacksave._try = real_try
 check("F6: a commit made meanwhile is not pushed", (git(w.remote, "log", "-1", "--format=%s", "master"),
       git(w.stack, "rev-parse", stacksave.REF) == git(w.stack, "rev-parse", "HEAD~1")), ("plasma config: config/b.json", True))
 
+# F2: a Ctrl+C while the pull request is settled leaves the files remembered. Before: "F2: and the next save takes it: got '! not saved:
+# config/b.json held unsaved changes before this command, so it is yours to commit'".
+w = World(protected=True)
+settle = stacksave._settle
+stacksave._settle = interrupted
+code, out = run({"config/b.json": "2\n"}, code=3)
+stacksave._settle = settle
+check("F2: interrupted while settling", (code, out), (3, "! not saved: config/b.json: interrupted"))
+code, out = run({"config/b.json": "3\n"})
+check("F2: and the next save takes it", out.split()[:2], ["saved", "config/b.json"])
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
