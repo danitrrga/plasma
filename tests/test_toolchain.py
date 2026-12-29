@@ -949,6 +949,21 @@ def row_cases(tmp):
     w = world(DOC, ALL_TOOLS, ALL_PIP)
     code, lines, installs = doctor(w, FAKE_MISE_LS_FAIL="1")
     want("row, mise ls fails = (exit, level)", (code, lines[0][:4]), (1, "FAIL"))
+    # Nothing to install or write, yet the row holds names only, so it must name --fix, which prints why. Red before, each of the
+    # five: the line went from "(checked ...)" straight to the pointer.
+    for label, k, extra in (("mise is not on PATH", {"with_mise": False}, {}), ("mise ls fails", {}, {"FAKE_MISE_LS_FAIL": "1"}),
+                            ("pip list fails", {"pip_have": None}, {}), ("a foreign file", {"files": "foreign"}, {}),
+                            ("an unreadable file", {}, {})):
+        w = world(DOC, ALL_TOOLS, **dict({"pip_have": ALL_PIP}, **k))
+        if label == "pip list fails":
+            with open(w.pip_state, "w") as fh:
+                fh.write("not JSON")
+        if label == "an unreadable file":
+            os.remove(w.pip_file)
+            os.mkdir(w.pip_file)
+        code, lines, installs = doctor(w, **extra)
+        want("row, %s: (exit, FAIL, ends with --fix and the pointer)" % label,
+             (code, lines[0][:4], lines[0].endswith(fix + pointer) or lines[0]), (1, "FAIL", True))
 
 
 def no_file_cases(tmp):

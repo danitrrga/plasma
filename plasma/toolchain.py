@@ -434,9 +434,10 @@ def cmd(a):
 def row(advice=""):
     """The `toolchain` row of plasma doctor: check() without --fix, in one result that says how many it looked at.
     FAIL when something fails; WARN when a pip library is present at another version or a server's
-    program is not on PATH, which nothing here changes; SKIP when nothing is pinned; else PASS. A FAIL ends with
-    `advice`, the caller's words for --fix, only when check() left --fix something to do."""
-    results, todo, _ = check()
+    program is not on PATH, which nothing here changes; SKIP when nothing is pinned; else PASS. A FAIL that lists
+    entries holds their names alone, so it ends with `advice`, the caller's words for --fix, which prints why. The
+    FAIL for the whole list is its own reason and gets none."""
+    results, _, _ = check()
     if len(results) == 1 and results[0].name == "toolchain":
         return results[0]
     pips = sum(r.name.startswith("pip:") for r in results)
@@ -452,7 +453,7 @@ def row(advice=""):
     if failing:
         return lib.Result("FAIL", "toolchain", "%d failing: %s (checked %s)%s%s" % (
             len(failing), ", ".join(failing), checked, "; also at another version: " + "; ".join(other) if other else "",
-            advice if any(todo.values()) else ""))
+            advice))
     if warned:
         return lib.Result("WARN", "toolchain", "%s (checked %s)" % ("; ".join(warned), checked))
     return lib.Result("PASS", "toolchain", "checked %s, all present at their pin" % checked)
