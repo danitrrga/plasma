@@ -18,7 +18,7 @@ import tempfile
 import time
 import urllib.parse
 
-from . import adapters, sysutil
+from . import adapters, gitblock, sysutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.expanduser("~")
@@ -1337,20 +1337,6 @@ def git_tracks(path, sub):
     return bool(out.stdout.strip())
 
 
-def _read_gitignore(path):
-    """<path>/.gitignore's text, or None when there is none. One that cannot be read (not UTF-8,
-    a directory) raises Unreadable: whether an entry is ignored is then unknown, so the project
-    gets nothing under it. It used to abort the run before the next project."""
-    gi = os.path.join(path, ".gitignore")
-    try:
-        with open(gi, encoding="utf-8") as fh:
-            return fh.read()
-    except FileNotFoundError:
-        return None
-    except (OSError, UnicodeDecodeError) as e:
-        raise Unreadable(gi, str(e)) from e
-
-
 def _has_line(text, entry):
     return any(l.strip() in (entry, entry.rstrip("/")) for l in text.splitlines())
 
@@ -1359,10 +1345,12 @@ def gitignore_has(path, entry):
     """True when <path>/.gitignore already carries `entry` (or it without its trailing /). Checked
     before `git ls-files`, so the fork only happens in a project that still lacks the line (1 of 7
     when measured). A line in a .gitignore that is a symlink proves nothing: git does not read one
-    (2.55: "warning: unable to access '.gitignore': Too many levels of symbolic links")."""
-    if os.path.islink(os.path.join(path, ".gitignore")):
+    (2.55: "warning: unable to access '.gitignore': Too many levels of symbolic links"). One that cannot
+    be read raises Unreadable: whether the entry is ignored is then unknown, so the project gets nothing under it."""
+    gi = os.path.join(path, ".gitignore")
+    if os.path.islink(gi):
         return False
-    cur = _read_gitignore(path)
+    cur = read_text(gi)
     return cur is not None and _has_line(cur, entry)
 
 
@@ -1433,22 +1421,15 @@ def _exclude_entry(apply, ppath, entry):
     if os.path.islink(ex):
         return None
     try:
-        with open(ex, encoding="utf-8") as fh:
-            cur = fh.read()
-    except FileNotFoundError:
-        cur = None
-    except (OSError, UnicodeDecodeError):
+        cur = read_text(ex)
+    except Unreadable:
         return None
     if cur is not None and _has_line(cur, line):
         return ""
     if not apply:
         return " +exclude(would add %s)" % line
-    new = cur or ""
-    if new and not new.endswith("\n"):
-        new += "\n"
-    new += line + "\n"
     os.makedirs(os.path.dirname(ex), exist_ok=True)
-    write_text(ex, new, mode="keep" if cur is not None else None)
+    write_text(ex, gitblock.append(cur or "", [line]), mode="keep" if cur is not None else None)
     return " +exclude(created)" if cur is None else " +exclude"
 
 
@@ -1491,18 +1472,14 @@ def ensure_ignored(apply, ppath, entry, repo_owned):
         why = (".gitignore is a symlink, which git does not read; it" if os.path.islink(gi)
                else "repo-owned .gitignore")
         return False, " !not-git-ignored(SKIPPED: %s does not ignore %s)" % (why, entry)
-    cur = _read_gitignore(ppath)
+    cur = read_text(gi)
     if cur is not None and _has_line(cur, entry):
         return True, ""
     if not apply:
         return True, " +gitignore(would add %s)" % entry
-    new = cur or ""
-    if new and not new.endswith("\n"):
-        new += "\n"
-    new += entry + "\n"
     # Atomic now; the mode is the one the old in-place write kept (the file's own, or the umask
     # default for a new one).
-    write_text(gi, new, mode="keep" if os.path.exists(gi) else None)
+    write_text(gi, gitblock.append(cur or "", [entry]), mode="keep" if os.path.exists(gi) else None)
     return True, " +gitignore(created)" if cur is None else " +gitignore"
 
 
