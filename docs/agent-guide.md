@@ -56,13 +56,15 @@ them, the files that were edited. `plasma export --group G --server S OUT` write
 entry holds a literal secret is refused.
 
 **What a command writes into the stack ends up in git** (`plasma/stacksave.py`; `update`, `config`, `project`, `new`, `plugin`, `lock`, `import`, `init`, `skills` and `sync --apply NAME`), when the stack is a git repository.
-Only what the command wrote is committed, with what an earlier one left and could not save (no gitleaks, a failed push of a protected stack, a finding): `~/.plasma/state/stack-left.json` keeps what each such file held. A file that already held other unsaved changes before the command, staged ones included, is somebody's work:
-it is named and left to the person, except `config/projects/NAME.claude.json` under `sync --apply NAME`, which is how a hand edit of it ends. A file that may hold a secret (gitleaks, and a literal secret of the registry) is left out and named, and the rest is saved; nothing is saved when gitleaks cannot start.
-The line of a gitleaks finding gives the `file:rule:line` that, added to `.gitleaksignore`, lets through that one finding. An unprotected stack is committed and pushed when its branch has an upstream and every commit the upstream lacks is plasma's, so a push that failed goes with the next one.
-A stack whose committed `.claude/plasma-project.json` says `default_branch_protected` is left as it is: the files go to a branch `plasma-saved/<first 8 of its first commit>` in a pull request (opened with `gh`); merge it.
-A later save goes on top of that branch while its pull request is open. No push is forced: when the branch is not where plasma left it (somebody pushed to it, a push was cut off, it was deleted), a new one starts and the old one stays.
-Undoing a change while that pull request is open is saved to it too, and one that then changes nothing is left for you to close. A new branch carries what the last one held and the disk still holds. plasma deletes no branch of the remote. Nothing is saved while the stack has commits its upstream lacks: push or drop them.
-`session-start`, `doctor`, `sync --all` and dry-runs save nothing. The line it prints begins `saved` or `! not saved:` and never changes the exit code (with `--json` it goes to stderr).
+Only what the command wrote is committed, with what an earlier one left and could not save (no gitleaks, no `gh`, a finding): `~/.plasma/state/stack-left.json` keeps what each such file held, and forgets it once the file holds something else. A file that already held other unsaved changes before the command, staged ones included, is somebody's work:
+it is named and left to the person, except `config/projects/NAME.claude.json` under `sync --apply NAME`, which is how a hand edit of it ends. A file that may hold a secret (gitleaks, and a literal secret of the registry or of a project file's `env`) is left out and named, and the rest is saved; nothing is saved when gitleaks cannot start.
+The line of a gitleaks finding gives the `file:rule:line` that, added to `.gitleaksignore`, lets through that one finding. One command saves at a time; one that waits a minute for another says so and leaves its files for the next.
+The commit is made from the scanned objects with `git commit-tree`, so **your commit hooks do not run for it**.
+An unprotected stack is committed, and pushed when its branch has an upstream and every commit the upstream lacks is plasma's, so a push that failed goes with the next one. The branch does not move when somebody committed in the meantime.
+A stack whose committed `.claude/plasma-project.json` says `default_branch_protected` is left as it is: the files go to a branch `plasma-saved/<first 8 of its first commit>` in a pull request; merge it. It is saved with `gh` or not at all.
+The pull request is settled before anything is saved. While it is open and its branch is where plasma left it, the next save goes on top, an undone change included. Merged and not pulled yet, nothing is saved: run `plasma update`, and make again what you undid.
+Otherwise (merged and pulled, closed, or the branch moved or deleted) the next save starts a new branch from your HEAD; no push is forced and plasma deletes no branch of the remote. Nothing is saved while the stack has commits its upstream lacks: push or drop them.
+`session-start`, `doctor`, `sync --all`, dry-runs and calls that only look save nothing. The line it prints begins `saved` or `! not saved:`, names the files and never changes the exit code (with `--json` it goes to stderr).
 
 ## 4. Plugins and harness adapters
 
