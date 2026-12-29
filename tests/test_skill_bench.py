@@ -237,18 +237,6 @@ def test_claude_bin_is_looked_up():
             want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
 
 
-def test_session_bus_is_hidden():
-    """A read-only mount does not stop a connection to a socket, so the folder of the user's session bus is covered. Red before
-    the change: "/run/user is covered = False, want True"."""
-    isdir = os.path.isdir
-    with toy() as t:
-        for there in (True, False):
-            with patched(os.path, "isdir", lambda p: there if p == "/run/user" else isdir(p)):
-                argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
-            covered = "/run/user" in binds(argv, "--tmpfs")
-            want("/run/user is covered" if there else "control, no /run/user on the machine: nothing covers it", covered, there)
-
-
 def hidden(argv, path):
     """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
     a, state = box(argv), False
@@ -260,14 +248,30 @@ def hidden(argv, path):
     return state
 
 
-def test_docker_socket_is_hidden():
-    """A client of the Docker socket can have the daemon start a container outside the sandbox. Red before the change:
-    "/run/docker.sock is hidden = False, want True"."""
-    exists = os.path.exists
+def test_sockets_are_hidden():
+    """A read-only mount does not stop a connection to a socket, and through these a program starts outside the sandbox. Name
+    resolution still finds its file, which on many machines is a link into one of the covered folders. Red before the changes:
+    "/run/user/1000/bus is hidden = False, want True", "/run/docker.sock is hidden = False, want True", "/run/WSL/1_interop is
+    hidden = False, want True" and, with each socket named one by one, "/run/containerd/containerd.sock is hidden = False, want
+    True", "/mnt/wsl/docker-desktop/docker.sock is hidden = False, want True" and "/mnt/wslg/distro/tmp/tmux-1000/default is
+    hidden = False, want True"."""
+    isdir, realpath = os.path.isdir, os.path.realpath
+    wsl = ("/mnt/wsl/docker-desktop/docker.sock", "/mnt/wslg/distro/tmp/tmux-1000/default")
+
+    def argv_on(t, under_wsl, resolv):
+        with patched(os.path, "isdir", lambda p: under_wsl if p in ("/mnt/wsl", "/mnt/wslg") else isdir(p)), \
+                patched(os.path, "realpath", lambda p: resolv if p == "/etc/resolv.conf" else realpath(p)):
+            return skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
+
     with toy() as t:
-        with patched(os.path, "exists", lambda p: p == "/run/docker.sock" or exists(p)):
-            argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
-        want("/run/docker.sock is hidden", hidden(argv, "/run/docker.sock"), True)
+        for resolv in ("/run/systemd/resolve/stub-resolv.conf", "/mnt/wsl/resolv.conf"):
+            argv = argv_on(t, True, resolv)
+            for path in ("/run/user/1000/bus", "/run/docker.sock", "/run/WSL/1_interop", "/run/containerd/containerd.sock") + wsl:
+                want("%s is hidden" % path, hidden(argv, path), True)
+            want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv, resolv), False)
+        argv = argv_on(t, False, "/etc/resolv.conf")
+        want("control, not under WSL: nothing is mounted over its folders", [p for p in binds(argv, "--tmpfs") if p.startswith("/mnt/")], [])
+        want("control, a resolv.conf in no covered folder is not mounted", "/etc/resolv.conf" in binds(argv, "--ro-bind-try"), False)
 
 
 def test_toy_worlds_and_records_are_private():
@@ -362,18 +366,6 @@ def test_failed_setup_is_run_again():
             want("%s: the job is invalid" % label, res["invalid"], True)
             want("%s: its reason" % label, res["invalid_reason"], reason)
             want("%s: it counts as done" % label, skill_bench.finished(os.path.join(args.out, "own", "none", "1", "result.json")), False)
-
-
-def test_windows_interop_is_hidden():
-    """Under WSL the sockets in /run/WSL start Windows programs, which run outside the sandbox. Red before the change: "/run/WSL
-    is covered = False, want True"."""
-    isdir = os.path.isdir
-    with toy() as t:
-        for there in (True, False):
-            with patched(os.path, "isdir", lambda p: there if p == "/run/WSL" else isdir(p)):
-                argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
-            covered = "/run/WSL" in binds(argv, "--tmpfs")
-            want("/run/WSL is covered" if there else "control, not under WSL: nothing covers it", covered, there)
 
 
 def test_report_reads_no_file_a_session_wrote():
