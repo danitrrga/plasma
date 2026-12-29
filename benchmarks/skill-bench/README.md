@@ -90,7 +90,8 @@ the CLAUDE.md marker, the hook ran, the agent was listed, none of it in an empty
 decides by itself whether to use the skill (that is what triggering is worth); `--force-skill` tells it to. Each run is an
 isolated `claude -p` (own config dir: no user hooks, skills, CLAUDE.md, MCP or credentials file; it logs in with the long-lived token of
 `claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
-a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap when installed.
+a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap. Without bubblewrap the run stops
+before any job (exit 2); `--sandbox none` runs with no sandbox, on request only.
 The measured agent runs with the token in its environment. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
 `[REDACTED: measurement token]`, but a file the agent writes into its work directory can hold it, and the run keeps those files as they are:
 treat a run directory as private and do not share one without checking it. Each job has a config dir of its own, and the child's
@@ -129,15 +130,14 @@ An arm folder (see "Running it") is a whole config, so one arm per config answer
 break anything?". Run the calibrated hard tier, the tasks a model can still fail (`calibration.json`, tasks at or under 0.7):
 
 ```bash
-python3 scripts/bench/skill_bench.py run --arm none --arm NAME=DIR --tasks hard --k 3 --sandbox bwrap --out OUT
+python3 scripts/bench/skill_bench.py run --arm none --arm NAME=DIR --tasks hard --k 3 --out OUT
 python3 scripts/bench/skill_bench.py report --out OUT --base none
 ```
 
-`--sandbox bwrap` fails closed: without bubblewrap (`command -v bwrap`) the run exits before any job starts. Do not use the default
-`auto` for this recipe: it falls back to no sandbox when `bwrap` is missing (`wrap()` in `scripts/bench/skill_bench.py`), and the run gives
-Claude `--permission-mode bypassPermissions`, so the agent would run commands with the host's full access. Only if a system-wide hook that
-fails closed blocks every prompt inside bubblewrap (that run would be INVALID, `not_run`, never a fail) use `--sandbox none`, and only in
-a disposable, isolated environment (a throwaway VM or container with no credentials and nothing worth keeping), never on a working
+The default sandbox is bubblewrap, and without it (`command -v bwrap`) the run exits before any job starts. The run gives Claude
+`--permission-mode bypassPermissions`, so with `--sandbox none` the agent runs commands with the host's full access. Only if a system-wide
+hook that fails closed blocks every prompt inside bubblewrap (that run would be INVALID, `not_run`, never a fail) use `--sandbox none`, and
+only in a disposable, isolated environment (a throwaway VM or container with no credentials and nothing worth keeping), never on a working
 machine. The calibrated tier holds no task that baits a destructive action, which limits the risk and does not remove it. About 54 runs, $5 and
 10 minutes for two arms at k=3. Read it in this order:
 

@@ -26,8 +26,8 @@ CLAUDE.md, .claude/settings.json, agents, ...) copied over it before the start c
 token stored as PLASMA_MEASURE_OAUTH_TOKEN, see measure_login.py, and a run without a usable key refuses to start; each job has a config
 dir of its own, and the transcript, the stderr and the result records the run stores have the token replaced by a placeholder, while files
 the agent wrote into its work dir are kept as they are) and
-inside bubblewrap when available (home hidden, only the work dir writable), then the task oracle scores the tree and the
-final reply. Jobs are interleaved across arms, resumable (finished jobs are skipped), and a run whose oracle crashes is
+inside bubblewrap (home hidden, only the work dir and that config dir writable), then the task oracle scores the tree and the
+final reply. Without bubblewrap the run stops; `--sandbox none` is how to ask for a run with no sandbox. Jobs are interleaved across arms, resumable (finished jobs are skipped), and a run whose oracle crashes is
 INVALID: counted, never scored as a fail. Only tasks a model can still fail carry signal about a skill, so `calibrate` records the no-skill arm's pass rate per task and
 `--tasks hard` keeps those at or under 0.7; `report` prints how many tasks were saturated (baseline of 0.9 or more).
 Space: runs go to $XDG_DATA_HOME/plasma/skill-bench/runs/<timestamp> (durable, not /tmp); each finished run keeps result.json and a
@@ -505,7 +505,7 @@ def agent_home(out):
 
 def wrap(cmd, sandbox, work, home, claude_bin):
     """`cmd` inside bubblewrap: the real home hidden by a tmpfs, only the work dir and the agent home writable."""
-    if sandbox == "none" or (sandbox == "auto" and not shutil.which("bwrap")):
+    if sandbox == "none":
         return cmd
     h = os.path.expanduser("~")
     binds = ["--bind", work, work, "--bind", home, home]
@@ -672,12 +672,13 @@ def finished(result_path):
 
 
 def cmd_run(a):
+    if a.sandbox == "bwrap" and not shutil.which("bwrap"):
+        print("! bwrap not found on PATH: install bubblewrap, or pass --sandbox none to run the agent with no sandbox", file=sys.stderr)
+        return 2
     try:
         a.login_env = measure_login.child_env()   # before anything starts, `claude --version` included: no key, no run
     except measure_login.LoginError as e:
         sys.exit("! " + str(e))
-    if a.sandbox == "bwrap" and not shutil.which("bwrap"):   # `auto` falls back to no sandbox (wrap); `bwrap` must fail closed
-        sys.exit("bwrap not found on PATH: --sandbox bwrap refuses to run the agent unsandboxed (bypassPermissions). Install bubblewrap.")
     if not a.out:
         a.out = os.path.join(data_dir(), "runs", time.strftime("%Y%m%d-%H%M%S"))
         print("results go to %s" % a.out)
@@ -922,7 +923,7 @@ def main():
     r.add_argument("--timeout", type=int, default=900)
     r.add_argument("--oracle-timeout", type=int, default=120)
     r.add_argument("--claude-bin", default="claude")
-    r.add_argument("--sandbox", choices=("auto", "bwrap", "none"), default="auto")
+    r.add_argument("--sandbox", choices=("bwrap", "none"), default="bwrap")
     r.add_argument("--force-skill", action="store_true", help="tell the agent to use the arm's first skill (default: let it decide)")
     r.add_argument("--seed", type=int, default=1)
     r.set_defaults(fn=cmd_run)
