@@ -60,7 +60,8 @@ PRINTS = set("echo printf write-output write-host".split())
 SILENT = set("wc docker podman kubectl ssh ssh-add openssl gpg gh vercel wrangler sha256sum md5sum shasum clip pbcopy xclip wl-copy set-clipboard measure-object out-null".split())
 SWITCH = "`plasma secrets off` is the person's to run"
 # The commands that print a login itself.
-TOKENS = re.compile(r"^(gh auth token|git credential(-\S+)? (fill|get)|claude mcp get)\b")
+TOKENS = re.compile(r"^(gh auth status\b.* (--show-token\b|-[^-hf\s]*t)|(gh auth token|gcloud auth print-access-token|aws configure export-credentials|"
+                    r"kubectl config view\b.* --raw|git credential(-\S+)? (fill|get)|claude mcp get)\b)")
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|require|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
@@ -226,7 +227,7 @@ def stage(words, cwd, values, windows, depth):
             values[m.group(1)] = [m.group(2)]
         words = words[1:]
     if wrapped:  # `sudo -u NAME cat FILE`
-        known = READERS | SHELLS | {"git", "find", "gh", "claude"}
+        known = READERS | SHELLS | {"git", "find", "gh", "claude", "gcloud", "aws", "kubectl"}
         words = words[next((i for i, w in enumerate(words) if program(w) in known or INTERPRETER.match(program(w))), 0):]
     verb = program(words[0]) if words else ""
     args = words[1:]
