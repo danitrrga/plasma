@@ -2084,6 +2084,21 @@ def tag_message_cases():
     has("a tag of a tag", out, ":(tag):1 [email]")
 
 
+def deleted_count_cases():
+    """`lint --all` reads files, so it says how many tracked ones git calls deleted: on Windows that is also a name the system cannot open.
+    Control: with the files dropped without a count, "a deleted tracked file: output lacks '1 tracked file(s) left out as deleted'"."""
+    root = toy("deleted")
+    write(root, "a.txt", "clean\n")
+    write(root, "b.txt", "clean\n")
+    git_out(root, "add", "a.txt", "b.txt")
+    code, out = plasma(root, "lint", "--all")
+    lacks("no tracked file deleted", out, "left out")
+    os.remove(os.path.join(root, "b.txt"))
+    code, out = plasma(root, "lint", "--all")
+    want("a deleted tracked file = exit", code, 0)
+    has("a deleted tracked file", out, "1 tracked file(s) left out as deleted", "PASS lint: 1 file(s) checked")
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -2114,6 +2129,7 @@ def main():
     pushed_name_cases()
     linked_hook_cases()
     tag_message_cases()
+    deleted_count_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:
