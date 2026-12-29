@@ -1,1 +1,2 @@
 date	kind	sha	detail	rc
+2026-12-29T04:01:25Z	stage	abeb830b3f2d2b8034a29db4707b3c6578ac5247	closed the names, the logos, the website and the design system are live in apps/webpage and apps/webpage/src/design-system, the sidebar in Orca came with pull request 18 of Apex, and the three wishes that were never designed (run messages in the chat, the history of the heals, the decision pages with the consent window) are in issue 105 of Apex	
