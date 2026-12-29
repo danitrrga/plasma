@@ -67,7 +67,7 @@ tree is a `git archive` of it committed into a fresh repository, so the fix is n
 once in that tree, e.g. an install) and `checks`: `{id, cmd, before: "fail"|"pass", timeout?}`, each a shell command whose exit status is
 the verdict, `fail` for a check the fix turns green and `pass` for one that must stay green. `ideal/solution.patch` is the merged diff of
 the source files, `naive/solution.patch` an attempt that was rejected (optional), and `overlay/` holds hidden test files: it is copied over
-the tree after the agent has finished and before the checks run, so a regression test that came with the fix is neither in the ideal diff
+the tree after the agent has finished and before the checks run (a link the agent left there that leads out of the tree is removed first), so a regression test that came with the fix is neither in the ideal diff
 (a correct answer that did not add that very test would fail it) nor visible to the agent. `validate` proves the same things as for a
 curated task: every check gives its declared verdict at base, at least one fails, the ideal diff passes all of them, the naive one does not.
 
@@ -89,15 +89,21 @@ the CLAUDE.md marker, the hook ran, the agent was listed, none of it in an empty
 `run.json` records an overlay's hash under `config`, so changing it under the same arm name is refused like a changed skill. The agent
 decides by itself whether to use the skill (that is what triggering is worth); `--force-skill` tells it to. Each run is an
 isolated `claude -p` (own config dir: no user hooks, skills, CLAUDE.md, MCP or credentials file; it logs in with the long-lived token of
-`claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
-a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap when installed.
+`claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store (`~/.plasma/credentials/secrets.json`) and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
+a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap (your home, `/tmp`, `/run`, where
+the sockets of the system are, every `/mnt/<letter>` folder there is (under WSL the Windows drives) and, under WSL, `/mnt/wsl` and `/mnt/wslg`
+are empty there, and only the work dir and the config dir can be written; the network is open). Drives that a changed WSL setting mounts under
+another root are not covered. Without bubblewrap the run stops
+before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
+agent edited, so `run` grades inside the same sandbox, without the login token and the dropped variables: a check that needs a folder of
+your home does not find it there. With `--sandbox none` the grading has the environment of `run` itself, those variables included.
 The measured agent runs with the token in its environment. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
 `[REDACTED: measurement token]`, but a file the agent writes into its work directory can hold it, and the run keeps those files as they are:
 treat a run directory as private and do not share one without checking it. Each job has a config dir of its own, and the child's
 environment loses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, the `CLAUDE_CODE_USE_*` provider switches,
 `CLAUDE_CODE_SIMPLE` and the OAuth refresh-token variables (the run says on stderr which of them it dropped). Claude Code's own built-in skills and plugins are loaded in every arm, so they are part of the baseline. Runs are
 resumable and interleaved across arms; an oracle that crashes makes an INVALID run, counted and never scored as a fail. So does a run in which the agent never ran
-(a prompt blocked by a hook, 0 turns, no result): it is marked `not_run`, left out of every score, and a re-run of the same `--out`
+(a failed setup, a prompt blocked by a hook, 0 turns, no result): it is marked `not_run`, left out of every score, and a re-run of the same `--out`
 redoes it. A run that times out is still a fail: the agent did run.
 
 ## Which model is which
@@ -129,15 +135,14 @@ An arm folder (see "Running it") is a whole config, so one arm per config answer
 break anything?". Run the calibrated hard tier, the tasks a model can still fail (`calibration.json`, tasks at or under 0.7):
 
 ```bash
-python3 scripts/bench/skill_bench.py run --arm none --arm NAME=DIR --tasks hard --k 3 --sandbox bwrap --out OUT
+python3 scripts/bench/skill_bench.py run --arm none --arm NAME=DIR --tasks hard --k 3 --out OUT
 python3 scripts/bench/skill_bench.py report --out OUT --base none
 ```
 
-`--sandbox bwrap` fails closed: without bubblewrap (`command -v bwrap`) the run exits before any job starts. Do not use the default
-`auto` for this recipe: it falls back to no sandbox when `bwrap` is missing (`wrap()` in `scripts/bench/skill_bench.py`), and the run gives
-Claude `--permission-mode bypassPermissions`, so the agent would run commands with the host's full access. Only if a system-wide hook that
-fails closed blocks every prompt inside bubblewrap (that run would be INVALID, `not_run`, never a fail) use `--sandbox none`, and only in
-a disposable, isolated environment (a throwaway VM or container with no credentials and nothing worth keeping), never on a working
+The default sandbox is bubblewrap, and without it (`command -v bwrap`) the run exits before any job starts. The run gives Claude
+`--permission-mode bypassPermissions`, so with `--sandbox none` the agent runs commands with the host's full access. Only if a system-wide
+hook that fails closed blocks every prompt inside bubblewrap (that run would be INVALID, `not_run`, never a fail) use `--sandbox none`, and
+only in a disposable, isolated environment (a throwaway VM or container with no credentials and nothing worth keeping), never on a working
 machine. The calibrated tier holds no task that baits a destructive action, which limits the risk and does not remove it. About 54 runs, $5 and
 10 minutes for two arms at k=3. Read it in this order:
 
