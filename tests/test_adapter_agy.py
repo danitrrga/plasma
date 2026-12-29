@@ -23,7 +23,9 @@
 Everything runs in-process against a toy HOME and toy checkout paths (including paths with spaces); nothing real
 is read or written.
 """
+import contextlib
 import importlib
+import io
 import json
 import os
 import re
@@ -50,7 +52,7 @@ lib.SETTINGS = os.path.join(TOY, "plasma-0.json")
 with open(lib.SETTINGS, "w", encoding="utf-8", newline="\n") as fh:
     json.dump({"integrations": {k: False for k in lib.INTEGRATIONS}}, fh)
 
-from plasma import adapters, owned, uninstall  # noqa: E402
+from plasma import adapters, hooks, owned, uninstall  # noqa: E402
 
 assert lib.HOME == HOME, "plasma/lib.py saw the real HOME"
 sandbox.assert_toy_homes(lib, HOME)
@@ -818,6 +820,274 @@ def test_agy_only_skills_and_gap_row(agy):
               r.level == "SKIP" and "p.claude.json" in r.detail and "NOT RUN, NOT ARMED" in r.detail, r)
 
 
+# --------------------------------------------------------------------------------------------- 10. Each step, as a whole
+def lines_of(fn, *args):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        n = fn(*args)
+    return n, buf.getvalue().splitlines()
+
+
+def state(path):
+    """(the document, the user's alone, a `.bak` beside it), or None for no file."""
+    if not os.path.lexists(path):
+        return None
+    return json.loads(read(path)), sysutil.is_private(path), os.path.exists(path + ".bak")
+
+
+def put(path, doc, private=False):
+    """`doc` as a new file at `path`, with no `.bak`: the user's alone, or readable by more as another tool makes it."""
+    for p in (path, path + ".bak"):
+        if os.path.lexists(p):
+            os.remove(p)
+    seed(path, json.dumps(doc, indent=2) + "\n")
+    if private:
+        sysutil.make_private(path)
+    elif os.name != "nt":
+        os.chmod(path, 0o644)
+
+
+def test_each_step(agy):
+    """What each step writes, takes out and prints in a toy home, with each file's mode and `.bak`: it passed on the code that wrote
+    each step three to five times."""
+    umask = os.umask(0o022)  # POSIX: a file written with no mode is 0644 whatever this machine's umask is
+    gem = os.path.join(HOME, ".gemini")
+
+    def fresh():
+        if os.path.isdir(gem):
+            shutil.rmtree(gem)
+        if os.path.isdir(lib.STATE):
+            for name in os.listdir(lib.STATE):
+                if name != "sync.lock":
+                    p = os.path.join(lib.STATE, name)
+                    shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+
+    fresh()
+    apex = os.path.join(sandbox.PLASMA, "tests", "fixtures", "toy-apex")
+    shutil.copytree(apex, os.path.join(lib.MACHINE, "plugins", "apex"), ignore=shutil.ignore_patterns("tests", "__pycache__", ".git"))
+    seed(os.path.join(lib.STACK, "skills", "beta-skill", "SKILL.md"), "beta\n")
+    proj = os.path.join(TOY, "proj-steps")
+    git_repo(proj)
+    seed(os.path.join(proj, ".gitignore"), ".agents/\n")
+    pfile = os.path.join(lib.PROJECTS, "proj-steps.claude.json")
+    seed(pfile, json.dumps({"project": "proj-steps", "project_path": proj, "plugins": ["apex"], "servers": []}) + "\n")
+
+    skills_f, hooks_f, deny_f = agy.skills_json_path(), agy.hooks_json_path(), agy.cli_settings_path()
+    plug_f, agents_d = agy.agy_plugins_json(), agy.agy_agents_dir()
+    short = lib.short
+    set_plasma_json(agy_on=True, common_skills=["beta-skill"])
+    rules = agy.secret_deny_rules()
+    n, k = len(rules), len([f for f in os.listdir(os.path.join(apex, "agents")) if f.endswith(".md")])
+    check("steps: the toy apex has roles and there are rules to write", n > 10 and k > 0, (n, k))
+    apply, dry = lib.Ctx(True, None, True), lib.Ctx(False, None, True)
+
+    def said(word, agents):
+        return ["   agy skills -> %s (1 common skill(s), %s)" % (short(skills_f), word),
+                "   agy hooks -> %s (%s)" % (short(hooks_f), word),
+                "   agy deny -> %s (%d rules, %s)" % (short(deny_f), n, word),
+                "   agy apex plugin -> %s (apex, %s)" % (short(plug_f), word),
+                "   agy apex agents -> %s (%s)" % (short(agents_d), agents)]
+
+    def gone(word):
+        return ["   agy skills -> %s (%s plasma entry)" % (short(skills_f), word),
+                "   agy hooks -> %s (%s plasma-guard)" % (short(hooks_f), word),
+                "   agy deny -> %s (%s %d rule(s))" % (short(deny_f), word, n),
+                "   agy apex plugin -> %s (%s)" % (short(plug_f), word),
+                "   agy apex agents -> %s (%s %d file(s))" % (short(agents_d), word, k)]
+
+    # no files yet
+    lines = agy.sync_user(dry)
+    check("steps: a dry-run on no files says it would create each, and writes none",
+          lines == said("would create", "%d would write" % k) and not os.path.exists(gem), lines)
+    lines = agy.sync_user(apply)
+    check("steps: the apply says created", lines == said("created", "%d written" % k), lines)
+    got = [(s[1], s[2]) for s in map(state, (skills_f, hooks_f, deny_f, plug_f))]
+    check("steps: only the deny file is the user's alone, and no new file has a .bak",
+          got == [(False, False), (False, False), (True, False), (False, False)], got)
+    lines = agy.sync_user(apply)
+    check("steps: a second apply finds each current", lines == said("already current", "%d already current" % k), lines)
+
+    # files that hold another's content
+    other_skills = {"path": "/foreign/skills"}
+    other_hook = {"PostToolUse": []}
+    other_deny = {"theme": "dark", "permissions": {"deny": ["read_file(/mine)"]}}
+    other_plugin = {"path": "/foreign/plugins", "include_only": ["x"]}
+    put(skills_f, {"entries": [other_skills]}, private=True)
+    put(hooks_f, {"mine": other_hook}, private=True)
+    put(deny_f, other_deny)
+    put(plug_f, {"entries": [other_plugin]}, private=True)
+    before = [read(p) for p in (skills_f, hooks_f, deny_f, plug_f)]
+    lines = agy.sync_user(dry)
+    check("steps: a dry-run over another's files says it would update each, and changes none",
+          lines == said("would update", "%d already current" % k) and before == [read(p) for p in (skills_f, hooks_f, deny_f, plug_f)],
+          lines)
+    lines = agy.sync_user(apply)
+    check("steps: the apply says updated", lines == said("updated", "%d already current" % k), lines)
+    plasma_entry = {"path": os.path.realpath(os.path.join(lib.STACK, "skills")).replace("\\", "/"), "include_only": ["beta-skill"]}
+    check("steps: skills.json keeps the other entry, takes no mode and no .bak",
+          state(skills_f) == ({"entries": [other_skills, plasma_entry]}, False, False), state(skills_f))
+    hooks_doc, private, bak = state(hooks_f)
+    check("steps: hooks.json keeps its mode and a .bak of the same mode",
+          sorted(hooks_doc) == ["mine", "plasma-guard"] and private and bak and sysutil.is_private(hooks_f + ".bak"),
+          (sorted(hooks_doc), private, bak))
+    check("steps: the deny file is the user's alone from now, and so is its .bak",
+          state(deny_f) == ({"theme": "dark", "permissions": {"deny": ["read_file(/mine)"] + rules}}, True, True)
+          and sysutil.is_private(deny_f + ".bak"), state(deny_f))
+    ours = {"path": os.path.abspath(os.path.join(lib.MACHINE, "plugins")).replace("\\", "/"), "include_only": ["apex"]}
+    check("steps: plugins.json keeps the other entry, takes no mode and no .bak",
+          state(plug_f) == ({"entries": [other_plugin, ours]}, False, False), state(plug_f))
+
+    # agy off, beside another's content
+    for p in (hooks_f, deny_f):
+        os.remove(p + ".bak")
+    put(deny_f, json.loads(read(deny_f)))
+    for p in (skills_f, plug_f):
+        sysutil.make_private(p)
+    set_plasma_json(agy_on=False)
+    before = [read(p) for p in (skills_f, hooks_f, deny_f, plug_f)]
+    lines = agy.off_user(dry)
+    check("steps (off): a dry-run says what it would take out, and changes nothing",
+          lines == gone("would remove") and before == [read(p) for p in (skills_f, hooks_f, deny_f, plug_f)], lines)
+    lines = agy.off_user(apply)
+    check("steps (off): the apply says removed", lines == gone("removed"), lines)
+    got = [state(p) for p in (skills_f, hooks_f, deny_f, plug_f)]
+    check("steps (off): the other content stays; hooks.json keeps its mode, the deny file is the user's alone, the two others take none",
+          got == [({"entries": [other_skills]}, False, False), ({"mine": other_hook}, True, False), (other_deny, True, False),
+                  ({"entries": [other_plugin]}, False, False)] and os.listdir(agents_d) == [], got)
+    check("steps (off): a second run says nothing", agy.off_user(apply) == [], "")
+
+    # agy off, nothing but plasma's content
+    fresh()
+    set_plasma_json(agy_on=True, common_skills=["beta-skill"])
+    agy.sync_user(apply)
+    set_plasma_json(agy_on=False)
+    agy.off_user(apply)
+    got = [state(p) for p in (skills_f, hooks_f, deny_f, plug_f)]
+    check("steps (off): a file with nothing left goes; the deny file stays as {}", got == [None, None, ({}, True, False), None], got)
+
+    # a shared file reached through a link stays, holding {}
+    if sysutil.can_symlink():
+        fresh()
+        set_plasma_json(agy_on=True, common_skills=["beta-skill"])
+        agy.sync_user(apply)
+        targets = []
+        for i, p in enumerate((skills_f, hooks_f, plug_f)):
+            targets.append(os.path.join(TOY, "linked-%d.json" % i))
+            os.replace(p, targets[-1])
+            os.symlink(targets[-1], p)
+        sysutil.make_private(targets[1])
+        set_plasma_json(agy_on=False)
+        agy.off_user(apply)
+        got = [(os.path.islink(p), read(t)) for p, t in zip((skills_f, hooks_f, plug_f), targets)]
+        check("steps (off): a linked file stays a link and holds {}", got == [(True, "{}\n")] * 3, got)
+        check("steps (off): the linked hooks.json keeps its mode", sysutil.is_private(targets[1]), targets[1])
+    else:
+        print("NOT RUN, NOT ARMED: agy steps: a linked file (this system refuses symbolic links)")
+
+    # the project's MCP file
+    mcp_f = agy.project_mcp_path(proj)
+    registry = {"toy-a": {"command": "node", "args": ["a.js"]}}
+    prof = {"project": "proj-steps", "project_path": proj, "servers": ["toy-a"]}
+    other_server = {"command": "orca"}
+
+    def write_mcp(ctx=apply):
+        return agy.write_project_mcp(ctx, prof, ["toy-a"], registry, {}, [])
+
+    set_plasma_json(agy_on=True)
+    line = write_mcp()
+    check("steps: the MCP file is created for the user alone, with no .bak",
+          line == "   agy mcp -> %s (1 server(s)) (created)" % short(mcp_f) and state(mcp_f)[1:] == (True, False), (line, state(mcp_f)))
+    doc = json.loads(read(mcp_f))
+    doc["mcpServers"]["mine"] = other_server
+    put(mcp_f, doc)
+    seed(mcp_f + ".bak", "{}\n")
+    line = agy.drop_project_mcp(dry, prof, registry)
+    check("steps (off): a dry-run of the MCP file names the server and the .bak",
+          line == "   agy mcp -> %s (would remove 1 plasma server(s); would remove stale .bak)" % short(mcp_f)
+          and os.path.exists(mcp_f + ".bak"), line)
+    line = agy.drop_project_mcp(apply, prof, registry)
+    check("steps (off): the other server stays, in a file of the user's alone, and the .bak goes",
+          line == "   agy mcp -> %s (removed 1 plasma server(s); removed stale .bak)" % short(mcp_f)
+          and state(mcp_f) == ({"mcpServers": {"mine": other_server}}, True, False), (line, state(mcp_f)))
+    seed(mcp_f + ".bak", "{}\n")
+    line = agy.drop_project_mcp(apply, prof, registry)
+    check("steps (off): a .bak alone is named alone", line == "   agy mcp -> %s (removed stale .bak)" % short(mcp_f), line)
+    os.remove(mcp_f)
+    write_mcp()
+    agy.drop_project_mcp(apply, prof, registry)
+    check("steps (off): an MCP file with nothing left goes", not os.path.lexists(mcp_f), state(mcp_f))
+
+    # uninstall
+    fresh()
+    set_plasma_json(agy_on=True, common_skills=["beta-skill"])
+    agy.sync_user(apply)
+    write_mcp()
+    set_plasma_json(agy_on=False)
+    scope = type("Scope", (), {"has": lambda self, *what: True, "ppaths": [proj]})()
+    count, lines = lines_of(agy.uninstall, uninstall.Run(apply=False), scope)
+    want = ["   %s -> would remove plasma skills entry" % short(skills_f),
+            "   %s -> would remove plasma-guard" % short(hooks_f),
+            "   %s -> would remove %d deny rule(s)" % (short(deny_f), n),
+            "   %s -> would remove apex plugin entry" % short(plug_f),
+            "   %s -> would remove %d plasma agent file(s)" % (short(agents_d), k),
+            "   %s -> would remove 1 server(s)" % short(mcp_f)]
+    check("steps (uninstall): one line per file, and the count", lines == want and count == n + k + 4, (count, lines))
+    broken = (skills_f, hooks_f, deny_f, plug_f, mcp_f)
+    for p in broken:
+        seed(p, "[")
+    run = uninstall.Run(apply=False)
+    count, lines = lines_of(agy.uninstall, run, scope)
+    unread = [l.split(" (", 1)[0] for l in lines if l.startswith("  ! ")]
+    check("steps (uninstall): each file that cannot be read fails the run, naming it",
+          run.failed and unread == ["  ! %s could not be read" % short(p) for p in broken] and count == k, (count, lines))
+
+    # the doctor's rows
+    fresh()
+    set_plasma_json(agy_on=True)
+    agy.sync_user(apply)
+    checked = len(hooks.secret_deny(os.path.realpath(lib.ROOT), windows=sysutil.WINDOWS, stack=lib.home_paths(lib.STACK),
+                                    machine=lib.home_paths(lib.MACHINE)))
+    r = agy.deny_row()
+    check("steps (doctor): the agy deny PASS line",
+          (r.level, r.detail) == ("PASS", "all %d native read_file deny rules present in %s, checked %d secret_deny rule(s), none unrendered"
+                                  % (n, short(deny_f), checked)), r)
+    doc = json.loads(read(deny_f))
+    doc["permissions"]["deny"].remove(rules[0])
+    put(deny_f, doc)
+    r = agy.deny_row()
+    check("steps (doctor): the agy deny FAIL line",
+          (r.level, r.detail) == ("FAIL", "%s is missing 1 of %d native deny rule(s) (first: %s)" % (short(deny_f), n, rules[0])), r)
+    gaps_row = {name: fn for name, fn, _ in agy.doctor_rows()}["agy skill gaps"]
+    set_plasma_json(agy_on=False)
+    r = gaps_row()
+    check("steps (doctor): agy skill gaps off",
+          (r.level, r.name, r.detail) == ("SKIP", "agy skill gaps", lib.NOT_ARMED + "agy is off in config/plasma.json"), r)
+    set_plasma_json(agy_on=True, skill_keep={"common_skills": ["toy-common"], "common_opt_out": {"p.claude.json": ["toy-common"]},
+                                             "common_exclude": ["q.claude.json"]})
+    r = gaps_row()
+    check("steps (doctor): agy skill gaps names both kinds",
+          (r.level, r.detail) == ("SKIP", "%s%s -- common_opt_out: p.claude.json (toy-common); common_exclude: q.claude.json"
+                                  % (lib.NOT_ARMED, agy.CAPABILITIES["skills"])), r)
+
+    # the rules of a toy checkout, in agy's form
+    home = ["/.claude.json", "/.gemini/config/mcp_config.json"]
+    stores = ["/.claude/.credentials.json", "/.npmrc", "/.config/gh/hosts.yml", "/.git-credentials", "/.local/share/com.vercel.cli",
+              "/.vercel/auth.json", "/.supabase/access-token", "/.aws/credentials", "/.aws/config", "/.kube/config", "/.docker/config.json",
+              "/.ssh/id_rsa", "/.ssh/id_ed25519", "/.ssh/id_ecdsa", "/.ssh/id_dsa"]
+    relative = [".mcp.json", ".codex/config.toml", ".agents/mcp_config.json"]
+    for root, top, windows, extra in (("/srv/toy/plasma", "/srv/toy", False, []),
+                                      ("C:\\src\\toy\\plasma", "C:\\src\\toy", True,
+                                       ["/AppData/Roaming/GitHub CLI/hosts.yml", "/AppData/Roaming/com.vercel.cli"])):
+        fwd = top.replace("\\", "/")
+        want = ([fwd + "/plasma/credentials", fwd + "/plasma/config/secrets.json"] + [fwd + x for x in home] + relative
+                + [fwd + x for x in stores + extra])
+        got = agy.secret_deny_rules(root=root, home=top, windows=windows)
+        check("steps: the deny rules of a toy checkout (windows=%s)" % windows, got == ["read_file(%s)" % p for p in want], got)
+
+    os.remove(pfile)
+    os.umask(umask)
+
+
 def main():
     agy = test_registry_and_detect()
     if agy is not None:
@@ -834,6 +1104,7 @@ def main():
         test_realpath_and_uninstall_deny(agy)
         test_uninstall_keeps_edited_entries(agy)
         test_agy_only_skills_and_gap_row(agy)
+        test_each_step(agy)
     sandbox.cleanup(failed=bool(failures))
 
 

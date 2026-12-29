@@ -636,6 +636,69 @@ def test_rules_header():
     check("header: a file with the old header is taken out", not os.path.exists(path), path)
 
 
+# ------------------------------------------------------------------------------- 7. The rendered rules and their lines
+def test_rendered_rules():
+    """The paths the rendered rules forbid and each line about the file, as they are: this passed before the adapter lost the
+    shapes no rule has."""
+    codex = adapters.get("codex")
+    home = ["~/.claude.json", "~/.claude/.credentials.json", ".mcp.json", ".codex/config.toml", "~/.npmrc", "~/.config/gh/hosts.yml",
+            "~/.git-credentials", "~/.local/share/com.vercel.cli", "~/.vercel/auth.json", "~/.supabase/access-token",
+            "~/.aws/credentials", "~/.aws/config", "~/.kube/config", "~/.docker/config.json", "~/.ssh/id_rsa", "~/.ssh/id_ed25519",
+            "~/.ssh/id_ecdsa", "~/.ssh/id_dsa"]
+    for top, windows, extra in (("/srv/toy", False, []),
+                                ("C:/src/toy", True, ["~/AppData/Roaming/GitHub CLI/hosts.yml", "~/AppData/Roaming/com.vercel.cli"])):
+        e, m, s = top + "/plasma", top + "/.plasma", top + "/stack"
+        want = [e + "/credentials", e + "/credentials/secrets.json", e + "/config/secrets.json", "credentials",
+                "credentials/secrets.json", "config/secrets.json", e + "/config/secrets", m + "/credentials", m + "/state/profile-settings",
+                s + "/config/secrets"] + home + extra + [".agents/mcp_config.json", "~/.gemini/config/mcp_config.json",
+                                                         m + "/credentials/secrets.json", s + "/config/secrets.json"]
+        if windows:
+            want = [x for p in want for x in ([p, p.replace("/", "\\")] if "/" in p else [p])]
+        root = e.replace("/", "\\") if windows else e
+        got = codex._secret_rule_paths(root=root, windows=windows, stack=[s], machine=[m])
+        check("rendered: the paths of a toy checkout (windows=%s)" % windows, got == want, got)
+        calls = [n.value for n in ast.parse(codex.render_rules(root=root, windows=windows)).body]
+        named = [kw.value.elts[1].value for c in calls for kw in c.keywords if kw.arg == "pattern"]
+        check("rendered: one rule per path (windows=%s)" % windows, named == codex._secret_rule_paths(root=root, windows=windows), named)
+
+    proj = os.path.join(TOY, "proj-lines")
+    git_repo(proj)
+    seed(os.path.join(proj, ".gitignore"), ".codex/\n")
+    path = os.path.join(proj, ".codex", "rules", "plasma.rules")
+    prof = {"project": "proj-lines", "project_path": proj, "servers": []}
+    set_plasma_json(codex=True, harness=True)
+
+    def line(apply):
+        p = adapters.base.Project(lib.Ctx(apply, None, True), "proj-lines", os.path.join(lib.PROJECTS, "proj-lines.claude.json"),
+                                  prof, [], {}, {}, [])
+        return [x for x in codex.sync_project(p) if "codex rules" in x]
+
+    def said(word):
+        return ["   codex rules -> %s (%s)" % (lib.short(path), word)]
+
+    got = [line(False), line(True), line(True)]
+    check("rendered: would create, created, already current", got == [said("would create"), said("created"), said("already current")], got)
+    seed(path, codex.RULES_HEADER)
+    got = [line(False), line(True)]
+    check("rendered: would update, updated", got == [said("would update"), said("updated")], got)
+
+    row = dict((name, fn) for name, fn, _ in codex.doctor_rows())["codex skill gaps"]
+    set_plasma_json(codex=False)
+    r = row()
+    check("rendered: codex skill gaps off",
+          (r.level, r.name, r.detail) == ("SKIP", "codex skill gaps", lib.NOT_ARMED + "codex is off in config/plasma.json"), r)
+    set_plasma_json(codex=True, skill_keep={"common_skills": ["toy-common"], "common_opt_out": {"p.claude.json": ["toy-common"]},
+                                            "common_exclude": ["q.claude.json"]})
+    r = row()
+    check("rendered: codex skill gaps names both kinds",
+          (r.level, r.detail) == ("SKIP", "%s%s -- common_opt_out: p.claude.json (toy-common); common_exclude: q.claude.json"
+                                  % (lib.NOT_ARMED, codex.CAPABILITIES["skills"])), r)
+    set_plasma_json(codex=True)
+    r = row()
+    check("rendered: codex skill gaps none",
+          (r.level, r.detail) == ("PASS", "no project uses common_opt_out (on common_skills) or common_exclude"), r)
+
+
 def main():
     test_hooks()
     test_mcp_merge()
@@ -643,6 +706,7 @@ def main():
     test_trust_gate()
     test_gaps()
     test_rules_header()
+    test_rendered_rules()
     sandbox.cleanup(failed=bool(failures))
 
 
