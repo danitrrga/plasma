@@ -385,6 +385,9 @@ WT_BLOCK = [
     # An option of cd is not its folder.
     bash("cd -P %s && echo x > f" % MAIN) + ("outside this worktree",),
     bash("cd -- %s && echo x > f" % MAIN) + ("outside this worktree",),
+    # A quoted operator is an argument of the download: the output option after it counts.
+    bash("curl -d ';' -o %s/x https://x" % MAIN) + ("outside this worktree",),
+    bash("curl -d '|' -o %s/x https://x" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -608,6 +611,7 @@ WT_ALLOW = [
     bash("cd %s && cd -P %s && echo x > f" % (MAIN, WT)),
     bash("cd -- %s && echo x > f" % WT),
     bash("cd - && echo x > f"),
+    bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
