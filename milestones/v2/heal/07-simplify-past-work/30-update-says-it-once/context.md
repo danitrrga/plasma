@@ -14,7 +14,7 @@ A reviewer reads every file of the change in full, not only the diff: does the b
 - The aim is less and better code with the same behaviour; a proven fault is repaired. "Nobody uses it" is a question and not a reason to delete. Owner, 2026-12-28.
 
 ## Assumptions
-- It starts after pull request 617 and part 28 are merged: they change the same files.
+- Pull request 617 is merged. Part 28 changes two of the same files and comes after this one.
 
 ## Surfaces
 none
