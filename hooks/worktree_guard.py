@@ -956,7 +956,7 @@ def walk(cmd, base, env, visit):
     the event's cwd, moved by each tracked cd: the hook process's own PWD is wherever Claude Code spawned it, which is
     the main checkout for a subagent in a worktree."""
     code, subs = read_shell(cmd)
-    outer = []   # (base, env) as each open subshell found them
+    outer, cases = [], []   # (base, env) as each open subshell found them; how many were open at each open `case`
 
     def value(m):
         kind, body = subs[int(m.group(1))]
@@ -974,13 +974,16 @@ def walk(cmd, base, env, visit):
         parts, left_open = subshells(seg)
         outer += [(base, dict(env)) for _ in range(left_open)]
         for k, part in enumerate(parts):
-            if k and outer:
+            # A `)` with no subshell opened since its `case` is a pattern's and ends none.
+            if k and len(outer) - left_open > (cases[-1] if cases else 0):
                 base, env = outer.pop()
             # Read with its substitutions replaced, so `wt=$(mktemp -d)` (two words to shlex before
             # substitution) is recorded as a single assignment of a known folder.
             part = SUBSTITUTION.sub(value, part)
             words = split_words(part) or []
-            assigns = words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
+            head = strip_prefix(words)[:1]
+            cases = cases + [len(outer) - left_open] if head == ["case"] else cases[:-1] if head == ["esac"] else cases
+            assigns =words[1:] if words[:1] in (["export"], ["local"], ["declare"], ["readonly"]) else \
                 words if len(words) == 1 else []
             for w in assigns:
                 if ASSIGNMENT.match(w):
