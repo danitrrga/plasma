@@ -33,7 +33,7 @@ import subprocess
 import sys
 import time
 
-from plasma import ask, configure, guard, lib, mcp, plugins, profiles, selector, suggest, sysutil
+from plasma import ask, configure, guard, lib, mcp, plugins, profiles, selector, skills, suggest, sysutil
 
 INTERRUPTED = "interrupted (Ctrl-C) -- nothing written"  # exit 130, the shell's code for it
 
@@ -655,6 +655,8 @@ def add(a, gh=None):  # noqa: C901
     why = lib.project_error(lib.resolved({**project, **fields}))
     if why:
         return no(2, "nothing written, the project file would not be valid: %s" % why)
+    # What the sync will read: a default of skill_keep can ask for a guard. A shared or team project's plugins are in `fields`.
+    given = skills.with_defaults(project, lib.settings().get("skill_keep"), fields.get("plugins"))
     listed = list(fields.get("plugins") or [])
     keeps = [n for n in listed if (plugins.load(n)[0] or {}).get("ignore")]
     if a.team:
@@ -775,7 +777,7 @@ def add(a, gh=None):  # noqa: C901
 
     out.section("hooks and guards")
     out.say("plasma sync writes the project's .claude/settings.local.json: the hooks, the permissions, and the guards its fields ask for")
-    out.say("guards       %s" % (", ".join(k for k in ("command_guard", "worktree_guard") if project.get(k)) or "none asked (command_guard, worktree_guard)"))
+    out.say("guards       %s" % (", ".join(k for k in ("command_guard", "worktree_guard") if given.get(k)) or "none asked (command_guard, worktree_guard)"))
 
     out.section("repository (repo kit, ruleset and review gate)")
     git_ok = make and not a.no_git or lib.in_git_repo(target)  # a plan runs before the git init of --apply
