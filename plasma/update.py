@@ -448,6 +448,7 @@ def put_back(path, data):
     if data is None and os.path.exists(path):
         swap._patient(os.unlink, path)
     elif data != content(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)  # the move takes a folder it emptied with it
         tmp, there = "%s.tmp.%d" % (path, os.getpid()), os.path.exists(path)
         try:
             with open(lib._create(tmp, None if sysutil.WINDOWS and there and not sysutil.is_private(path) else 0o600), "wb") as fh:
@@ -461,21 +462,29 @@ def put_back(path, data):
 
 def move_stack(old, new):
     """swap.move for the stack. Of the two files this command writes, one that holds no change of the person's takes the incoming version
-    first, so it is not in the way; when the stack does not move after all, its content comes back."""
-    aside, why = {}, "interrupted"
+    first, so it is not in the way; when the stack does not move after all, its content comes back. A file plasma left there, edited on
+    what comes in (plasma/stacksave.py), is put aside the same way and laid on top again."""
+    from . import stacksave  # only here: cli imports this module, and a call that saves nothing imports no stacksave
+    aside, again, why = {}, [], "interrupted"
     try:
-        for rel in swap._git(lib.STACK, "diff", "--name-only", old, new, "--", PINS, LOCK).splitlines():
+        changed = swap._git(lib.STACK, "diff", "--name-only", "--no-renames", "-z", old, new).split("\0")
+        for rel in (PINS, LOCK):
             path = os.path.join(lib.STACK, rel)
-            if os.path.isfile(path) and not os.path.islink(path) and only_ours(rel, old, content(path)):
+            if rel in changed and os.path.isfile(path) and not os.path.islink(path) and only_ours(rel, old, content(path)):
+                aside[rel] = content(path)
+        for rel in stacksave.carried(new):
+            path = os.path.join(lib.STACK, rel)
+            if rel in changed and not os.path.islink(path) and not os.path.isdir(path):
+                again.append(rel)
                 aside[rel] = content(path)
         if aside:
             swap._git(lib.STACK, "restore", "--worktree", "--source=" + new, "--", *aside)
         why = swap.move(lib.STACK, old, new)
-    except swap.Refused as e:
+    except (swap.Refused, stacksave.Unsaved) as e:
         why = str(e)
     finally:
-        if why:
-            for rel, data in aside.items():
+        for rel, data in aside.items():
+            if why or rel in again:
                 put_back(os.path.join(lib.STACK, rel), data)
     return why and '%s. To keep an edit of yours: `git -C "%s" commit -am "my changes"`, and run this again' % (why, lib.STACK)
 

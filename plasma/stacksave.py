@@ -183,6 +183,20 @@ def state():
     return sorted(set(changed) - set(waits) | set(back) | set(nested)), sorted(waits), now, held
 
 
+def carried(rev):
+    """For `plasma update`'s move of the stack to the commit `rev`: the files plasma left on disk that it may lay on top again, as
+    the edit was made on what `rev` holds there (REF's content, which HEAD has not been past), or `rev` is where HEAD came from."""
+    ref = _rev(REF)
+    if not ref:
+        return []
+    now, held = state()[2:]
+    left = _left(now, held)
+    if not _try("merge-base", "--is-ancestor", rev, "HEAD").returncode:  # an update that goes back: they were there before it
+        return list(left)
+    passed, there, saved = _since(ref)[1], _tree(rev), _tree(ref)
+    return [p for p in left if p not in passed and there.get(p) == saved.get(p)]
+
+
 def _names(paths):
     paths = list(paths)
     return ", ".join(paths[:SHOWN]) + (" +%d more" % (len(paths) - SHOWN) if len(paths) > SHOWN else "")

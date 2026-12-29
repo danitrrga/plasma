@@ -912,6 +912,62 @@ check("F3: refused", out.splitlines(), ["! not saved: config/a.json: merge the o
       "saved  config/b.json in pull request https://github.example.test/o/stack/pull/1 (merge it)"])
 check("F3: and left for later", (w.shows(w.branch(), "config/a.json"), row()[0]), (ORIGINAL, "WARN"))
 
+# F4: the whole order: saved, merged, changed again, refused, updated, saved. The edit was made on what was merged, so the update
+# moves the stack and lays it on top again; somebody's own edit still stops it. Before: "F4: the update moves the stack and keeps the
+# edit: got ('...has files of your own or local edits in the way: config/a.json...', False, 'ON again\n')".
+w = World(protected=True)
+old = w.head()
+run({"config/a.json": "ON\n"})
+w.merge()
+code, out = run({"config/a.json": "ON again\n"})
+check("F4: the save before the update is refused", out, "! not saved: config/a.json: " + MERGED)
+git(w.stack, "fetch", "-q")
+new = git(w.stack, "rev-parse", "origin/master")
+why = update.move_stack(old, new)
+check("F4: the update moves the stack and keeps the edit", (why, w.head() == new, read(w.stack, "config/a.json")), (None, True, "ON again\n"))
+# `plasma update` that goes back afterwards moves the other way, with the same edit
+check("F4: and it goes back with the edit", (update.move_stack(new, old), w.head(), read(w.stack, "config/a.json")), (None, old, "ON again\n"))
+update.move_stack(old, new)
+code, out = run({"config/b.json": "2\n"})
+check("F4: the next save takes it along", (out.split()[:3], w.shows(w.branch(), "config/a.json"), git(w.remote, "rev-parse", w.branch() + "^")),
+      (["saved", "config/a.json,", "config/b.json"], "ON again\n", new))
+# an edit by hand on top of what a command left is somebody's own, and so is one after HEAD was past the pull request
+w = World(protected=True)
+old = w.head()
+run({"config/a.json": "ON\n"})
+w.merge()
+put(w.stack, "config/a.json", "by hand\n")
+git(w.stack, "fetch", "-q")
+why = update.move_stack(old, git(w.stack, "rev-parse", "origin/master"))
+check("F4: a hand edit stops the update", ("local edits in the way" in (why or ""), w.head(), read(w.stack, "config/a.json")), (True, old, "by hand\n"))
+w = World(protected=True)
+run({"config/a.json": "ON\n"})
+w.merge()
+git(w.stack, "fetch", "-q")
+update.move_stack(w.head(), git(w.stack, "rev-parse", "origin/master"))
+for text in ("theirs\n", "ON\n"):  # another machine changes it, then puts the merged content back
+    past = w.head()
+    put(w.other, "config/a.json", text)
+    git(w.other, "commit", "-q", "-am", "the other machine")
+    git(w.other, "push", "-q")
+    git(w.stack, "fetch", "-q")
+    if text == "theirs\n":
+        update.move_stack(past, git(w.stack, "rev-parse", "origin/master"))
+        lib.write_text(os.path.join(w.stack, "config", "a.json"), "on theirs\n")
+        stacksave._remember(left={"config/a.json": stacksave._read(w.head(), ["config/a.json"], "--info-only")["config/a.json"]})
+why = update.move_stack(past, git(w.stack, "rev-parse", "origin/master"))
+check("F4: an edit made past the pull request is not laid on a revert to it", ("local edits in the way" in (why or ""), w.head() == past), (True, True))
+
+# F4, a file the merged pull request deleted and a command wrote again: its folder goes with the move and comes back with the file
+w = World(protected=True, files={"skills/s/SKILL.md": "s\n"})
+old = w.head()
+run(deletes=["skills/s/SKILL.md"])
+w.merge()
+run({"skills/s/SKILL.md": "again\n"})
+git(w.stack, "fetch", "-q")
+why = update.move_stack(old, git(w.stack, "rev-parse", "origin/master"))
+check("F4: a deleted file written again", (why, read(w.stack, "skills/s/SKILL.md"), status(w.stack)), (None, "again\n", ["?? skills/s/SKILL.md"]))
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
