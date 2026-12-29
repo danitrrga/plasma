@@ -44,6 +44,7 @@ import os
 import random
 import shutil
 import signal
+import string
 import subprocess
 import sys
 import platform
@@ -545,8 +546,9 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     # no bind of any credentials file, and no --clearenv/--setenv: bwrap passes the caller's environment on, token variable included
     # a read-only mount does not stop a connection to a socket, and through one a program starts outside the sandbox (systemd, the
     # Docker daemon, Windows interop, a tmux server): the folders that hold sockets are covered whole, not socket by socket.
-    # /mnt/wsl and /mnt/wslg are WSL's; the second also holds the distro's root again, with its homes
-    covered = ["/run"] + [d for d in ("/mnt/wsl", "/mnt/wslg") if os.path.isdir(d)]
+    # /mnt/wsl and /mnt/wslg are WSL's; the second also holds the distro's root again, with its homes. /mnt/<letter> is a Windows
+    # drive there, with the Windows home on one, and the network is open
+    covered = ["/run"] + [d for d in ["/mnt/wsl", "/mnt/wslg"] + ["/mnt/" + c for c in string.ascii_lowercase] if os.path.isdir(d)]
     covers = [x for d in covered for x in ("--tmpfs", d)]
     resolv = os.path.realpath("/etc/resolv.conf")   # often a link into a covered folder: without its target no name resolves
     if resolv.startswith(("/run/", "/mnt/wsl/")):

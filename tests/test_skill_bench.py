@@ -288,8 +288,27 @@ def test_sockets_are_hidden():
                 want("%s is hidden" % path, hidden(argv, path), True)
             want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv, resolv), False)
         argv = argv_on(t, False, "/etc/resolv.conf")
-        want("control, not under WSL: nothing is mounted over its folders", [p for p in binds(argv, "--tmpfs") if p.startswith("/mnt/")], [])
+        want("control, not under WSL: nothing is mounted over its folders", [p for p in binds(argv, "--tmpfs") if p.startswith("/mnt/wsl")], [])
         want("control, a resolv.conf in no covered folder is not mounted", "/etc/resolv.conf" in binds(argv, "--ro-bind-try"), False)
+
+
+def test_windows_drives_are_hidden():
+    """Under WSL the Windows drives, /mnt/<letter>, hold the Windows home. Each one there is covered, before the binds, so what
+    the bench needs from a drive is still mounted back. Red before the change: "/mnt/c/docs/note is hidden = False, want True"
+    and "/mnt/z/x is hidden = False, want True"."""
+    isdir = os.path.isdir
+
+    def there(p):
+        return p in ("/mnt/c", "/mnt/z") if p.startswith("/mnt/") else isdir(p)
+
+    with toy() as t:
+        with patched(os.path, "isdir", there):
+            argv = skill_bench.wrap(["claude"], "bwrap", "/mnt/c/work", os.path.join(t.tmp, "home"), "/opt/claude", ["/mnt/c/bench"])
+        for path in ("/mnt/c/docs/note", "/mnt/z/x"):
+            want("%s is hidden" % path, hidden(argv, path), True)
+        want("control, no drive d on the machine: nothing covers it", "/mnt/d" in binds(argv, "--tmpfs"), False)
+        for path in ("/mnt/c/work/a.txt", "/mnt/c/bench/task.json"):
+            want("%s, which the bench needs, is hidden" % path, hidden(argv, path), False)
 
 
 def test_toy_worlds_and_records_are_private():

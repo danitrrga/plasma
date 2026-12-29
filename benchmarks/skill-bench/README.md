@@ -91,7 +91,7 @@ decides by itself whether to use the skill (that is what triggering is worth); `
 isolated `claude -p` (own config dir: no user hooks, skills, CLAUDE.md, MCP or credentials file; it logs in with the long-lived token of
 `claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store (`~/.plasma/credentials/secrets.json`) and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
 a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap (your home, `/tmp` and `/run`,
-where the sockets of the system are (and, under WSL, `/mnt/wsl` and `/mnt/wslg`), are empty there, and only the work dir and the config dir can be written; the network is open). Without bubblewrap the run stops
+where the sockets of the system are (and, under WSL, `/mnt/wsl`, `/mnt/wslg` and the Windows drives at `/mnt/<letter>`), are empty there, and only the work dir and the config dir can be written; the network is open). Drives that a changed WSL setting mounts under another root are not covered. Without bubblewrap the run stops
 before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
 agent edited, so `run` grades inside the same sandbox, without the login token and the dropped variables: a check that needs a folder of
 your home does not find it there.
