@@ -82,7 +82,7 @@ def entries():
         if e["name"] in names:
             return [], "config/toolchain.json: \"skills\" lists %s twice" % e["name"]
         names.append(e["name"])
-        # one NOTICE.md a folder: a second pin would read another's line there and take nothing for its own
+        # one NOTICE.md a folder: a second pin would read the first's line there and take its folders for its own
         into = e.get("group", e["name"])
         if sysutil.canonical(into) in folders:
             return [], "config/toolchain.json: two \"skills\" entries copy into skills/%s" % into
@@ -100,25 +100,24 @@ def read_tree(base):
     return out
 
 
-def folder_line(e):
-    """The start of the line of a suite's NOTICE.md that names what the pin put in its group's folder."""
-    return "Folders of the pin %s: " % e["name"]
+FOLDERS = "Folders of the pin "  # starts the line of a suite's NOTICE.md that names what the pin put in its group's folder
 
 
 def render_notice(e, commit, licence, folders):
     """NOTICE.md: where the copy is from, that it is unchanged, a suite's folders, and the licence text of the archive. The first line
     is the form plasma lock reads (lockfile.notice)."""
     where = e["path"] or "the whole repository"
-    listed = "%s%s\n" % (folder_line(e), ", ".join(sorted(folders))) if "group" in e else ""
+    listed = "%s%s: %s\n" % (FOLDERS, e["name"], ", ".join(sorted(folders))) if "group" in e else ""
     return ("From %s at commit %s, %s.\n\nUnchanged: every file is byte-identical to that commit; this NOTICE.md is the only "
             "addition.\n%s\n%s" % (e["repo"], commit, where, listed, licence if "license_file" in e else "Licence: %s\n" % e["license"])).encode("utf-8")
 
 
-def recorded(e, notice):
-    """The folders the NOTICE.md on disk says this pin put in its group: none for no line, or another pin's."""
+def recorded(notice):
+    """The folders the NOTICE.md on disk says the pin put in its group, none for no line. Whatever name the line has: entries() refuses two
+    entries into one folder, so it is this pin's or that of the one it replaces."""
     for line in notice.decode("utf-8", "replace").splitlines()[3:4]:  # its own place, ahead of any licence text
-        if line.startswith(folder_line(e)):
-            return set(line[len(folder_line(e)):].split(", "))
+        if line.startswith(FOLDERS):
+            return set(line.partition(": ")[2].split(", "))
     return set()
 
 
@@ -211,12 +210,10 @@ def main(argv):
         dest = os.path.join(lib.STACK, "skills", *e.get("group", e["name"]).split("/"))
         have = read_tree(dest) if os.path.isdir(dest) else {}
         if "group" in e:
-            old = recorded(e, have.get("NOTICE.md", b""))
+            old = recorded(have.get("NOTICE.md", b""))
             known = {sysutil.canonical(t) for t in old}  # an upstream rename of case alone is still the pin's folder
-            # no NOTICE.md: the pin has put nothing here yet. One without a folder line is an earlier copy, whose folders are its own; the line of
-            # a pin renamed or replaced since is a record all the same
-            record = "NOTICE.md" not in have or any(x.startswith(b"Folders of the pin ") for x in have["NOTICE.md"].splitlines()[3:4])
-            taken = sorted(t for t in tops(want) - {"NOTICE.md"} if record
+            # no NOTICE.md: the pin has put nothing here yet. One without the folder line is an earlier copy, whose folders are its own
+            taken = sorted(t for t in tops(want) - {"NOTICE.md"} if (old or "NOTICE.md" not in have)
                            and sysutil.canonical(t) not in known and os.path.lexists(os.path.join(dest, t)))
             if taken:
                 print("! %s: skills/%s already holds %s, which this pin did not put there and the archive now names -- nothing written; "
