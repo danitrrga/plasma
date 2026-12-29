@@ -155,6 +155,11 @@ def _remember(**new):
     lib.write_json(os.path.join(lib.STATE, LEFT), dict(_memory(), **new))
 
 
+def _left(now, held):
+    """What plasma left on disk, {path: "mode sha" or None for a deletion}, less each file that holds something else by now."""
+    return {p: v for p, v in _memory().get("left", {}).items() if v == now.get(p, held.get(p)) != held.get(p)}
+
+
 def state():
     """(the stack's paths that are not saved, those that differ from HEAD and wait in the pull request, what each path read holds,
     what HEAD holds). A path is saved when what it holds is what HEAD or REF holds; one that REF changes and that is back as HEAD has
@@ -194,7 +199,9 @@ def around(a, run):
     try:
         if is_repo():
             unsaved, _, now, held = state()
-            left = _memory().get("left", {})
+            left = _left(now, held)
+            if left != _memory().get("left", {}) and lib.may_write()[0]:  # forgotten at once, or it would be matched again later
+                _remember(left=left)
             before = {p for p in unsaved if now.get(p) != held.get(p) and left.get(p, False) != now.get(p)}
             # A staged change is somebody's too, even when the file itself went back to HEAD's content.
             staged = _git("status", "--porcelain", "-z", "-uno", "--no-renames").split("\0")
@@ -244,7 +251,7 @@ def _save(a, lines, before, why):
             own = None
         written = {_key(p) for what, p in lines if what in WROTE} - {None}
         unsaved, _, now, held = state()
-        left, mine, theirs = dict(_memory().get("left", {})), [], []
+        left, mine, theirs = _left(now, held), [], []
         for path in unsaved:
             if path.endswith("/"):
                 continue
@@ -256,9 +263,9 @@ def _save(a, lines, before, why):
             # The last two: what an earlier save could not do, and what was undone while its pull request was open.
             elif wrote or path == own or left.get(path, False) == now.get(path) or now.get(path) == held.get(path):
                 mine.append(path)
-        # Remembered before it is saved, so a save that does not happen leaves it plasma's; forgotten once HEAD holds it.
-        left.update((p, now.get(p)) for p in mine if p not in before)
-        _remember(left={p: v for p, v in left.items() if v != held.get(p)})
+        # Remembered before it is saved, so a save that does not happen leaves it plasma's.
+        left.update((p, now.get(p)) for p in mine if now.get(p) != held.get(p))
+        _remember(left=left)
         if theirs:
             say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
         if mine:

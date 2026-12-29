@@ -779,6 +779,18 @@ with contextlib.redirect_stdout(out_):
 check("S8: named, not saved", (out_.getvalue().strip(), w.shows("master", "skills/x/SKILL.md"), git(w.stack, "ls-tree", "--name-only", "HEAD", "skills/x/SKILL.md")),
       ("! not saved: skills/x held unsaved changes before this command, so it is yours to commit", "x\n", "skills/x/SKILL.md"))
 
+# S5: what was remembered is forgotten once the file holds something else, so a later deletion by hand is the person's.
+w = World(files={"skills/s/SKILL.md": "s\n"})
+tools(leaks=False)
+run({"config/b.json": "9\n"}, ["skills/s/SKILL.md"])
+tools()
+put(w.stack, "skills/s/SKILL.md", "mine\n")
+git(w.stack, "commit", "-q", "-m", "by hand", "--", "skills/s/SKILL.md")
+run({"config/b.json": "2\n"})
+os.remove(os.path.join(w.stack, "skills", "s", "SKILL.md"))
+run({"config/a.json": "2\n"})
+check("S5: the deletion by hand is not committed", git(w.stack, "ls-tree", "-r", "--name-only", "HEAD", "skills"), "skills/s/SKILL.md")
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
