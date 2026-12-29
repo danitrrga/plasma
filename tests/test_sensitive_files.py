@@ -240,8 +240,9 @@ RUNS += [(B, c) for c in (
     "find . -type f ! \\( -path '*/node_modules/*' -o -name '.env*' \\) | xargs grep -n x",
     "find . \\( -name .git -o -name '.env*' -o -name dist \\) -prune -o -type f -print | xargs grep -n x",
     "find . -type f -not '(' -name x -o -name .env ')' -exec cat {} +", "find . \\! \\( -name .env \\) -exec cat {} +",
-    "find . ! \\( \\( -name x \\) -o -name .env \\) -exec cat {} +", "find . \\( -name .env \\) -prune -or -type f -exec cat {} +")]
+    "find . \\( -name .env \\) -prune -or -type f -exec cat {} +")]
 REFUSED += [(B, c) for c in (
+    "find . ! \\( \\( -name x \\) -o -name .env \\) -exec cat {} +",  # nested: only a group with none inside is left out, a refusal too many
     "find . ! \\( -name dist \\) \\( -name .env -o -name x \\) -exec cat {} +", "find . ! \\( -name dist \\) -name .env -exec cat {} +",
     "find . -name .env \\( -name dist \\) -exec cat {} +", "find . \\( -name .env \\) -prune -exec cat {} +")]
 # The session token is a login too, and a profile may stand before the key. Negative control, the hook that named the secret key only:
