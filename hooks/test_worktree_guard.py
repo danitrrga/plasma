@@ -391,6 +391,12 @@ WT_BLOCK = [
     # A quoted operator is an argument of the download: the output option after it counts.
     bash("curl -d ';' -o %s/x https://x" % MAIN) + ("outside this worktree",),
     bash("curl -d '|' -o %s/x https://x" % MAIN) + ("outside this worktree",),
+    # A wrapper's option that takes a value steps over it, and --split-string's value is the command.
+    bash("env -C apps -u A rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("env --chdir apps rm %s/AGENTS.md" % MAIN) + ("outside this worktree",),
+    bash("sudo -D apps tee %s/f" % MAIN) + ("outside this worktree",),
+    bash("env -S 'rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
+    bash("env --split-string='rm %s/AGENTS.md'" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -615,6 +621,8 @@ WT_ALLOW = [
     bash("cd -- %s && echo x > f" % WT),
     bash("cd - && echo x > f"),
     bash("curl -d ';' -o out https://x && curl -d '|' https://x | head -o %s/x" % MAIN),
+    bash("env -C apps -u A cat %s/AGENTS.md" % MAIN),
+    bash("env -S 'cat %s/AGENTS.md' && sudo -D apps tee f" % MAIN),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
@@ -1024,6 +1032,18 @@ def scaling_checks():
     return fails
 
 
+def import_checks():
+    """A call that reads no /tmp spelling loads no tempfile, which brings shutil, random and lzma with it on every call.
+    -S keeps a site hook of this machine from loading it first."""
+    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": J(WT, "x")}, "cwd": WT})
+    r = subprocess.run([sys.executable, "-S", "-X", "importtime", TOY_HOOK, "--project", "toy"], input=payload,
+                       capture_output=True, text=True, env=dict(os.environ, WORKTREE_GUARD_SCRATCH=SCRATCH))
+    loaded = re.findall(r"\| +([\w.]+)$", r.stderr, re.M)
+    if r.returncode or "json" not in loaded:
+        return ["the import check saw no run of the hook: rc=%s %s" % (r.returncode, r.stderr.strip()[-200:])]
+    return ["an allowed Write imports tempfile"] if "tempfile" in loaded else []
+
+
 # ------------------------------------------------------------------ the normalisers, as tables
 # canon() (every comparison of two paths), native() (every path before it is resolved) and prog() (every command name) are pure
 # functions, read here on every system with the Windows rules asked for by name (`windows=True`).
@@ -1187,6 +1207,7 @@ def main():
         with ThreadPoolExecutor(max_workers=8) as pool:
             fails = [f for f in pool.map(check, all_cases) if f]
         fails += scaling_checks()
+        fails += import_checks()
         with open(TOY_HOOK, encoding="utf-8") as fh:
             fails += normaliser_checks(load_hook(fh.read()))
         n_block = sum(1 for c in all_cases if c[0] == "block")
