@@ -72,11 +72,10 @@ The ids are those of the two private files named in `context.md`: `code-S1` stan
 2. code-S3.
 3. code-10 with code-S4.
 4. code-V3.
-5. code-V1 and code-V2 with code-1.
-6. code-S6, and code-S7 with code-11: one way to start git.
-7. code-S5: only when it takes a few lines; otherwise say so in the report.
+5. code-S6, and code-S7 with code-11: one way to start git.
+6. code-S5: only when it takes a few lines; otherwise say so in the report.
 
 Run `plasma lint --all` after each.
 
 ## Size
-Three engine files, seven small commits.
+Three engine files, six small commits.
