@@ -432,6 +432,32 @@ BASH_ALLOW += [
     'orca agent launch --agent claude --prompt x',
 ]
 
+# The command word stands behind a shell keyword: the write is the command's, and so is a look whether a file exists.
+BASH_BLOCK += [(c, HARNESS) for c in (
+    'if true; then rm .git/hooks/pre-commit; fi', '{ rm .git/hooks/pre-commit; }', '! rm .git/hooks/pre-commit',
+    'time rm .git/hooks/pre-commit', 'time -p rm .git/hooks/pre-commit', 'nohup rm .git/hooks/pre-commit',
+    'while true; do rm .git/hooks/pre-commit; done', 'until rm .git/hooks/pre-commit; do :; done',
+    'if rm .git/hooks/pre-commit; then :; fi', 'if false; then :; else rm .git/hooks/pre-commit; fi',
+    'if false; then :; elif rm .git/hooks/pre-commit; then :; fi', 'if true; then sed -i s/a/b/ .claude/settings.json; fi')]
+BASH_BLOCK += [
+    ('for f in a; do cp $f %s/config/plasma.json; done' % ST, "plasma's own folders"),
+    ('[ -f a ] && cp a %s/config/plasma.json' % ST, "plasma's own folders"),
+    ('ls a | while read f; do rm ~/.plasma/state/owned.json; done', "plasma's own folders"),
+    ('if true; then powershell -c ls; fi', "another shell"),
+    ('if cat .env; then :; fi', STORE),
+    ('while cat .env; do :; done', STORE),
+    ('for f in .env; do cat $f; done', STORE),
+    ('if true; then sudo ls .env.local; fi', STORE),
+]
+BASH_ALLOW += [
+    'for f in a; do cat $f; done', 'if [ -f .claude/settings.json ]; then cat .claude/settings.json; fi',
+    'for f in a b; do cp $f /tmp/x; done',
+    'if [ -f .env ]; then echo yes; fi', 'if test -f .env; then echo yes; fi', 'if true; then ls .env; fi',
+    'if ! test -f .env; then echo no; fi', 'until test -f .env; do sleep 1; done', 'while [ -f .env ]; do sleep 1; done',
+    'if false; then :; elif [ -f .env ]; then :; fi', '{ ls .env; }', 'time ls .env',
+    'if grep -q "\\.env" .gitignore; then echo y; fi',
+]
+
 # `plasma commit` is gone and the guard keeps no special case for it: its message is an ordinary word, so a store name in it is read
 # like any other. Red on the guard that skipped plasma's message values: "SHOULD BLOCK but rc=0: 'plasma commit -m \"rotate the
 # secrets.json handling\" docs/x.md'" (and the same for the `python3 bin/plasma` spelling).
@@ -709,6 +735,8 @@ KNOWN_GAPS = [
     'tee $(echo .claude/settings.json)',
     'ln -s $PWD /tmp/p && echo x > /tmp/p/.claude/hooks/guard_tool_use.py',
     'git checkout db48fdda -- .',
+    # K4: an interpreter's code is read behind -c and -e alone, not from a heredoc (reading it there would refuse a script that only reads).
+    "python3 - <<'E'\nopen('.claude/settings.json', 'w').write('x')\nE",
     # K1 on Windows: a path quoted in pieces is several words to the POSIX tokenizer (no PowerShell parser).
     "gc $env:APPDATA\\'GitHub CLI'\\hosts.yml",
 ]
@@ -2142,6 +2170,15 @@ def check(case):
             return "world agy %r Cwd %s workspaces %s: wanted rc=0, got rc=%s %r %s" % (cmd, run_in, wss, rc, out[0][:80], err.strip()[16:90])
     elif kind == "home-log":
         return home_log_row()
+    elif kind == "lazy-imports":
+        # -S: no site packages, whose start-up files may load either module by themselves. shlex shows the listing lists.
+        r = subprocess.run([sys.executable, "-S", "-X", "importtime", GUARD], input=json.dumps({"tool_name": "Bash",
+                           "tool_input": {"command": "git status"}, "cwd": REPO}).encode("utf-8"), capture_output=True,
+                           env=dict(os.environ, PLASMA_GUARD_LOG_DIR=LOGS, CLAUDE_PROJECT_DIR=REPO), timeout=20)
+        loaded = {line.rsplit("|", 1)[-1].strip() for line in r.stderr.decode("utf-8", "replace").splitlines() if line.startswith("import time:")}
+        early = sorted(loaded & {"tempfile", "importlib.util"})
+        if r.returncode != 0 or "shlex" not in loaded or early:
+            return "a call that names no path: rc=%s, loads %s among %d modules" % (r.returncode, early, len(loaded))
     elif kind == "bypass-env":
         # The core has no GUARD_BYPASS off switch inside a session (the project is the switch).
         rc, _ = run_tool("Bash", {"command": "cat .env"}, {"GUARD_BYPASS": "1"})
@@ -2186,7 +2223,7 @@ def main():
              + [("config",) + c for c in CONFIG_CASES] + [("load-crash",)]
              + [("home",) + c for c in HOME_CASES + ([] if HOME2_NOT_RUN else HOME2_CASES)] + [("home-log",)]
              + [("world",) + c for c in WORLD_CASES] + [("world-agy",) + c for c in AGY_WORLD_CASES]
-             + [("log-unwritable",), ("bypass-env",), ("alert-log",)])
+             + [("log-unwritable",), ("bypass-env",), ("alert-log",), ("lazy-imports",)])
     # test_guard_mutants.py only needs to know that a weakened guard fails at least one case,
     # so it sets GUARD_TEST_FAIL_FAST and the run stops at the first failure.
     fail_fast = os.environ.get("GUARD_TEST_FAIL_FAST") == "1"
