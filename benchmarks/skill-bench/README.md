@@ -67,7 +67,7 @@ tree is a `git archive` of it committed into a fresh repository, so the fix is n
 once in that tree, e.g. an install) and `checks`: `{id, cmd, before: "fail"|"pass", timeout?}`, each a shell command whose exit status is
 the verdict, `fail` for a check the fix turns green and `pass` for one that must stay green. `ideal/solution.patch` is the merged diff of
 the source files, `naive/solution.patch` an attempt that was rejected (optional), and `overlay/` holds hidden test files: it is copied over
-the tree after the agent has finished and before the checks run, so a regression test that came with the fix is neither in the ideal diff
+the tree after the agent has finished and before the checks run (a link the agent left there that leads out of the tree is removed first), so a regression test that came with the fix is neither in the ideal diff
 (a correct answer that did not add that very test would fail it) nor visible to the agent. `validate` proves the same things as for a
 curated task: every check gives its declared verdict at base, at least one fails, the ideal diff passes all of them, the naive one does not.
 
@@ -91,7 +91,9 @@ decides by itself whether to use the skill (that is what triggering is worth); `
 isolated `claude -p` (own config dir: no user hooks, skills, CLAUDE.md, MCP or credentials file; it logs in with the long-lived token of
 `claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
 a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap. Without bubblewrap the run stops
-before any job (exit 2); `--sandbox none` runs with no sandbox, on request only.
+before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
+agent edited, so `run` grades inside the same sandbox, without the login token and the dropped variables: a check that needs a folder of
+your home does not find it there.
 The measured agent runs with the token in its environment. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
 `[REDACTED: measurement token]`, but a file the agent writes into its work directory can hold it, and the run keeps those files as they are:
 treat a run directory as private and do not share one without checking it. Each job has a config dir of its own, and the child's
