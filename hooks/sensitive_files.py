@@ -50,6 +50,7 @@ INTERPRETER = re.compile(r"^(python[\d.]*|py|node|deno|bun|ruby|perl|php)$")
 # A word of perl's or ruby's switches: with `p` or `n` it loops over the files named, with `i` it changes them instead of printing.
 LOOPS = re.compile(r"-[acswWtTXl0-9]*[pn]")
 IN_PLACE = re.compile(r"-[acnpswWtTXl0-9]*i")
+CODE = re.compile(r"-[acnpswWtTXl0-9]*[eE]$")  # the word after it is code, not a file
 SHELLS = set("bash sh zsh dash powershell pwsh cmd wsl eval".split())
 KEYWORDS = set("then do else elif if while until ! {".split())  # a command stands behind one
 LOADERS = set("export local declare readonly".split())  # what they are given goes into the environment, and only `-p` prints it
@@ -179,7 +180,7 @@ def shown(cmd, cwd, windows=False, depth=0, held=()):
     text = re.sub(r"'[^'\n]*'|" + (r"(?:\$|(?<==)|(?<== ))\(([^()]*)\)" if windows else r"\$\(([^()]*)\)|(?<!\\)`([^`\n]*)`"), taken, text)
     piped = False  # names of sensitive files come to this stage's `xargs` through the pipe
     for words, into, bracket in stages(text):
-        words = words + [".env"] * piped
+        words = words + ["./.env"] * piped  # written as a path, so that yq does not take it for an expression
         piped = into == "xargs" and any(program(w) in ("find", "ls") for w in words) and listed(words, lambda w: sensitive(w, cwd))
         hit = stage(words, cwd, values, windows, depth)
         within = [shown(inner[int(n)], cwd, windows, depth + 1, held) for w in words for n in re.findall(r"__(\d+)__", w) if depth < 3 and int(n) < len(inner)]
@@ -242,7 +243,7 @@ def stage(words, cwd, values, windows, depth):
         return line
     if INTERPRETER.match(verb):
         loops = verb in ("perl", "ruby") and any(map(LOOPS.match, args)) and not any(map(IN_PLACE.match, args))
-        printed = args + reads if loops else args if "json.tool" in args else []
+        printed = [a for was, a in zip([""] + args, args) if a[:1] != "-" and not CODE.match(was)] + reads if loops else args if "json.tool" in args else []
         return next((a for a in printed if bad(a)), None) or opened(" ".join(args), cwd)
     if verb in SHELLS and depth < 3:
         inner = args[next((i + 1 for i, a in enumerate(args) if re.match(r"(-|//?)(\w*c|command)$", a, re.I)), 0):] if verb != "wsl" else [a for a in args if a not in ("-e", "--")]
@@ -262,7 +263,7 @@ def stage(words, cwd, values, windows, depth):
         if at is None:
             return None
         hit = listed(args[:at], bad)
-        run = [".env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
+        run = ["./.env" if hit and w == "{}" else w for w in args[at + 1:] if w != "+"]
         return stage(run, cwd, values, windows, depth) if run else None
     elif verb not in READERS:
         return None
@@ -293,7 +294,7 @@ def stage(words, cwd, values, windows, depth):
         elif a.startswith("-"):
             if re.match(r"-[a-zA-Z]*[%s]$" % VALUES.get(verb, "ABCmgtd" if search else "-"), a) or search and LONG_VALUES.match(a) or verb == "rg" and LONG_RG.match(a):
                 next(words, None)
-        elif pattern:
+        elif pattern or verb == "yq" and not re.search(r"\||(^|\s)\.(?!\.?/)", a) and bad(a):  # yq takes a file with no expression before it
             files.append(a)
         else:
             pattern = True
