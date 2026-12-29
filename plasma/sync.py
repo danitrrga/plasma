@@ -18,7 +18,7 @@ Targets written:
   <project>/.agents/skills/<name>  (links to the project's .claude/skills, for Codex)
   <project>/.gitignore  (the .codex/ and .agents/ lines, before either is written)
   ~/.claude/settings.json  (user-scope hooks and defaults)
-  ~/.codex/hooks.json  (the same hooks, for Codex, with codex_harness true; false takes plasma's out; $CODEX_HOME when set)
+  ~/.codex/hooks.json  (the same hooks, for Codex, with codex_harness true; false takes plasma's out; lib.CODEX_HOME's when not ~/.codex)
   data/memory-lite/<project>  (each project's claude-mem-lite store directory)
   ~/.claude/plugins/known_marketplaces.json  (one `claude plugin marketplace add` per listed plugin that Claude Code loads and the
     registry lacks, run in a temporary folder; a registration is never removed)
