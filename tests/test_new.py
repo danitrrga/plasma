@@ -657,12 +657,13 @@ def a_not_empty(w):
 
 
 def a_link(w):
-    """A link in the folder's place is refused, never written through."""
+    """A link in the folder's place, a Windows junction too, is refused, never written through.
+    Red on Windows with a junction: "link: refused -- exit 0"."""
     elsewhere = os.path.join(w.top, "elsewhere")
     os.makedirs(elsewhere)
     try:
-        os.symlink(elsewhere, w.project(), target_is_directory=True)
-    except (OSError, NotImplementedError) as e:
+        dirlink(w.project(), elsewhere)
+    except (OSError, NotImplementedError, subprocess.CalledProcessError) as e:
         NOT_RUN.append("a link as the project's folder (this account cannot make a link: %s)" % e)
         return
     code, out = w.plasma("project", "add", "myapp", "--template", "python", "--apply")
@@ -798,7 +799,7 @@ def a_shared_leads_out(w):
 # Each control breaks one line of the world's engine copy (plasma/new.py) and the case must then fail: a check that cannot fail proves nothing.
 CONTROLS = [
     ("not empty", a_not_empty, ("plasma/new.py", "        if os.listdir(target):", "        if False:")),
-    ("link", a_link, ("plasma/new.py", "    if os.path.islink(target):", "    if False:")),
+    ("link", a_link, ("plasma/new.py", "    if sysutil.canonical(os.path.realpath(target)) != sysutil.canonical(target):", "    if False:")),
     ("GIT_DIR", a_git_dir, ("plasma/new.py", "capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)\n    except FileNotFoundError:",
                            "capture_output=True, **lib.GIT_TEXT)\n    except FileNotFoundError:")),
     ("rollback", a_rollback, ("plasma/new.py", "                    complete = rollback(undo)\n                    raise", "                    complete = True\n                    raise")),
