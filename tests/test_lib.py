@@ -219,6 +219,17 @@ def project_type_cases(tmp):
             ("command_guard 1", {"command_guard": 1}, "command_guard is not a boolean"),
             ("command_guard null", {"command_guard": None}, "command_guard is not a boolean"),
             ("command_guard \"true\"", {"command_guard": "true"}, "command_guard is not a boolean"),
+            # Inside `hooks` and `permissions`: a wrong shape ended the sync in a traceback or read a rule letter by letter.
+            # Red before: "project_error(hooks.PreToolUse a string) = None, want 'hooks.PreToolUse is not a list of hook groups'".
+            ("hooks.PreToolUse a string", {"hooks": {"PreToolUse": "x"}}, "hooks.PreToolUse is not a list of hook groups"),
+            ("a hook group a string", {"hooks": {"Stop": ["x"]}}, "hooks.Stop is not a list of hook groups"),
+            ("a group's hooks a string", {"hooks": {"Stop": [{"hooks": "x"}]}}, "hooks.Stop is not a list of hook groups"),
+            ("permissions.allow a string", {"permissions": {"allow": "Bash(ls)"}}, "permissions.allow is not a list of strings"),
+            ("permissions.deny [5]", {"permissions": {"deny": [5]}}, "permissions.deny is not a list of strings"),
+            ("permissions.ask null", {"permissions": {"ask": None}}, "permissions.ask is not a list of strings"),
+            ("additionalDirectories a string", {"permissions": {"additionalDirectories": "/d"}},
+             "permissions.additionalDirectories is not a list of strings"),
+            ("permissions.defaultMode, a string key of Claude Code", {"permissions": {"defaultMode": "plan"}}, None),
             # `ui` marks a project with a user interface (its pointer block then says where a visual choice goes). Red before:
             # "project_error(ui \"yes\") = None, want 'ui is not a boolean'" (and 1, null).
             # memory_lite_store, read by plasma/memory.py, names another project's store. Red on 444f9ee:

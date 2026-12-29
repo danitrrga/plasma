@@ -259,6 +259,14 @@ RUNS += [(B, "aws configure get --profile dev region"), (B, "aws configure get d
 # every number for one: "FAIL Bash `K=$(grep KEY .env); echo $K 3000 >> out.txt` runs .env".
 RUNS += [(B, "K=$(grep KEY .env); echo $K 3000 >> out.txt")]
 REFUSED += [(B, "K=$(grep KEY .env); echo $K 2>> out.txt")]
+# A backtick at a line end continues a PowerShell command. Negative control, the hook that joined Bash's lines alone:
+# "FAIL PowerShell `Get-Content `\n  -Path .env` is refused None".
+REFUSED += [(P, "Get-Content `\n  -Path .env")]
+RUNS += [(P, "Get-Content `\n  -Path README.md")]
+# `$CODEX_HOME` has a default inside braces alone: without them what follows the name is part of the path. Negative control, the hook
+# that read one without braces: "FAIL Bash `cat "$CODEX_HOME-old/.env"` is refused None".
+REFUSED += [(B, "cat \"$CODEX_HOME-old/.env\"")]
+RUNS += [(B, "ls \"$CODEX_HOME\"")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
