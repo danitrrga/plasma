@@ -50,7 +50,7 @@ import tempfile
 import time
 import traceback
 
-from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, stacksave, swap, sysutil, toolchain, update, usage
+from plasma import adapters, completion, configure, launch, lib, lockfile, memory, owned, profiles, run, shim, skills, swap, sysutil, toolchain, update, usage
 from plasma import world as worlds
 from plasma import new as new_cmd
 
@@ -2063,7 +2063,7 @@ CHECKS = [
     # Its warning names the fix and its skip says why it did not run, so the row's fix is empty.
     ("orca leftovers", orca_leftovers_row, ""),
     # Its warning names what saves the files, so the row's fix is empty.
-    ("stack saved", stacksave.row, ""),
+    ("stack saved", lambda: _stacksave().row(), ""),
 ]
 
 # What `plasma sync NAME` (a dry-run) prints for a file its --apply would change: one
@@ -2878,6 +2878,33 @@ def _testgroup():
     return testgroup
 
 
+def _stacksave():
+    """plasma.stacksave, imported only when a command saves or for the doctor's row."""
+    from plasma import stacksave
+    return stacksave
+
+
+WRITERS = ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")  # the commands that write the stack
+
+
+def saves_stack(a):
+    """Whether this run of a command may write the stack and is the one to save it: a call that only looks is not, `sync` only as
+    `sync --apply NAME`, and no child of a command that saves (PLASMA_STACK_SAVE, set by plasma/stacksave.py)."""
+    if os.environ.get("PLASMA_STACK_SAVE"):
+        return False
+    if a.cmd == "sync":
+        return bool(a.apply and a.project)
+    if a.cmd == "config":
+        return not a.names
+    if a.cmd == "plugin":
+        return a.verb in ("add", "remove") or a.verb == "update" and a.apply
+    if a.cmd == "update":  # plain `update` moves without --apply; with a NAME or --all it only looks
+        return not (a.check or a.md or a.dry_run or (a.names or a.all) and not a.apply)
+    if a.cmd in ("skills", "lock", "import", "project"):
+        return a.apply
+    return a.cmd in WRITERS  # `new` asks in a terminal and then writes without --apply, `init` has none
+
+
 # `sync` and `uninstall` take the project as the argument NAME, as doctor and metrics do.
 PROJECT_ARGUMENT = ("sync", "uninstall")
 
@@ -2908,8 +2935,8 @@ def main(argv=None):
             a.cmd, a.cmd, "'plasma sync --all'" if a.cmd == "sync" else "'plasma uninstall --integration N' (or no argument for everything)"),
             file=sys.stderr)
         return 2
-    if stacksave.saves(a):  # the one place: what a command writes into the stack ends up in git
-        return stacksave.around(a, lambda: a.fn(a))
+    if saves_stack(a):  # the one place: what a command writes into the stack ends up in git
+        return _stacksave().around(a, lambda: a.fn(a))
     return a.fn(a)
 
 

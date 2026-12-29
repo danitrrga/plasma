@@ -379,13 +379,16 @@ def ns(cmd, **kw):
     return argparse.Namespace(cmd=cmd, **kw)
 
 
-check("the commands that save", [stacksave.saves(ns(c)) for c in ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")],
-      [True] * 9)
-check("sync saves only as sync --apply NAME", [stacksave.saves(ns("sync", apply=x, project=p)) for x, p in ((True, "a"), (False, "a"), (True, None))],
-      [True, False, False])
-check("session-start and doctor never save", [stacksave.saves(ns(c)) for c in ("session-start", "doctor")], [False, False])
+def writing(cmd):
+    return ns(cmd, names=[], verb="add", apply=True, check=False, md=False, dry_run=False, all=False, project="a")
+
+
+check("the commands that save", [cli.saves_stack(writing(c)) for c in cli.WRITERS + ("sync",)], [True] * 10)
+check("sync saves only as sync --apply NAME", [cli.saves_stack(ns("sync", apply=x, project=p)) for x, p in ((False, "a"), (True, None))],
+      [False, False])
+check("session-start and doctor never save", [cli.saves_stack(ns(c)) for c in ("session-start", "doctor")], [False, False])
 os.environ["PLASMA_STACK_SAVE"] = "1"
-check("a child never saves", stacksave.saves(ns("config")), False)
+check("a child never saves", cli.saves_stack(writing("config")), False)
 del os.environ["PLASMA_STACK_SAVE"]
 
 # through main(): an import is saved, its dry-run is not; the write log of a caller still gets every line
@@ -434,7 +437,7 @@ check("doctor: files not saved", row(), ("WARN", "stack saved",
 os.environ["PLASMA_STACK_SAVE"] = "1"
 check("doctor inside a command that saves", row()[:2], ("SKIP", "stack saved"))
 del os.environ["PLASMA_STACK_SAVE"]
-check("doctor: the row is registered", [c for n, c, _ in cli.CHECKS if n == "stack saved"], [stacksave.row])
+check("doctor: the row is registered", [c().name for n, c, _ in cli.CHECKS if n == "stack saved"], ["stack saved"])
 
 # ---- what a save leaves on disk is remembered (review F5, F1, F6) ----
 ORIGINAL = "1\n2\n3\n4\n5\n"
@@ -799,6 +802,18 @@ check("S4: another save holds the lock", (code, out, w.shows("master", "config/b
       (3, "! not saved: config/b.json: another plasma command is saving the stack", "b\n"))
 code, out = run({"config/a.json": "2\n"})
 check("S4: and it is remembered", out, "saved  config/a.json, config/b.json (committed and pushed)")
+
+# S7: calls that only look do not save, and the module is not imported for them.
+saves = cli.saves_stack
+looks = (ns("config", names=True), ns("plugin", verb="list", apply=False), ns("plugin", verb="update", apply=False),
+         ns("update", check=True, md=False, dry_run=False, apply=False, names=[], all=False),
+         ns("update", check=False, md=False, dry_run=True, apply=False, names=[], all=False),
+         ns("update", check=False, md=False, dry_run=False, apply=False, names=["plasma"], all=False),
+         ns("skills", apply=False), ns("lock", apply=False), ns("import", apply=False), ns("project", apply=False))
+check("S7: calls that only look", [saves(a) for a in looks], [False] * len(looks))
+check("S7: cli does not import the module by itself", subprocess.run(
+    [sys.executable, "-c", "import sys; sys.path.insert(0, %r); from plasma import cli; print('plasma.stacksave' in sys.modules)" % sandbox.PLASMA],
+    capture_output=True, text=True).stdout.strip(), "False")
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))

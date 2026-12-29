@@ -19,7 +19,6 @@ from . import lib, stack_io, sysutil
 
 CHILD = "PLASMA_STACK_SAVE"  # set while a command that saves runs: its children never save
 REF = "refs/plasma/saved"
-WRITERS = ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")
 WROTE = ("wrote", "unlink", "link", "chmod")  # lib.record's words for a file that changed; `mkdir` alone changes none
 REGISTRY = "config/mcp-registry.json"
 LEFT = "stack-left.json"  # in plasma's state folder
@@ -31,15 +30,6 @@ GITLEAKS = "gitleaks@8.30.1"  # githooks/gitleaks.sh's
 
 class Unsaved(Exception):
     """Why nothing was saved, in words for the person."""
-
-
-def saves(a):
-    """Whether this command writes the stack and is the one to save it: `sync` only as `sync --apply NAME`."""
-    if os.environ.get(CHILD):
-        return False
-    if a.cmd == "sync":
-        return bool(a.apply and a.project)
-    return a.cmd in WRITERS
 
 
 def _run(args, cwd, data=b"", **env):
