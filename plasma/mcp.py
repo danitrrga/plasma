@@ -606,7 +606,7 @@ def write_codex_project_mcp(ctx, prof, sel, registry, secrets, errors):
                               % (name, type(regdef).__name__))
             continue
         d = resolved_server(name, regdef, secrets, [] if held else errors)  # held: none is missing from the store
-        if d.get("headers"):
+        if regdef.get("headers"):  # the entry's: held, the resolved ones are none
             skipped.append(name)
             continue
         old_srv = old_servers.get(name) if isinstance(old_servers.get(name), dict) else {}

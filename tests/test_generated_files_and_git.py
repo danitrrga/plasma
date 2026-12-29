@@ -25,6 +25,8 @@ and, for a .bak git tracks, before the command named it, 6 of 152:
 and, for a .bak the sync removed on the word of its claim, 8 of 156:
   a .bak of an earlier sync: named and still there -- there False, '.bak, the copy an earlier sync kept, is removed'
   a .bak without a value: there byte for byte -- it holds None
+and, for a server that authenticates by a header, 1 of 158:
+  a header server, config.toml tracked: Codex skips it by name -- written True, "codex mcp -> ... (3 servers) (updated)"
 """
 import contextlib
 import io
@@ -353,6 +355,23 @@ code, out = run(cfg)  # the files are clean now, the two .bak are not
 for rel in (CLAUDE, AGY):
     check("only the .bak holds the value, %s: the line says to replace it" % rel,
           any("replaced at its source" in l for l in said(out, rel)), "lines %r" % said(out, rel))
+
+# 8. Codex takes no header, so a server that authenticates by one is skipped by name, also where the values stay out and its
+# headers resolve to none.
+proj, cfg = project("header")
+seed(os.path.join(cfg, "mcp-registry.json"), json.dumps({"servers": dict(REGISTRY["servers"], **{
+    "header-server": {"type": "http", "url": "http://192.0.2.1/mcp", "headers": {"x-api-key": "${TOY_KEY}"}}})}))
+with open(os.path.join(cfg, "projects", "toy.claude.json"), encoding="utf-8") as fh:
+    doc = json.load(fh)
+seed(os.path.join(cfg, "projects", "toy.claude.json"), json.dumps(dict(doc, servers=doc["servers"] + ["header-server"])))
+for label in ("ignored", "tracked"):
+    if label == "tracked":
+        git(proj, "add", "-f", CODEX)
+    code, out = run(cfg)
+    check("a header server, config.toml %s: Codex skips it by name" % label,
+          '[mcp_servers."header-server"]' not in (text_of(proj, CODEX) or "") and "skipped ['header-server']" in out,
+          "written %s, lines %r" % ('[mcp_servers."header-server"]' in (text_of(proj, CODEX) or ""),
+                                    [l for l in out.splitlines() if "codex mcp" in l]))
 
 sandbox.cleanup(bool(failures))
 if failures:
