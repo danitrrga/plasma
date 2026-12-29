@@ -890,8 +890,10 @@ def age_cases(tmp):
     code, out, _ = w.run("update", "node", "--apply", **between)
     want("an older version that is old enough: (exit, row, pin)", (code, said(out, "node"), json.loads(w.read(w.manifest))["tools"][0]["version"]),
          (0, "node 26.0.0 -> 26.1.0 latest (" + came % ("26.2.0", today, tomorrow) + ")", "26.1.0"))
-    # nothing is old enough (mise prints nothing), or only what is older than the pin: held, never a downgrade and never "newer than upstream"
-    for given in ("", "25.0.0"):
+    # nothing is old enough (mise prints nothing), or only what is older than the pin or newer than the newest (another release line):
+    # held, never a downgrade, never past what upstream calls latest. Seen failing: "old enough is '27.0.0': (exit, row) = (0, 'node
+    # 26.0.0 -> 27.0.0 latest (26.1.0 was released <day>, may come <day>)'), want (0, 'node skipped, held at 26.0.0: ...')"
+    for given in ("", "25.0.0", "27.0.0"):
         w = World(tmp, "nothing")
         code, out, _ = w.run("update", "node", FAKE_OLD_ENOUGH=json.dumps({"node": given}),
                              FAKE_DATES=json.dumps({"node": {"26.1.0": "%sT00:00:00" % today}}))  # java: no zone
