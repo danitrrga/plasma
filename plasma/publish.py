@@ -71,6 +71,8 @@ SITE_LOCK = "apps/webpage/pnpm-lock.yaml"
 SITE_DIGESTS = {"b3da2e21fcc5bd5e29f104d1d5095d887a836a26b523617fbea3f6c09b485bc2"}
 LOCK_DIGEST_RE = re.compile(r"integrity: (sha512-[A-Za-z0-9+/]{86}==)")
 SAMPLE_DATE = "-".join(("2000", "01", "31"))  # joined, so this line holds no date
+# The labels of published text that is no file: there is no name to read.
+NOT_FILES = ("(message)", "(issue)")
 # The one home name that is documentation, not a person.
 HOME_OK = {"user"}
 # example.com and example.org are IANA documentation names (RFC 2606); example.test sits under the .test TLD that RFC 6761 reserves
@@ -227,7 +229,8 @@ def load_deny(root):
 
 
 def scan(path, data, deny, docs=False):
-    """[(line or 0, rule, text)] for one file's bytes. LICENSE is exempt from the private list: it
+    """[(line or 0, rule, text)] for one file's bytes and its path, which is published too: the private list and the token shapes
+    read the path, as line 0; the public rules do not, since a pnpm patch name has the shape of an address. LICENSE is exempt from the private list: it
     must name a holder. A file under DATED_DATA, or any file with `docs` (the docs branch's mode and an issue's: their
     text holds dates), is exempt from its date patterns only. Bytes with a NUL are read as UTF-16 in both byte orders
     (Windows PowerShell 5.1 writes it with `>`), and as UTF-8 without the NULs: what is read the wrong way, as a binary file is, gives
@@ -242,12 +245,14 @@ def scan(path, data, deny, docs=False):
         private = [(n, pat) for n, pat in private if not pat.search(SAMPLE_DATE)]
     texts = [data.replace(b"\0", b"").decode("utf-8", "replace")]
     texts += [data.decode(enc, "replace") for enc in ("utf-16-le", "utf-16-be") if b"\0" in data]
-    for n, line in (numbered for text in texts for numbered in enumerate(text.splitlines(), 1)):
+    lines = [] if path in NOT_FILES else [(0, path)]
+    lines += [numbered for text in texts for numbered in enumerate(text.splitlines(), 1)]
+    for n, line in lines:
         for kind, pat in TOKEN_RES.items():
             line, found = pat.subn(" ", line)
             if found:
                 out.append((n, kind, "(the value is not shown)"))
-        for rule, text in public_hits(SITE_SAMPLE_RE.sub(" ", line) if path.startswith(SITE_DOCS) else line):
+        for rule, text in public_hits(SITE_SAMPLE_RE.sub(" ", line) if path.startswith(SITE_DOCS) else line) if n else ():
             out.append((n, rule, text))
         checked = ALLOW_RE.sub(" ", line) if private else line
         if path == SITE_DATES_PAGE:
@@ -458,6 +463,8 @@ def cmd_lint(a):
                 if key:
                     cache[key] = found
             label = (tag + ":" if tag else "") + path
+            for pat in TOKEN_RES.values():  # a token in a name is printed no more than one in a line
+                label = pat.sub("***", label)
             for n, rule, text in found:
                 hits.append("FAIL %s%s [%s] %s" % (label, ":%d" % n if n else "", rule, text[:80]))
                 bad_files.add(label)
