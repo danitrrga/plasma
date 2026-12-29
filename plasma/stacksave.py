@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import guard, lib, stack_io, sysutil
+from . import lib, stack_io, sysutil
 
 CHILD = "PLASMA_STACK_SAVE"  # set while a command that saves runs: its children never save
 REF = "refs/plasma/saved"
@@ -82,6 +82,15 @@ def _rev(name):
 
 def is_repo():
     return os.path.exists(os.path.join(lib.STACK, ".git"))
+
+
+def _protected():
+    """Whether the stack's committed settings say that GitHub refuses a push to its default branch."""
+    r = _try("show", "HEAD:.claude/plasma-project.json")
+    try:
+        return r.returncode == 0 and json.loads(r.stdout).get("default_branch_protected") is True
+    except (ValueError, AttributeError):
+        return False
 
 
 def _tree(rev):
@@ -153,7 +162,7 @@ def state():
     folder that is its own git repository: nothing in it is ever saved."""
     listed = [e[3:] for e in _git("status", "--porcelain", "-z", "-uall", "--no-renames").split("\0") if e]
     paths, nested = [p for p in listed if not p.endswith("/")], [p for p in listed if p.endswith("/")]
-    head, kept = _rev("HEAD"), _waiting() if guard._plugin_flag(lib.STACK) else {}  # unprotected, REF only marks what is ours to push
+    head, kept = _rev("HEAD"), _waiting() if _protected() else {}  # unprotected, REF only marks what is ours to push
     paths = sorted(set(paths) | set(kept))
     if not paths:
         return nested, [], {}, {}
@@ -365,7 +374,7 @@ def _commit(cmd, paths, say):
     if any(os.path.exists(os.path.join(gitdir, n)) for n in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")):
         raise Unsaved("a merge or a rebase is in progress in the stack")
     remote, theirs = (os.fsdecode(_try("config", "branch.%s.%s" % (branch, k)).stdout).strip() for k in ("remote", "merge"))
-    if guard._plugin_flag(lib.STACK):
+    if _protected():
         return _pull_request(branch, remote or "origin", paths, cmd, say)
     frozen, head, upstream = _scan(paths, say), _rev("HEAD"), _rev("@{u}")
     if not frozen:

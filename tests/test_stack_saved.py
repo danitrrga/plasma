@@ -31,7 +31,7 @@ os.environ.update(sandbox.GIT_ENV)
 os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.test", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.test")
 sys.argv = sys.argv[:1]
 sys.path.insert(0, sandbox.PLASMA)
-from plasma import cli, lib, stacksave, update  # noqa: E402
+from plasma import cli, lib, stacksave, sysutil, update  # noqa: E402
 
 sandbox.assert_toy_homes(lib, HOME)
 lib.may_write = lambda: (True, "")  # this checkout is not the toy machine's installed one
@@ -68,8 +68,11 @@ with open(PRS) as f:
     doc = json.load(f)
 def opt(name):
     return a[a.index(name) + 1]
-if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") == "url,state":
-    print(json.dumps([{"url": p["url"], "state": p["state"]} for p in doc["prs"] if p["head"] == opt("--head")]))
+if doc.get("fail") == a[1]:
+    sys.exit("gh: HTTP 403: rate limit")
+if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") in ("url,state", "url,state,mergeCommit"):
+    fields = opt("--json").split(",")
+    print(json.dumps([{k: p.get(k) for k in fields} for p in doc["prs"] if p["head"] == opt("--head")]))
 elif a[:2] == ["pr", "create"] and all(x in a for x in ("--base", "--head", "--title", "--body")):
     url = "https://github.example.test/o/stack/pull/%%d" %% (len(doc["prs"]) + 1)
     doc["prs"].append({"url": url, "state": "OPEN", "head": opt("--head"), "base": opt("--base")})
@@ -186,11 +189,12 @@ class World:
         else:
             git(self.other, "merge", "-q", "--no-ff", "-m", "merged", "origin/" + branch)
         git(self.other, "push", "-q")
+        oid = git(self.other, "rev-parse", "HEAD")
         with open(PRS) as f:
             doc = json.load(f)
         for p in doc["prs"]:
             if p["state"] == "OPEN":
-                p["state"] = "MERGED"
+                p["state"], p["mergeCommit"] = "MERGED", {"oid": oid}
         with open(PRS, "w") as f:
             json.dump(doc, f)
 
@@ -742,6 +746,18 @@ git(w.stack, "restore", "--source=HEAD", "--worktree", "config/a.json")
 code, out = run({"config/a.json": "plasma's\n"})
 check("F7: their staged change stays", (git(w.stack, "show", ":config/a.json"), out),
       ("staged by hand", "! not saved: config/a.json held unsaved changes before this command, so it is yours to commit"))
+
+# review 3, S1: a GIT_DIR a hook left behind does not make a protected stack read as unprotected.
+w = World(protected=True)
+elsewhere = os.path.join(TOY, "elsewhere")
+os.makedirs(elsewhere)
+git(elsewhere, "init", "-q")
+git(elsewhere, "commit", "-q", "--allow-empty", "-m", "x")
+before = w.head()
+os.environ["GIT_DIR"] = os.path.join(elsewhere, ".git")
+code, out = run({"config/b.json": "2\n"})
+del os.environ["GIT_DIR"]
+check("S1: protected under a foreign GIT_DIR", (w.head() == before, "in pull request" in out), (True, True))
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))
