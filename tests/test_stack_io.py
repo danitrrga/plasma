@@ -411,6 +411,30 @@ def secrets_world():
         check("%s is taken (control)" % label, code == 0 and json.loads(read(stack, "config/mcp-registry.json") or "{}").get("servers", {}).get("fine") == definition, (code, out))
 
 
+def broken_stack_world():
+    """An import writes the stack's mcp-registry.json and imports.json back whole, so one it cannot read, or of another shape, refuses
+    before anything is copied or written: exit 1, the file named, every file of the stack keeps its bytes.
+    Red on ffd37099: "FAIL a registry with a trailing comma: refused, exit 1, naming the file -- (0, 'added: skills/web/defuddle/SKILL.md
+    ... added: servers.exa ...')" and "FAIL a registry with a trailing comma: every file of the stack keeps its bytes -- ..."."""
+    src = make_source("src-broken")
+    for i, (label, name, text) in enumerate((
+            ("a registry with a trailing comma", "mcp-registry.json", '{"servers": {"mine": {"command": "x"}},}\n'),
+            ("a registry with a merge marker", "mcp-registry.json", '<<<<<<< HEAD\n{"servers": {}}\n'),
+            ("a registry whose servers is a list", "mcp-registry.json", '{"servers": []}\n'),
+            ("an imports.json that does not parse", "imports.json", "{\n"),
+            ("an imports.json that is a list", "imports.json", "[]\n"),
+            ("an imports.json whose imports is a list", "imports.json", '{"imports": []}\n'))):
+        stack = fresh_stack("plasma-broken-%d" % i)
+        put(stack, "config/" + name, text)
+        before = digest(stack, "")
+        try:
+            code, out = plasma("import", src, "--group", "web", "--server", "exa", "--apply")
+        except Exception as e:  # a traceback is a FAIL line of this case, not the end of the suite
+            code, out = "traceback", repr(e)
+        check("%s: refused, exit 1, naming the file" % label, code == 1 and name in out and "nothing imported" in out, (code, out))
+        check("%s: every file of the stack keeps its bytes" % label, digest(stack, "") == before, digest(stack, ""))
+
+
 def no_literal_world():
     """No token-shaped literal sits in this file: SK and GH are built at run time (see their comment).
     Red on d3602fc7 (29 literals in the file, 27 of one token form and 2 of the other): "FAIL no secret-shaped literal sits in this file --
@@ -553,6 +577,7 @@ def main():
     junction_world()
     source_world()
     secrets_world()
+    broken_stack_world()
     no_literal_world()
 
     sandbox.cleanup(failed=bool(failures))
