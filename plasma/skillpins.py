@@ -146,15 +146,6 @@ def tops(want):
     return {rel.split(os.sep)[0] for rel in want}
 
 
-def paths():
-    """What the pins put in the stack, relative to it: the folder of each skill, and of a suite's group only the pin's own."""
-    out = []
-    for e in entries()[0]:
-        dest = "skills/" + e.get("group", e["name"])
-        out += ["%s/%s" % (dest, top) for top in sorted(tops(plan(e)[0] or ()))] if "group" in e else [dest]
-    return out
-
-
 def write(dest, want, have, modes):
     for rel, data in want.items():
         if have.get(rel) != data:

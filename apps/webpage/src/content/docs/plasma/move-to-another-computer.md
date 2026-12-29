@@ -114,7 +114,7 @@ A missing secret in a project file's `env` field behaves differently: the sync f
 
 ## Keep both computers in sync
 
-After editing `~/stack` or running `plasma config --apply`, `plasma project add --apply`, `plasma plugin add`, or `plasma update`, commit and push `~/stack`. Update plugins on one computer only.
+`plasma config --apply`, `plasma project add --apply`, `plasma plugin add` and `plasma update` save what they write into `~/stack` in git. After a hand edit, run `plasma sync --apply NAME` for a project file, or commit and push `~/stack` yourself. Update plugins on one computer only.
 
 The first two commands below contact your remote and download any newly pinned tools or plugins. On the other computer, run them in order:
 

@@ -2082,6 +2082,8 @@ CHECKS = [
     ("git hooks", lambda: _publish().git_hooks_row(), ""),
     # Its warning names the fix and its skip says why it did not run, so the row's fix is empty.
     ("orca leftovers", orca_leftovers_row, ""),
+    # Its warning names what saves the files, so the row's fix is empty.
+    ("stack saved", lambda: _stacksave().row(), ""),
 ]
 
 # What `plasma sync NAME` (a dry-run) prints for a file its --apply would change: one
@@ -2714,7 +2716,8 @@ def stack_ignore_gaps(example):
     except OSError as e:  # a dangling link or a folder named .gitignore in a cloned stack: every line is then lacking
         print("!      the stack's .gitignore cannot be read (%s) -- init does not know what it ignores" % type(e).__name__)
         have = set()
-    return [l for l in example.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have]
+    # `__pycache__/` holds no secret, and this list is what init warns about before a first push.
+    return [l for l in example.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have | {"__pycache__/"}]
 
 
 def init_write(integrations):
@@ -2899,6 +2902,33 @@ def _testgroup():
     return testgroup
 
 
+def _stacksave():
+    """plasma.stacksave, imported only when a command saves or for the doctor's row."""
+    from plasma import stacksave
+    return stacksave
+
+
+WRITERS = ("update", "config", "project", "new", "plugin", "lock", "import", "init", "skills")  # the commands that write the stack
+
+
+def saves_stack(a):
+    """Whether this run of a command may write the stack and is the one to save it: a call that only looks is not, `sync` only as
+    `sync --apply NAME`, and no child of a command that saves (PLASMA_STACK_SAVE, set by plasma/stacksave.py)."""
+    if os.environ.get("PLASMA_STACK_SAVE"):
+        return False
+    if a.cmd == "sync":
+        return bool(a.apply and a.project)
+    if a.cmd == "config":
+        return not a.names
+    if a.cmd == "plugin":
+        return a.verb in ("add", "remove") or a.verb == "update" and a.apply
+    if a.cmd == "update":  # plain `update` moves without --apply; with a NAME or --all it only looks
+        return not (a.check or a.md or a.dry_run or (a.names or a.all) and not a.apply)
+    if a.cmd in ("skills", "lock", "import", "project"):
+        return a.apply
+    return a.cmd in WRITERS  # `new` asks in a terminal and then writes without --apply, `init` has none
+
+
 # `sync` and `uninstall` take the project as the argument NAME, as doctor and metrics do.
 PROJECT_ARGUMENT = ("sync", "uninstall")
 
@@ -2929,6 +2959,8 @@ def main(argv=None):
             a.cmd, a.cmd, "'plasma sync --all'" if a.cmd == "sync" else "'plasma uninstall --integration N' (or no argument for everything)"),
             file=sys.stderr)
         return 2
+    if saves_stack(a):  # the one place: what a command writes into the stack ends up in git
+        return _stacksave().around(a, lambda: a.fn(a))
     return a.fn(a)
 
 

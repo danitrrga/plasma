@@ -7,3 +7,4 @@ credentials/
 client_secret_*.json
 *googleusercontent.com.json
 *.bak
+__pycache__/
