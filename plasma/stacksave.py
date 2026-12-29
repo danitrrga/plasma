@@ -25,6 +25,7 @@ LEFT = "stack-left.json"  # in plasma's state folder
 SHOWN = 5
 TIMEOUT = 60
 LOCK_WAIT = 60  # for another command's save to end
+MERGED = "its pull request is merged: run `plasma update`, the next save takes this along"
 GITLEAKS = "gitleaks@8.30.1"  # githooks/gitleaks.sh's
 
 
@@ -241,12 +242,18 @@ def _save(a, lines, before, why):
         if own and a.project not in lib.projects([]):
             own = None
         written = {_key(p) for what, p in lines if what in WROTE} - {None}
-        with contextlib.ExitStack() as locked:  # one save at a time; without the lock the files are only remembered
-            busy = None
+        with contextlib.ExitStack() as locked:  # one save at a time
+            refusal = settled = None  # why nothing can be saved now: the files are then only remembered
             try:
                 locked.enter_context(sysutil.lock(os.path.join(lib.STATE, "stack-save.lock"), LOCK_WAIT))
+                branch, remote, upstream = _where()
+                if _protected():  # settled first: it decides what counts as saved
+                    remote = remote or "origin"
+                    settled = _settle(branch, remote)
             except TimeoutError:
-                busy = "another plasma command is saving the stack"
+                refusal = "another plasma command is saving the stack"
+            except Unsaved as e:
+                refusal = str(e)
             unsaved, _, now, held = state()
             left, mine, theirs = _left(now, held), [], []
             for path in unsaved:
@@ -266,9 +273,14 @@ def _save(a, lines, before, why):
             if theirs:
                 say("! not saved: %s held unsaved changes before this command, so it is yours to commit" % _names(theirs))
             if mine:
-                if busy:
-                    raise Unsaved("%s: %s" % (_names(mine), busy))
-                line = _commit(a.cmd, mine, say)
+                if refusal:
+                    if refusal == MERGED and any(now.get(p) == held.get(p) for p in mine):  # the update brings the merged content back
+                        refusal += "; make again what you undid"
+                    raise Unsaved("%s: %s" % (_names(mine), refusal))
+                if settled:
+                    line = _pull_request(a.cmd, remote, settled, mine, say)
+                else:
+                    line = _commit(a.cmd, branch, remote, upstream, mine, say)
                 if line:  # None: every file was refused, each in a line of its own
                     say(line, flush=True)
     except Unsaved as e:
@@ -389,8 +401,8 @@ def _commit_of(parent, frozen, message):
     return _git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", message).strip()
 
 
-def _commit(cmd, paths, say):
-    """Saves `paths`; the line that says where."""
+def _where():
+    """(branch, remote, the branch it follows) of the stack, when it stands where a commit can be made."""
     r = _try("symbolic-ref", "-q", "--short", "HEAD")
     if r.returncode:
         raise Unsaved("the stack is on a detached HEAD")
@@ -399,8 +411,46 @@ def _commit(cmd, paths, say):
     if any(os.path.exists(os.path.join(gitdir, n)) for n in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")):
         raise Unsaved("a merge or a rebase is in progress in the stack")
     remote, theirs = (os.fsdecode(_try("config", "branch.%s.%s" % (branch, k)).stdout).strip() for k in ("remote", "merge"))
-    if _protected():
-        return _pull_request(branch, remote or "origin", paths, cmd, say)
+    return branch, remote, theirs
+
+
+def _settle(branch, remote):
+    """A protected stack, before what is unsaved is read: REF stays only while its pull request is open and the branch on the remote is
+    where plasma left it. Returns (gh, the remote's default branch, that pull request or None)."""
+    r = _try("symbolic-ref", "-q", "refs/remotes/%s/HEAD" % remote)
+    default = os.fsdecode(r.stdout).strip().split("/", 3)[-1] if r.returncode == 0 else None
+    if not default:
+        m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
+        if not m:
+            raise Unsaved("cannot tell the default branch of %s" % remote)
+        default = m[1]
+    if branch != default:
+        raise Unsaved("the stack is on %s, not on its default branch %s" % (branch, default))
+    upstream = _rev("@{u}") or _rev("refs/remotes/%s/%s" % (remote, default))
+    if not upstream or _git("rev-list", upstream + "..HEAD"):
+        raise Unsaved("the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first")
+    gh = sysutil.which("gh")
+    if not gh:  # nothing is pushed without a pull request to show for it
+        raise Unsaved("gh is not on PATH, and a protected stack is saved by a pull request")
+    ref, name, opened = _rev(REF), _memory().get("branch"), None
+    if ref and name:
+        r = _run([gh, "pr", "list", "--head", name, "--state", "all", "--json", "url,state,mergeCommit"], lib.STACK)
+        if r.returncode:
+            raise Unsaved("gh said %s" % _said(r))
+        prs = json.loads(r.stdout or b"[]")
+        there = (_git("ls-remote", remote, "refs/heads/" + name).split() or [None])[0]
+        opened = next((p["url"] for p in prs if p["state"] == "OPEN" and there == ref), None)
+        # Built on a HEAD that lacks them, the next pull request could silently undo what the merged one changed.
+        if not opened and any(p["state"] == "MERGED" and _try("merge-base", "--is-ancestor", p["mergeCommit"]["oid"], "HEAD").returncode
+                              for p in prs):
+            raise Unsaved(MERGED)
+    if ref and not opened:  # merged and pulled, closed, or the branch is not where plasma left it: as if there had been none
+        _git("update-ref", "-d", REF)
+    return gh, default, opened
+
+
+def _commit(cmd, branch, remote, theirs, paths, say):
+    """Saves `paths` on the unprotected stack's branch; the line that says so."""
     frozen, head, upstream = _scan(paths, say), _rev("HEAD"), _rev("@{u}")
     if not frozen:
         return None
@@ -423,70 +473,29 @@ def _commit(cmd, paths, say):
     return done + (", not pushed: %s)" % _said(r) if r.returncode else " and pushed)")
 
 
-def _pull_request(branch, remote, paths, cmd, say):
+def _pull_request(cmd, remote, settled, paths, say):
     """The protected stack: a commit on a branch of its own and a pull request for it, with the checkout left as it is. The parent is
     the local HEAD, never the upstream's newest, which the files on disk are not based on: committing them on it would silently
     undo what it changed. While the pull request is open the parent is its last commit (REF). No push is forced."""
-    r = _try("symbolic-ref", "-q", "refs/remotes/%s/HEAD" % remote)
-    default = os.fsdecode(r.stdout).strip().split("/", 3)[-1] if r.returncode == 0 else None
-    if not default:
-        m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", _git("ls-remote", "--symref", remote, "HEAD"), re.M)
-        if not m:
-            raise Unsaved("cannot tell the default branch of %s" % remote)
-        default = m[1]
-    if branch != default:
-        raise Unsaved("the stack is on %s, not on its default branch %s" % (branch, default))
-    upstream = _rev("@{u}") or _rev("refs/remotes/%s/%s" % (remote, default))
-    if not upstream or _git("rev-list", upstream + "..HEAD"):
-        raise Unsaved("the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first")
-    head, ref, name = _rev("HEAD"), _rev(REF), _memory().get("branch")
-    there = name and (_git("ls-remote", remote, "refs/heads/" + name).split() or [None])[0]
-    gh, prs = sysutil.which("gh"), []
-    if not gh:  # nothing is pushed without a pull request to show for it
-        raise Unsaved("%s: gh is not on PATH, and a protected stack is saved by a pull request" % _names(paths))
-    if name:
-        r = _run([gh, "pr", "list", "--head", name, "--state", "all", "--json", "url,state"], lib.STACK)
-        if r.returncode:
-            raise Unsaved("%s: gh said %s" % (_names(paths), _said(r)))
-        prs = json.loads(r.stdout or b"[]")
-    opened = next((p["url"] for p in prs if p["state"] == "OPEN"), None)
-    # On top of the branch only where plasma left it, and only while its pull request is open.
-    parent = ref if ref and there == ref and opened else head
-    held = _tree(head)
-    if parent == head:  # a new branch: what the last one held and the disk still holds goes along, or it would be left behind
-        paths = sorted(set(paths) | set(state()[1]))
+    gh, default, opened = settled
+    parent = _rev(REF) if opened else _rev("HEAD")
     frozen = _scan(paths, say)
     if not frozen:
         return None
-    paths = list(frozen)
-    message = "plasma %s: %s" % (cmd, _names(paths))
-    if parent == head:
-        stale, opened = opened, None  # open, but its branch is not where plasma left it: it gets nothing more
-        undone = [p for p in frozen if frozen[p] == held.get(p)]  # only a path REF changes gets here as HEAD has it
-        if undone and any(p["state"] == "MERGED" for p in prs):
-            raise Unsaved("%s is back as before, but its pull request was merged and this machine has not pulled it: run `plasma update`, "
-                          "then make the change again" % _names(undone))
-        if len(undone) == len(frozen):
-            _git("update-ref", "-d", REF)
-            return "saved  %s (%s)" % (_names(paths), "close pull request %s, which still holds the change" % stale if stale else
-                                       "its pull request was closed, so nothing is left to propose")
-    commit = _commit_of(parent, frozen, message)
-    if parent == head:
-        name = "plasma-saved/" + commit[:8]
+    commit = _commit_of(parent, frozen, "plasma %s: %s" % (cmd, _names(frozen)))
+    name = _memory()["branch"] if opened else "plasma-saved/" + commit[:8]
     r = _try("push", "-q", remote, "%s:refs/heads/%s" % (commit, name))
     if r.returncode:
-        raise Unsaved("%s: push failed: %s" % (_names(paths), _said(r)))
+        raise Unsaved("%s: push failed: %s" % (_names(frozen), _said(r)))
     if not opened:
         r = _run([gh, "pr", "create", "--base", default, "--head", name, "--title", "plasma: saved changes of the stack",
                   "--body", "Written by plasma commands on one machine. Merge it to keep them."], lib.STACK)
         if r.returncode:
-            raise Unsaved("%s: pushed to branch %s, but no pull request: gh said %s" % (_names(paths), name, _said(r)))
+            raise Unsaved("%s: pushed to branch %s, but no pull request: gh said %s" % (_names(frozen), name, _said(r)))
         opened = os.fsdecode(r.stdout).strip().splitlines()[-1]
     _git("update-ref", REF, commit)  # only now is it waiting somewhere the person can merge it
     _remember(branch=name)
-    if not _try("diff", "--quiet", _git("merge-base", commit, "HEAD").strip(), commit).returncode:
-        return "saved  %s in pull request %s (it changes nothing now: close it)" % (_names(paths), opened)
-    return "saved  %s in pull request %s (merge it)" % (_names(paths), opened)
+    return "saved  %s in pull request %s (merge it)" % (_names(frozen), opened)
 
 
 def row():

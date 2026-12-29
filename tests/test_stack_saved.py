@@ -70,7 +70,7 @@ def opt(name):
     return a[a.index(name) + 1]
 if doc.get("fail") == a[1]:
     sys.exit("gh: HTTP 403: rate limit")
-if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") in ("url,state", "url,state,mergeCommit"):
+if a[:2] == ["pr", "list"] and opt("--state") == "all" and opt("--json") == "url,state,mergeCommit":
     fields = opt("--json").split(",")
     print(json.dumps([{k: p.get(k) for k in fields} for p in doc["prs"] if p["head"] == opt("--head")]))
 elif a[:2] == ["pr", "create"] and all(x in a for x in ("--base", "--head", "--title", "--body")):
@@ -284,11 +284,11 @@ check("no git repository: silent", (code, out), (0, ""))
 w = World()
 git(w.stack, "checkout", "-q", "--detach")
 code, out = run({"config/b.json": "2\n"})
-check("detached HEAD", out, "! not saved: the stack is on a detached HEAD")
+check("detached HEAD", out, "! not saved: config/b.json: the stack is on a detached HEAD")
 w = World()
 put(w.stack, ".git/MERGE_HEAD", w.head() + "\n")
 code, out = run({"config/b.json": "2\n"})
-check("merge in progress", out, "! not saved: a merge or a rebase is in progress in the stack")
+check("merge in progress", out, "! not saved: config/b.json: a merge or a rebase is in progress in the stack")
 
 # a secret is not saved, and its value is not printed. Built here, so that no token-shaped literal sits in this file.
 # Without the scan: "a secret in skills/s/SKILL.md: the file is named, the value is not printed: got (False, False, 0), want (True,
@@ -363,7 +363,7 @@ check("behind the upstream: both changes are in master", w.shows("master", "conf
 w = World(protected=True)
 git(w.stack, "checkout", "-q", "-b", "side")
 code, out = run({"config/b.json": "2\n"})
-check("protected, another branch", (out, w.branch()), ("! not saved: the stack is on side, not on its default branch master", None))
+check("protected, another branch", (out, w.branch()), ("! not saved: config/b.json: the stack is on side, not on its default branch master", None))
 # which commands save, and a child of one does not
 def ns(cmd, **kw):
     return argparse.Namespace(cmd=cmd, **kw)
@@ -455,10 +455,7 @@ check("F5: and stays theirs", out, "! not saved: config/b.json held unsaved chan
 w = World(protected=True)
 run({"config/a.json": "new\n"})
 w.merge()
-run({"config/b.json": "2\n"})
 check("F5: merged upstream and not pulled: no WARN", row()[0], "PASS")
-code, out = run({"config/a.json": "newer\n"})
-check("F5: a file of the merged pull request is saved again", (out.startswith("saved "), w.shows(w.branch(), "config/a.json")), (True, "newer\n"))
 
 # F1: undoing a change while its pull request is open is saved, or the merge brings the change back.
 w = World(protected=True)
@@ -467,7 +464,7 @@ run({"config/a.json": "ON\n"})
 code, out = run({"config/a.json": ORIGINAL})
 url = "https://github.example.test/o/stack/pull/1"
 check("F1: the undo is put on the pull request", (w.shows(w.branch(), "config/a.json"), out, len(w.prs())),
-      (ORIGINAL, "saved  config/a.json in pull request %s (it changes nothing now: close it)" % url, 1))
+      (ORIGINAL, "saved  config/a.json in pull request %s (merge it)" % url, 1))
 w.merge()
 git(w.stack, "fetch", "-q")
 check("F1: after the merge the undone change stays undone", (update.move_stack(old, git(w.stack, "rev-parse", "origin/master")),
@@ -481,23 +478,19 @@ run({"config/b.json": "2\n"})
 check("F1: the next save puts it back", (w.shows(w.branch(), "config/a.json"), w.shows(w.branch(), "config/b.json"), row()[0]),
       (ORIGINAL, "2\n", "PASS"))
 
-# undone after the pull request was closed: nothing is left to propose. Merged and not pulled: it cannot be undone from here.
-for state_, want in (("CLOSED", "saved  config/a.json (its pull request was closed, so nothing is left to propose)"),
-                     ("MERGED", "! not saved: config/a.json is back as before, but its pull request was merged and this machine has not "
-                                "pulled it: run `plasma update`, then make the change again")):
-    w = World(protected=True)
-    run({"config/a.json": "ON\n"})
-    with open(PRS) as f:
-        doc = json.load(f)
-    doc["prs"][0]["state"] = state_
-    with open(PRS, "w") as f:
-        json.dump(doc, f)
-    code, out = run({"config/a.json": ORIGINAL})
-    check("F1: undone, the pull request %s" % state_, (out, len(w.prs()), row()[0]), (want, 1, "PASS" if state_ == "CLOSED" else "WARN"))
-    if state_ == "CLOSED":
-        code, out = run({"config/b.json": "2\n"})
-        check("F1: the command after it is saved", (out, len(w.prs()), w.shows(w.branch(), "config/b.json")),
-              ("saved  config/b.json in pull request https://github.example.test/o/stack/pull/2 (merge it)", 2, "2\n"))
+# undone after the pull request was closed: nothing is left to save or to propose.
+w = World(protected=True)
+run({"config/a.json": "ON\n"})
+with open(PRS) as f:
+    doc = json.load(f)
+doc["prs"][0]["state"] = "CLOSED"
+with open(PRS, "w") as f:
+    json.dump(doc, f)
+code, out = run({"config/a.json": ORIGINAL})
+check("F1: undone, the pull request closed", (out, len(w.prs()), row()[0]), ("", 1, "PASS"))
+code, out = run({"config/b.json": "2\n"})
+check("F1: the command after it is saved", (out, len(w.prs()), w.shows(w.branch(), "config/b.json")),
+      ("saved  config/b.json in pull request https://github.example.test/o/stack/pull/2 (merge it)", 2, "2\n"))
 
 # F6: a pull request closed without a merge: its files go with the next one.
 w = World(protected=True)
@@ -518,7 +511,7 @@ git(w.stack, "add", "notes.md")
 git(w.stack, "commit", "-q", "-m", "local")
 code, out = run({"config/b.json": "2\n"})
 check("F2: refused, nothing leaves the machine", (w.branch(), out),
-      (None, "! not saved: the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first"))
+      (None, "! not saved: config/b.json: the stack has commits its upstream lacks, and a pull request from it would publish them: push or drop them first"))
 
 # F3: one entry of .gitleaksignore hides that finding only.
 w = World(files={".gitleaksignore": "skills/s/package-lock.json:generic-api-key:1\nskills/s/package-lock.json:github-pat:1\n"})
@@ -833,6 +826,26 @@ check("S2: gh pr create fails after the push", (out.startswith("! not saved: con
 doc_(fail=None)
 code, out = run({"config/a.json": "2\n"})
 check("S2: the next save opens one", (len(w.prs()), w.shows(w.branch(), "config/b.json"), w.shows(w.branch(), "config/a.json")), (1, "2\n", "2\n"))
+
+# S3: merged and not pulled is refused, so nothing is built on the older HEAD; after `plasma update` the next save takes it along.
+MERGED = "its pull request is merged: run `plasma update`, the next save takes this along"
+w = World(protected=True)
+old = w.head()
+run({"config/a.json": "ON\n"})
+w.merge()
+code, out = run({"config/b.json": "2\n"}, code=3)
+check("S3: merged, not pulled", (code, out, len(w.branches()), row()[0]), (3, "! not saved: config/b.json: " + MERGED, 1, "WARN"))
+git(w.stack, "fetch", "-q")
+moved_ = update.move_stack(old, git(w.stack, "rev-parse", "origin/master"))
+code, out = run({"config/c.json": "c\n"})
+check("S3: pulled: the next save takes it along", (moved_, out.split()[:3], len(w.prs()), w.shows(w.branch(), "config/b.json")),
+      (None, ["saved", "config/b.json,", "config/c.json"], 2, "2\n"))
+w = World(protected=True)
+run({"config/a.json": "ON\n"})
+w.merge()
+code, out = run({"config/a.json": ORIGINAL})
+check("S3: an undo of it is not taken for saved", (out, len(w.branches())),
+      ("! not saved: config/a.json: %s; make again what you undid" % MERGED, 1))
 
 if failures:
     print("\n".join("FAIL " + f for f in failures))
