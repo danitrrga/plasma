@@ -94,13 +94,6 @@ except OSError:
 lib.check_store_write = check_write
 want("a write cut short has written the NOTICE.md first", get(os.path.join(cut, "NOTICE.md")), b"new record\n")
 
-if sys.platform == "win32":  # Red before with sys.platform "darwin": "NOT RUN, NOT ARMED: skill pins are fetched by mise, ...", exit 77
-    for msg in failures:
-        print("FAIL", msg)
-    if failures:
-        sys.exit(1)
-    sandbox.not_run("the rest of the suite drives a fake mise as a shell script on PATH, which Windows does not start")
-
 SHA = "c0ffee" + "0" * 34
 TOOL = "http:toy-skills"
 # the archive as mise unpacks it: one skill with a binary file in it, a second skill, and the licence
@@ -136,6 +129,38 @@ DEST = os.path.join(root, "skills", "alpha")
 # the file unconditionally: "no manifest file: exit 1 ... ! config/toolchain.json cannot be read".
 code, out = run()
 want("no config/toolchain.json: exit 0 and NOT RUN, NOT ARMED", (code, "NOT RUN, NOT ARMED" in out), (0, True))
+
+# The first apply of a group pin: with no NOTICE.md the pin has put nothing in the group, so a folder under a name the
+# archive holds is the owner's. These rows stub the mise call, so they run on every OS.
+# Red: "first apply over a name of the owner's: refused, naming it = (0, False)"; "... the group as it was =
+# {'NOTICE.md': b'From https://github.com/o/toy-skills at commit c0ffee..." (beta overwritten, notes.md gone).
+FIRST = {"name": "first-suite", "group": "first", "source": TOOL, "path": "skills/eng", "repo": "https://github.com/o/toy-skills",
+         "license_file": "LICENSE", "why": "toy suite"}
+FDEST = os.path.join(root, "skills", "first")
+OWNERS = {os.path.join("beta", "SKILL.md"): b"the owner's beta\n", os.path.join("beta", "notes.md"): b"the owner's notes\n"}
+for rel, data in OWNERS.items():
+    put(os.path.join(FDEST, rel), data)
+manifest([FIRST])
+tool_run, toolchain.tool_run = toolchain.tool_run, lambda argv, timeout: (0, src, "")
+code, out = run(apply=True)
+want("first apply over a name of the owner's: refused, naming it", (code, out.startswith("! first-suite: ") and "beta" in out), (1, True))
+want("first apply over a name of the owner's: the group as it was", tree(FDEST), OWNERS)
+toolchain.tool_run = tool_run
+# A folder of skills/ has one NOTICE.md: a second pin into it reads another pin's line, so neither refuses the owner's folders.
+# Red: "two pins into one group are refused = False"; "a skill pin into a suite's group folder is refused = False".
+manifest([FIRST, dict(FIRST, name="second-suite")])
+want("two pins into one group are refused", "skills/first" in (skillpins.entries()[1] or ""), True)
+manifest([FIRST, dict(ALPHA, name="first")])
+want("a skill pin into a suite's group folder is refused", "skills/first" in (skillpins.entries()[1] or ""), True)
+manifest([FIRST, dict(FIRST, name="second-suite", group="second")])
+want("two suites in two groups are read", skillpins.entries()[1], None)
+
+if sys.platform == "win32":  # Red before with sys.platform "darwin": "NOT RUN, NOT ARMED: skill pins are fetched by mise, ...", exit 77
+    for msg in failures:
+        print("FAIL", msg)
+    if failures:
+        sys.exit(1)
+    sandbox.not_run("the rest of the suite drives a fake mise as a shell script on PATH, which Windows does not start")
 
 # no skills entry: nothing to do, said so, and not a pass
 manifest([])
