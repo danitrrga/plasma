@@ -102,7 +102,7 @@ def commands(doc):
 # lets a toy checkout under a toy HOME write). A link at .agents, .agents/skills or .claude is an NTFS junction on Windows (no privilege
 # needed, and os.path.islink() is False for it) and a symlink elsewhere. Each was seen failing on 6f088c5; the lines are quoted.
 CHILD = r'''
-import json, os, sys
+import contextlib, io, json, os, sys
 root, work, can_link = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
 sys.path.insert(0, root)
 from plasma import lib, skills, system_doc, uninstall
@@ -215,6 +215,43 @@ if can_link:
     run.commit()
     check("an emptied agy json that is a symlink is written through, never unlinked",
           os.path.islink(files["skills.json"]) and load(shared) == {}, (os.path.lexists(files["skills.json"]), load(shared)))
+
+# A file that refuses its write (a JSON file, a text file, one to delete) is one "!" line; the files on either side are done.
+# Red on 4bb60b3: "FAIL a refused json file: the others are done, one ! line -- ("PermissionError(13, 'refused')", ..." and so for text and delete.
+for kind, writer in (("json", "write_json"), ("text", "write_text"), ("delete", "unlink")):
+    paths = [os.path.join(work, "refused-" + kind, n) for n in "abc"]
+    for p in paths:
+        write(p, '{"a": 1}\n')
+    real_writer = getattr(lib, writer)
+
+    def refuse(path, *a, **k):
+        if path == paths[1]:
+            raise PermissionError(13, "refused")
+        return real_writer(path, *a, **k)
+
+    run = uninstall.Run(True)
+    for p in paths:
+        if kind == "json":
+            run.json(p)["b"] = 2
+        elif kind == "text":
+            run.text(p)
+            run.set_text(p, "new\n")
+        else:
+            run.delete(p)
+    said, raised = io.StringIO(), None
+    setattr(lib, writer, refuse)
+    try:
+        with contextlib.redirect_stdout(said):
+            run.commit()
+    except OSError as e:
+        raised = repr(e)
+    finally:
+        setattr(lib, writer, real_writer)
+    done = [not os.path.exists(p) if kind == "delete" else open(p, encoding="utf-8").read() != '{"a": 1}\n' for p in paths]
+    bangs = [l for l in said.getvalue().splitlines() if l.startswith("  ! ")]
+    check("a refused %s file: the others are done, one ! line" % kind,
+          raised is None and done == [True, False, True] and len(bangs) == 1 and run.failed and run.unwritten == {paths[1]},
+          (raised, done, bangs, run.failed))
 '''
 
 
