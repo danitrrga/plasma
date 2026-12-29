@@ -763,7 +763,7 @@ def _win_set_only_user(path):
 def _win_create_private(path):
     """A file descriptor of the new file `path`, created with a protected ACL for the user alone and opened with no sharing: no
     other handle reads it between its creation and its first byte. FileExistsError when `path` exists."""
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32 = _kernel32()
 
     class SECURITY_ATTRIBUTES(ctypes.Structure):
         _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", ctypes.c_void_p), ("bInheritHandle", wintypes.BOOL)]
