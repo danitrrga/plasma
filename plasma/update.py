@@ -3,14 +3,17 @@
 Every entry is pinned to an exact version; `track` says whether this command may move it (`latest`, the default) or
 leaves it (`frozen`, the why says why). What "latest" means depends on the entry:
 
-  tool          `mise latest NAME`, asked from HOME (a project's mise.toml must not answer) and with
-                MISE_MINIMUM_RELEASE_AGE=0 (the user's release-age guard would hide a version released today;
-                this command only shows and records it, and the pin is installed by `plasma toolchain --fix`)
+  tool          `mise latest NAME`, asked from HOME (a project's mise.toml must not answer)
   http: tool    the archive of a repository at a commit (an online skill's source): the newest commit of the
                 repository (`git ls-remote REPO HEAD`), its archive downloaded for the new sha256 and read for
                 the path of every skill that names it, so a skill that moved upstream is held, not broken
   pip library   the newest release on PyPI, only when it has a wheel for the python minor the manifest pins
                 (a library that would not install leaves a new python with none: .apex/durable/toolchain-design.md section 5)
+
+A version has to be out `minimum_release_age_days` (toolchain.release_age) before an entry moves to it; a younger one is held and
+its row says until when. For a tool mise says what is old enough (MISE_MINIMUM_RELEASE_AGE), so it may move to a version in between;
+a library waits by its upload time and an archive by the time of its commit, and neither takes an older one meanwhile. The engine
+and the plugins do not wait.
 
 Plain `plasma update` (`--apply` and `--all --apply` say the same) moves everything, writes the setup and checks it, and goes back when the new
 version is worse (`everything`). NAME alone, `--all` alone and `--dry-run` look, print one line per entry and write nothing. `NAME --apply` moves that
@@ -26,6 +29,7 @@ notes (lockfile.cmd_versions; it was `plasma versions`).
 import argparse
 import concurrent.futures
 import contextlib
+import datetime
 import hashlib
 import io
 import json
@@ -54,8 +58,8 @@ APART = ("toolchain", "pr guard")  # rows that do not judge a new version: the t
 
 
 class Row:
-    """One entry's answer. status: "update" (latest differs), "same", "skip" (not asked, or held: `note` says why) or
-    "error" (asked and could not be answered)."""
+    """One entry's answer. status: "update" (latest differs; `note` names a newer one that is still too young), "same", "skip" (not
+    asked, or held: `note` says why) or "error" (asked and could not be answered)."""
 
     def __init__(self, label, section, entry, status, latest=None, note="", checksum=None):
         self.label, self.section, self.entry = label, section, entry
@@ -161,24 +165,86 @@ def older(a, b):
     return vkey(a) < vkey(b)
 
 
-def resolve_tool(e):
+def iso_time(text):
+    """An ISO 8601 time as an aware datetime, UTC when it names no zone; None when it is none."""
+    try:
+        t = datetime.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+
+
+def too_young(released, days, now):
+    """Whether what came out at `released` is not yet `days` times 24 hours old. A version without a date does not wait."""
+    return bool(days and released and now - released < datetime.timedelta(days=days))
+
+
+def waiting(latest, released, days, said="%s was released"):
+    """The words of a row for a version that is too young: its release day (or what else `said` names) and the day it may come, in UTC."""
+    try:
+        if released:
+            released = released.astimezone(datetime.timezone.utc)
+            return "%s %s, may come %s" % (said % short(latest), released.date(), (released + datetime.timedelta(days=days)).date())
+    except OverflowError:  # whoever publishes sets the date, and the calendar ends at 9999-12-31
+        pass
+    return "%s is younger than %d day(s), and its release day is not known" % (short(latest), days)
+
+
+def held(label, section, entry, latest, released, days, said="%s was released"):
+    return Row(label, section, entry, "skip", note="held at %s: %s" % (short(entry["version"]), waiting(latest, released, days, said)))
+
+
+def ask_mise(args, age):
+    """toolchain.tool_run of `mise ARGS` from HOME, seeing only releases that are `age` old."""
+    return toolchain.tool_run(["mise"] + args, LATEST_TIMEOUT, cwd=lib.HOME, env=dict(os.environ, MISE_MINIMUM_RELEASE_AGE=age))
+
+
+def mise_latest(name, age):
+    """(what `mise latest NAME` printed, None), or (None, why that is no answer). With a waiting time it prints nothing when no
+    release is that old."""
+    code, out, err = ask_mise(["latest", name], age)
+    got = out.strip()
+    if code == 0 and (valid_version(got) or not got and age != "0"):
+        return got, None
+    return None, "`mise latest %s` %s" % (name, "failed (exit %s): %s" % (code, err) if code != 0 else "printed %r, not a version" % got[:60])
+
+
+def mise_released(name, version):
+    """When `version` of the tool `name` came out, by mise's own list; None when it does not say. The name of the newest version is
+    `mise latest`'s to give: the last line of this list can be a pre-release."""
+    out = ask_mise(["ls-remote", name, "--json"], "0")[1]
+    try:
+        return next((iso_time(v.get("created_at")) for v in json.loads(out) if v["version"] == version), None)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def resolve_tool(e, days):
     name = e["name"]
     if not shutil.which("mise"):
         return Row(name, "tools", e, "error", note=lib.NOT_ARMED + "mise is not on PATH -- install it (https://mise.jdx.dev)")
     if "checksum" in (e.get("options") or {}):
         return Row(name, "tools", e, "skip", note="has a checksum option that plasma update cannot recompute for a mise tool")
-    env = dict(os.environ, MISE_MINIMUM_RELEASE_AGE="0")
-    code, out, err = toolchain.tool_run(["mise", "latest", name], LATEST_TIMEOUT, cwd=lib.HOME, env=env)
-    latest = out.strip()
-    if code != 0 or not valid_version(latest):
-        return Row(name, "tools", e, "error", note="`mise latest %s` %s" % (name, "failed (exit %s): %s" % (code, err) if code != 0
-                                                                          else "printed %r, not a version" % latest[:60]))
+    latest, why = mise_latest(name, "0")
+    if why:
+        return Row(name, "tools", e, "error", note=why)
     if older(latest, e["version"]):
         return Row(name, "tools", e, "skip", note=NEWER % (e["version"], latest))
-    return Row(name, "tools", e, "same" if latest == e["version"] else "update", latest)
+    if latest == e["version"] or not days:
+        return Row(name, "tools", e, "same" if latest == e["version"] else "update", latest)
+    old_enough, why = mise_latest(name, "%dd" % days)
+    if why:
+        return Row(name, "tools", e, "error", note=why)
+    if old_enough == latest:
+        return Row(name, "tools", e, "update", latest)
+    released = mise_released(name, latest)
+    # old enough may be another release line, above what upstream calls latest
+    if old_enough and older(e["version"], old_enough) and older(old_enough, latest):
+        return Row(name, "tools", e, "update", old_enough, note=waiting(latest, released, days))
+    return held(name, "tools", e, latest, released, days)
 
 
-def resolve_archive(e, skills):
+def resolve_archive(e, skills, days, now):
     """An `http:` tool: the newest commit of its repository, the archive's new checksum, and the paths of `skills`
     (the skills entries that name this tool) inside it."""
     name, opts = e["name"], e.get("options") or {}
@@ -197,9 +263,12 @@ def resolve_archive(e, skills):
     try:
         data = fetch(url)
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-            members = tar.getnames()
-    except (OSError, ValueError, tarfile.TarError) as ex:
+            infos = tar.getmembers()
+        # every file of a GitHub archive has the time of its commit
+        committed = datetime.datetime.fromtimestamp(max((i.mtime for i in infos), default=0), datetime.timezone.utc)
+    except (OSError, OverflowError, ValueError, tarfile.TarError) as ex:
         return Row(name, "tools", e, "error", note="%s could not be downloaded and read (%s: %s)" % (url, type(ex).__name__, ex))
+    members = [i.name for i in infos]
     top = members[0].split("/")[0] if members else ""
     missing = []
     for s in skills:
@@ -211,10 +280,12 @@ def resolve_archive(e, skills):
     if missing:
         return Row(name, "tools", e, "skip", note="held at %s: %s no longer in commit %s -- a skill moved upstream" % (
             short(e["version"]), ", ".join(missing), short(sha)))
+    if too_young(committed, days, now):
+        return held(name, "tools", e, sha, committed, days)
     return Row(name, "tools", e, "update", sha, checksum="sha256:" + hashlib.sha256(data).hexdigest())
 
 
-def resolve_pip(e, target):
+def resolve_pip(e, target, days, now):
     """`target` is (3, minor, micro) of the python the libraries must install on. A release counts only with a wheel
     built for that minor (by its filename) whose `requires_python` (the file's, else the release's) the python meets."""
     label, minor = "pip:" + e["name"], target[1]
@@ -222,8 +293,9 @@ def resolve_pip(e, target):
         doc = json.loads(fetch(PYPI % urllib.parse.quote(e["name"])))
         latest = doc["info"]["version"]
         release_req = doc["info"].get("requires_python")
-        wheels = [(f["filename"], f.get("requires_python") or release_req)
+        wheels = [(f["filename"], f.get("requires_python") or release_req, f.get("upload_time_iso_8601"))
                   for f in doc.get("urls", []) if f.get("packagetype") == "bdist_wheel" and not f.get("yanked")]
+        uploads = [f.get("upload_time_iso_8601") for f in doc.get("urls", [])]  # every file: the first one is the release's day
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
         return Row(label, "pip", e, "error", note="PyPI answered no release for %s (%s: %s)" % (e["name"], type(ex).__name__, ex))
     if not valid_version(latest):
@@ -232,13 +304,18 @@ def resolve_pip(e, target):
         return Row(label, "pip", e, "same", latest)
     if older(latest, e["version"]):
         return Row(label, "pip", e, "skip", note=NEWER % (e["version"], latest))
-    fit = [(w, req) for w, req in wheels if wheel_ok(w, minor)]
+    fit = [(req, uploaded) for w, req, uploaded in wheels if wheel_ok(w, minor)]
     if not fit:
         return Row(label, "pip", e, "skip", note="held at %s: %s has no wheel for python 3.%d on %s (%d wheel(s))" % (
             e["version"], latest, minor, platform.machine(), len(wheels)))
-    if not any(requires_python_ok(req, target) for _, req in fit):
+    if not any(requires_python_ok(req, target) for req, _ in fit):
         return Row(label, "pip", e, "skip", note="held at %s: %s requires python %s, and this is %s" % (
-            e["version"], latest, " or ".join(sorted({str(req) for _, req in fit})), ".".join(map(str, target))))
+            e["version"], latest, " or ".join(sorted({str(req) for req, _ in fit})), ".".join(map(str, target))))
+    # the newest of them: PyPI takes a new file for an old release, and that file is as young as a new release
+    released = max(filter(None, (iso_time(uploaded) for _, uploaded in fit)), default=None)
+    if too_young(released, days, now):
+        added = min(filter(None, map(iso_time, uploads))).date() < released.date()
+        return held(label, "pip", e, latest, released, days, "a file of %s was uploaded" if added else "%s was released")
     return Row(label, "pip", e, "update", latest)
 
 
@@ -269,9 +346,10 @@ def select(doc, names):
     return chosen, sorted(set(names) - known)
 
 
-def resolve(doc, skills, chosen):
+def resolve(doc, skills, chosen, days, now):
     """One Row per chosen entry: frozen, or switched off by a `when`, is a skip that says why; the rest are asked,
-    tools and archives first (the python they resolve to decides which wheels a library needs), then libraries."""
+    tools and archives first (the python they resolve to decides which wheels a library needs), then libraries. A version that
+    is not `days` old at the aware datetime `now` is held."""
     rows, ask = {}, []
     for label, sec, e in chosen:
         if e.get("track", "latest") == "frozen":
@@ -286,12 +364,12 @@ def resolve(doc, skills, chosen):
     for s in skills:
         by_source.setdefault(s["source"], []).append(s)
     first = [x for x in ask if x[1] == "tools"]
-    for (label, _, _), row in zip(first, pmap(lambda x: resolve_archive(x[2], by_source.get(x[0], [])) if x[0].startswith("http:")
-                                              else resolve_tool(x[2]), first)):
+    for (label, _, _), row in zip(first, pmap(lambda x: resolve_archive(x[2], by_source.get(x[0], []), days, now)
+                                              if x[0].startswith("http:") else resolve_tool(x[2], days), first)):
         rows[label] = row
     target = python_version(list(rows.values()), doc)
     second = [x for x in ask if x[1] == "pip"]
-    for (label, _, _), row in zip(second, pmap(lambda x: resolve_pip(x[2], target), second)):
+    for (label, _, _), row in zip(second, pmap(lambda x: resolve_pip(x[2], target, days, now), second)):
         rows[label] = row
     return [rows[label] for label, _, _ in chosen]
 
@@ -301,7 +379,7 @@ def show(rows):
     for r in rows:
         if r.status in ("update", "same"):
             print("%-*s%s -> %s  %s%s" % (width, r.label, short(r.entry["version"]), short(r.latest), r.entry.get("track", "latest"),
-                                         "  (up to date)" if r.status == "same" else ""))
+                                         "  (up to date)" if r.status == "same" else "  (%s)" % r.note if r.note else ""))
         elif r.status == "skip":
             print("%-*sskipped, %s" % (width, r.label, r.note))
         else:
@@ -754,6 +832,10 @@ def cmd(a):
             print("! plasma update --check: it takes no NAME, --all or --apply (it prints what is pinned and locked now)")
             return 1
         return lockfile.cmd_versions(a)
+    bad = toolchain.release_age()[1]  # here, since plain `plasma update` moves the engine and the plugins before it asks about a tool
+    if bad:
+        print("! " + bad)
+        return 1
     if a.dry_run and a.apply or names and a.all:
         print("! plasma update: %s" % ("--dry-run and --apply: give one or the other" if a.dry_run and a.apply else
                                        "NAME... and --all together: give one or the other"))
@@ -798,7 +880,7 @@ def toolchain_part(a, names):
     if unknown:
         print("! plasma update: unknown %s (known: %s)" % (", ".join(unknown), ", ".join(l for l, _, _ in select(doc, [])[0])))
         return 1
-    rows = resolve(doc, skills, chosen)
+    rows = resolve(doc, skills, chosen, toolchain.release_age()[0], datetime.datetime.now(datetime.timezone.utc))
     show(rows)
     updates = [r for r in rows if r.status == "update"]
     errors = [r for r in rows if r.status == "error"]

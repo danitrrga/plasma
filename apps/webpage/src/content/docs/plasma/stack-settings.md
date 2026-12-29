@@ -96,6 +96,12 @@ In a new file: `"~/code"`.
 
 Default parent folder where `plasma project add NAME --template node` creates new projects (override for one call with `--path DIR`), written as an absolute path or `~/...`. Plasma does not create this folder automatically, so make it first.
 
+## `minimum_release_age_days`
+
+In a new file: `1`.
+
+How many days a version has to be out before [`plasma update`](/docs/update/#new-versions-wait) installs it: a whole number from `0`, where `0` installs it at once. When the key is left out, it is `1`. Anything else, such as `"1"` or `1.5`, stops `plasma update` with one line before anything changes, and `plasma toolchain` names it too.
+
 ## `user_settings`
 
 In a new file: `{}`.

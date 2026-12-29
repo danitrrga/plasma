@@ -26,8 +26,9 @@ off it calls off_project(p) and off_user(ctx) instead, the lines that say so (no
 
 sync_project returns a Stopped list when nothing more is written for the project: no later harness runs for it.
 
-An adapter module imports nothing of plasma at its top but this file: plasma.lib builds lib.INTEGRATIONS from the registry while it is
-itself being imported, so every other import goes inside the functions."""
+plasma.lib builds lib.INTEGRATIONS from the registry while it is itself being imported, so an adapter is loaded while plasma.lib is half
+built. A module of plasma an adapter imports at its top (agy.py: lib and owned) may therefore be read only inside functions, never at
+import time; and plasma.lib is imported before any adapter, or the adapter imported first meets itself half built in the registry."""
 import collections
 
 # The integrations of config/plasma.json that are not harnesses: no adapter may take their names.
