@@ -120,6 +120,13 @@ RUNS = [(B, c) for c in (
     "$t = gh auth token; if (-not $t) { throw 'no token' }", "$t = gh auth token; if ($t) { gh pr list }", "$t = gh auth token; Connect-Tool ($t)", "$s = Get-Content .env; if ($s -match '^PORT=') { 'has a port' }",
     "$env:GH_TOKEN = gh auth token; gh pr list", "$token = gh auth token; Invoke-RestMethod -Headers @{Authorization=\"Bearer $token\"} https://example.com", "$k = Get-Content .env; Write-Output done",
     "Test-Path .env", "Get-ChildItem -Force -Name", "Get-Content .env.example", "Write-Output 'see .env'", "Get-Date", "node --env-file=.env src\\app.js", "Select-String -Path src\\app.js -Pattern 'process.env'", "git commit -m \"never open('.env') in tests\"")]
+# What `$(...)` gives goes into the environment, not to the agent, unless the command prints what it was given.
+RUNS += [(B, c) for c in (
+    "export $(grep -v '^#' .env | xargs) && npm start", "export $(cat .env | xargs); npm start", "env $(cat .env | xargs) node app.js",
+    "declare $(cat .env)", "readonly $(cat .env); npm start", "f() { local $(cat .env); npm start; }", "if true; then export $(cat .env); fi")]
+REFUSED += [(B, c) for c in (
+    "env $(cat .env)", "env $(cat .env | xargs) printenv", "env $(cat .env) env", "env $(cat .env) set", "declare -p $(cat .env)",
+    "export -p $(cat .env)", "export K=$(cat .env); echo $K")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
