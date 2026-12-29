@@ -244,7 +244,7 @@ def resolve(project, prof, profile):
     for n in names:
         if n.startswith("@") and n[1:] not in table:
             raise fail("unknown skill group '%s' (the group folders of skills/ are: %s)" % (n, ", ".join(sorted(table)) or "none"))
-    skills_of = skills.expand_extras({profile: names}, table)[profile]
+    skills_of = skills.expand_extras(names, table, profile)
     installed = _installed()
     for n in skills_of:
         if n not in installed:
@@ -264,7 +264,7 @@ def resolve(project, prof, profile):
         servers.append(row["servers"][kind])
     out = {"skills_keep": _union(skills_of), "plugins_keep": _union(d["plugins"], row.get("plugins", [])),
            "permissions": json.loads(json.dumps(d["permissions"]))}
-    out, _ = skills.resolve_lists(out, sk, project + ".claude.json", extras=False)
+    out = skills.resolve_lists(out, sk, project + ".claude.json", extras=False)
     for n in out["skills_keep"]:  # after the common layer: a common skill that is not installed is no better than one of the definition
         if n != "*" and n not in installed:
             raise fail("unknown skill '%s' (no folder of that name in %s)" % (n, lib.short(SKILLS_DIR)))
@@ -452,7 +452,7 @@ def _contributes(prof, profile, lists):
     a plugin, a server or instructions. The common layer is in resolve()'s lists, so they cannot say it."""
     d, row = definition(profile), prof["profiles"]["offered"][profile]
     names = d["skills"] + row.get("skills", [])
-    return bool(skills.expand_extras({profile: names}, skills.groups(os.path.join(lib.STACK, "skills")))[profile]
+    return bool(skills.expand_extras(names, skills.groups(os.path.join(lib.STACK, "skills")), profile)
                 or d["plugins"] or row.get("plugins") or lists["servers"] or lists.get("instructions"))
 
 

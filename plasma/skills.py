@@ -392,46 +392,20 @@ def _prune_hook(sl, c, slp_short):
     return 0
 
 
-def _prune_row(sl, c, slp_short):
-    """Take the row claim `c` names out of its object (extraKnownMarketplaces, or enabledPlugins), when unchanged; an edited one
-    stays and is named on one '  ! ' line. Returns 1 for one removed, else 0. An object this empties goes with it."""
-    table, key = c["at"]
-    have = sl.get(table)
+def _prune_key(sl, c, slp_short):
+    """Take the key claim `c` names out of the file, or out of the object of it that `c` names too, when unchanged; an edited one
+    stays and is named on one '  ! ' line. Returns 1 for one removed, else 0. An object this empties goes with it, the file's
+    document never."""
+    *table, key = c["at"]
+    have = sl.get(table[0]) if table else sl
     if not isinstance(have, dict) or key not in have:
         return 0
     if not owned.removable(c, have[key]):
-        print("  ! %s: %s.%s was edited by hand, left in place" % (slp_short, table, key))
+        print("  ! %s: %s was edited by hand, left in place" % (slp_short, ".".join(c["at"])))
         return 0
     del have[key]
-    if not have:
-        del sl[table]
-    return 1
-
-
-def _prune_base_ref(sl, c, slp_short):
-    """Take the claim of worktree.baseRef out of the file's `worktree`, when unchanged; an edited one stays and is
-    named on one '  ! ' line. Returns 1 for one removed, else 0. An object this empties goes with it."""
-    have = sl.get("worktree")
-    if not isinstance(have, dict) or "baseRef" not in have:
-        return 0
-    if not owned.removable(c, have["baseRef"]):
-        print("  ! %s: worktree.baseRef was edited by hand, left in place" % slp_short)
-        return 0
-    del have["baseRef"]
-    if not have:
-        del sl["worktree"]
-    return 1
-
-
-def _prune_excludes(sl, c, slp_short):
-    """Take the claimed claudeMdExcludes out of the file, when unchanged; an edited one stays and is named on one '  ! '
-    line. Returns 1 for one removed, else 0."""
-    if "claudeMdExcludes" not in sl:
-        return 0
-    if not owned.removable(c, sl["claudeMdExcludes"]):
-        print("  ! %s: claudeMdExcludes was edited by hand, left in place" % slp_short)
-        return 0
-    del sl["claudeMdExcludes"]
+    if table and not have:
+        del sl[table[0]]
     return 1
 
 
@@ -731,27 +705,6 @@ def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
     if unguarded and errors is not None:
         errors.append("%s: hooks has the wrong shape, left alone, so there is no %s" % (lib.short(slp), " and no ".join(unguarded)))
 
-    # What the project declared last time and no longer does goes, if it is still what plasma wrote: plasma
-    # cannot tell its leftovers from the user's in-session approvals in the same lists, so only an element
-    # it claimed (plasma/owned.py) is ever removed, and only unchanged. A hook entry edited since stays and
-    # is named. With no record nothing is stale. Runs after both merges, so a rule still declared stays.
-    claim_prof = dict(prof, permissions={k: v for k, v in perms.items() if k not in unmerged}) if unmerged else prof
-    now = _claims(claim_prof, written)
-    slp_short = lib.short(slp)
-    pruned = 0
-    for c in owned.stale(prev, now):  # a `key` claim is not pruned: those keys already go by declaration, above
-        if c["kind"] == "item" and len(c["at"]) == 3 and c["at"][0] == "permissions":
-            pruned += _prune_item(sl, c)
-        elif c["kind"] == "hook" and len(c["at"]) == 3 and c["at"][0] == "hooks":
-            pruned += _prune_hook(sl, c, slp_short)
-        elif c["kind"] == "key" and len(c["at"]) == 2 and (c["at"][0] == "extraKnownMarketplaces" or (c["at"][0] == "enabledPlugins" and keep is None)):
-            pruned += _prune_row(sl, c, slp_short)
-        elif c["kind"] == "key" and c["at"] == ["worktree", "baseRef"]:
-            pruned += _prune_base_ref(sl, c, slp_short)
-        elif c["kind"] == "key" and c["at"] == ["claudeMdExcludes"]:
-            pruned += _prune_excludes(sl, c, slp_short)
-    pruned_summary = (", pruned %d" % pruned if pruned else "") + market_summary
-
     # .mcp.json approval, owned by the project when it declares `mcpjson_approved` (the list) or
     # `enableAllProjectMcpServers` (that key alone, with or without a list). Claude Code
     # reads enableAllProjectMcpServers and enabledMcpjsonServers from settings.local.json, and
@@ -787,7 +740,24 @@ def settings_document(prof, secrets=None, errors=None, plans=(), apply=False):
         written.append(("key", ["disabledMcpjsonServers"], sl["disabledMcpjsonServers"], None))
         mcp_summary += ", .mcp.json disabled %d" % len(disabled)
 
-    now = _claims(claim_prof, written)  # again, now that the .mcp.json keys are written too
+    # What the project declared last time and no longer does goes, if it is still what plasma wrote: plasma
+    # cannot tell its leftovers from the user's in-session approvals in the same lists, so only an element
+    # it claimed (plasma/owned.py) is ever removed, and only unchanged. A hook entry edited since stays and
+    # is named. With no record nothing is stale. Runs after both merges, so a rule still declared stays.
+    claim_prof = dict(prof, permissions={k: v for k, v in perms.items() if k not in unmerged}) if unmerged else prof
+    now = _claims(claim_prof, written)
+    slp_short = lib.short(slp)
+    pruned = 0
+    for c in owned.stale(prev, now):  # of the `key` claims only the ones below: the others go by declaration, above
+        if c["kind"] == "item" and len(c["at"]) == 3 and c["at"][0] == "permissions":
+            pruned += _prune_item(sl, c)
+        elif c["kind"] == "hook" and len(c["at"]) == 3 and c["at"][0] == "hooks":
+            pruned += _prune_hook(sl, c, slp_short)
+        elif c["kind"] == "key" and (c["at"] in (["worktree", "baseRef"], ["claudeMdExcludes"]) or len(c["at"]) == 2 and (
+                c["at"][0] == "extraKnownMarketplaces" or c["at"][0] == "enabledPlugins" and keep is None)):
+            pruned += _prune_key(sl, c, slp_short)
+    pruned_summary = (", pruned %d" % pruned if pruned else "") + market_summary
+
     # A key plasma wrote and the project stopped declaring may stay in the file (the .mcp.json keys and the
     # permissions keys are never taken out), so its claim is carried forward while the file still holds exactly
     # what plasma wrote; an edited or removed one is the user's and drops out. The claim of the whole enabledPlugins map ends here:
@@ -1157,7 +1127,7 @@ def _mirror(ctx, prof, refused, missing):
     # A skill is a directory holding a SKILL.md. This skips the loose notes that sit beside
     # them (README-VENDOR-POLICY.md, AUDIT-SYNTHESIS.md) and any
     # half-made directory that would show up in Codex's listing as a broken entry.
-    own = sorted(skill_dirs(src)) if os.path.isdir(src) else []
+    own = sorted(skill_dirs(src))
     plasma_skills = os.path.join(lib.STACK, "skills")
     extras = project_extra_skills(prof, plasma_skills=plasma_skills)
     # {name: (link target string, resolved source path for sysutil.same)}
@@ -1166,7 +1136,7 @@ def _mirror(ctx, prof, refused, missing):
         target = _extra_link(name, plasma_skills)
         wanted[name] = (target, target)
     # The plugins the project lists: their skills live in the plugin's folder, not in skills/, so no skills_keep names them.
-    mine = set(wanted) | set(leaves(plasma_skills)[0]) if os.path.isdir(plasma_skills) else set(wanted)
+    mine = set(wanted) | set(leaves(plasma_skills)[0])
     plugin_wanted, plugin_lost, refused_now, missing_now = plugin_skills_for_codex(prof, mine)
     refused.extend(refused_now)
     missing.extend(missing_now)
@@ -1195,12 +1165,10 @@ def _mirror(ctx, prof, refused, missing):
         ignored, gi = lib.ensure_ignored(ctx.apply, ppath, ".agents/", lib.repo_owns_tracked_files(prof))
         if not ignored:
             return "   ! codex sees project skills -> %s NOT linked%s" % (lib.short(dst), gi)
-    if wanted or os.path.isdir(dst):
-        owned.claim_ignore_line(ctx.apply, ppath, ".agents/", gi, lib.repo_owns_tracked_files(prof), "skills",
-                                prof.get("project") or "")
+    owned.claim_ignore_line(ctx.apply, ppath, ".agents/", gi, lib.repo_owns_tracked_files(prof), "skills", prof.get("project") or "")
     created, repointed, pruned, blocked, failed = [], [], [], [], []
     dev_mode_err = None
-    existing = set(os.listdir(dst)) if (os.path.isdir(dst) and not os.path.islink(dst)) else set()
+    existing = set(os.listdir(dst)) if os.path.isdir(dst) else set()  # a link here is refused above
 
     for name in sorted(wanted):
         want, resolve_want = wanted[name]
@@ -1269,7 +1237,7 @@ def _mirror(ctx, prof, refused, missing):
 
     if dev_mode_err is not None:
         return "   ! codex sees project skills -> %s NOT linked (%s)" % (lib.short(dst), dev_mode_err)
-    if not wanted and not pruned and not blocked and not failed:
+    if not wanted and not pruned and not failed:  # only a wanted name is ever blocked
         return ""
     parts = []
     if created:
@@ -1333,21 +1301,18 @@ def union(existing, additions):
     return out
 
 
-def expand_extras(rows, table):
-    """{project file: names} with each `@group` replaced by the leaves `table` (groups(): {group: names}) lists for it. A group no folder
-    answers to is a ValueError: left as it is, `@group` would be written into a project as a skill."""
-    out = {}
-    for fn, row in rows.items():
-        names = []
-        for n in row:
-            if n.startswith("@"):
-                if n[1:] not in table:
-                    raise ValueError("config/plasma.json skill_keep.extras[%s] names %s, which is no group folder of skills/" % (fn, n))
-                names += table[n[1:]]
-            else:
-                names.append(n)
-        out[fn] = names
-    return out
+def expand_extras(row, table, fn):
+    """The names of `row`, the extras row of project file `fn`, with each `@group` replaced by the leaves `table` (groups(): {group: names})
+    lists for it. A group no folder answers to is a ValueError: left as it is, `@group` would be written into a project as a skill."""
+    names = []
+    for n in row:
+        if n.startswith("@"):
+            if n[1:] not in table:
+                raise ValueError("config/plasma.json skill_keep.extras[%s] names %s, which is no group folder of skills/" % (fn, n))
+            names += table[n[1:]]
+        else:
+            names.append(n)
+    return names
 
 
 def _opt_out(skill_keep, fn):
@@ -1365,53 +1330,36 @@ def _strip_opted_out(skill_keep, fn, d, key):
     edit in plasma.json rather than an edit there plus one in the project."""
     out = _opt_out(skill_keep, fn)
     cur = d.get(key)
-    if not out or not isinstance(cur, list):
-        return []
-    kept = [n for n in cur if n not in out]
-    if kept == cur:
-        return []
-    d[key] = kept
-    return ["%s -%s (COMMON_OPT_OUT)" % (key, sorted(set(cur) - set(kept)))]
+    if out and isinstance(cur, list):
+        d[key] = [n for n in cur if n not in out]
 
 
 def _apply_common_plugins(skill_keep, fn, d):
     """Union common_plugins into one project's plugins_keep. Separate from _apply_common on purpose: this layer
     ignores common_exclude."""
-    if "plugins_keep" not in d:
-        return []
-    changes = _strip_opted_out(skill_keep, fn, d, "plugins_keep")
-    want = union(d["plugins_keep"], _common_names(skill_keep, fn, "common_plugins"))
-    if want == d["plugins_keep"]:
-        return changes
-    added = sorted(set(want) - set(d["plugins_keep"]))
-    d["plugins_keep"] = want
-    return changes + ["plugins +%s" % added]
+    if "plugins_keep" in d:
+        _strip_opted_out(skill_keep, fn, d, "plugins_keep")
+        d["plugins_keep"] = union(d["plugins_keep"], _common_names(skill_keep, fn, "common_plugins"))
 
 
 def _apply_common(skill_keep, fn, d):
-    """Union common_skills / common_permissions / common_env into one project dict. Returns a list of human-readable
-    change descriptions (empty = already in sync)."""
+    """Union common_skills / common_permissions / common_env into one project dict."""
     if fn in (skill_keep.get("common_exclude") or []):
-        return []
-    changes, common = [], _common_names(skill_keep, fn, "common_skills")
+        return
+    common = _common_names(skill_keep, fn, "common_skills")
 
     # skills -- trimmed projects only. A ["*"] project already keeps every global skill, so unioning names into it adds
     # churn and no capability. A project that trims plugins but has no skills_keep would get every global skill switched
     # off (an empty allowlist is trimming on), so it gets the common skills as its list.
     if d.get("plugins_keep") and "skills_keep" not in d and common:
         d["skills_keep"] = common
-        changes.append("skills_keep = %s (plugins_keep without skills_keep)" % d["skills_keep"])
     elif "skills_keep" in d and "*" not in (d["skills_keep"] or []):
-        changes += _strip_opted_out(skill_keep, fn, d, "skills_keep")
-        want = union(d["skills_keep"], common)
-        if want != d["skills_keep"]:
-            changes.append("skills +%s" % sorted(set(want) - set(d["skills_keep"])))
-            d["skills_keep"] = want
+        _strip_opted_out(skill_keep, fn, d, "skills_keep")
+        d["skills_keep"] = union(d["skills_keep"], common)
 
     perms = d.setdefault("permissions", collections.OrderedDict())
     want = union(perms.get("allow"), (skill_keep.get("common_permissions") or {"allow": []})["allow"])
-    if want != (perms.get("allow") or []):
-        changes.append("perms +%d" % len(set(want) - set(perms.get("allow") or [])))
+    if want:
         perms["allow"] = want
     if not d["permissions"]:
         del d["permissions"]
@@ -1422,22 +1370,16 @@ def _apply_common(skill_keep, fn, d):
     # here, each machine wrote its own HOME into every project file and undid the other's.
     for k, v in (skill_keep.get("common_env") or {}).items():
         if k in opted_out:  # authoritative, as _strip_opted_out is for the lists: not added, removed
-            if k in env:
-                del env[k]
-                changes.append("env -%s (COMMON_OPT_OUT)" % k)
+            env.pop(k, None)
         elif env.get(k) != v:
-            changes.append("env %s" % k)
             env[k] = v
     if not d["env"]:
         del d["env"]
 
-    return changes
-
 
 def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
-    """(lists, notes): `prof` (a project file's dict, not changed) with the layers of `skill_keep` on it, and one
-    human-readable note for each thing a layer changed. `fn` is the project file's name (NAME.claude.json), the key of
-    the per-project rows. Pure: it reads nothing from disk and writes nothing.
+    """`prof` (a project file's dict, not changed) with the layers of `skill_keep` on it. `fn` is the project file's name
+    (NAME.claude.json), the key of the per-project rows. Pure: it reads nothing from disk and writes nothing.
       1. extras         per-project skills_keep, a full replace for the projects listed in it (`extras=False` leaves it
                         out: a profile of a project has its own skills, not the project's row)
       2. common         skills, permissions and env, union-merged into every project but common_exclude
@@ -1445,25 +1387,20 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
       (the file access of a plasma plugin a project lists is no layer of this table: lib.projects reads it from the plugin's file)"""
     skill_keep = skill_keep or {}  # config/plasma.json without the table
     d = copy.deepcopy(prof)
-    notes = []
     rows = skill_keep.get("extras") or {}
     if extras and fn in rows:
         if table is None:  # the folders are read only when a row names one
             table = groups(os.path.join(lib.STACK, "skills")) if any(n.startswith("@") for n in rows[fn]) else {}
         # common_skills folded in HERE too: this branch full-replaces skills_keep, so leaving them to the union below
         # would strip and re-add them every run (a rewrite on each invocation instead of a clean no-op).
-        want = sorted(expand_extras({fn: rows[fn]}, table)[fn])
+        want = sorted(expand_extras(rows[fn], table, fn))
         if fn not in (skill_keep.get("common_exclude") or []):
             want = union(want, _common_names(skill_keep, fn, "common_skills"))
-        old = d.get("skills_keep", [])
-        if sorted(old) != sorted(want):
-            add = sorted(set(want) - set(old))
-            rem = sorted(set(old) - set(want))
-            notes.append("extras +%s -%s" % (add or "[]", rem or "[]"))
+        if sorted(d.get("skills_keep", [])) != sorted(want):  # the same names in the file's own order stay as they are
             d["skills_keep"] = want
-    notes += _apply_common(skill_keep, fn, d)
-    notes += _apply_common_plugins(skill_keep, fn, d)
-    return d, notes
+    _apply_common(skill_keep, fn, d)
+    _apply_common_plugins(skill_keep, fn, d)
+    return d
 
 
 # What a project has whose file does not say it: skill_keep.common_fields for every project, skill_keep.plugin_fields.PLUGIN for one that
@@ -1559,7 +1496,7 @@ def layered(prof, fn):
     shared = {k: v for k, v in shared.items() if k != "plugins"}  # the member's own plugins add to the team's (lib.with_shared)
     table = lib.settings().get("skill_keep") or {}
     written = {**with_defaults(prof, table, team), **shared}
-    d, _ = resolve_lists(written, table, fn)
+    d = resolve_lists(written, table, fn)
     own = (table.get("extras") or {}).get(fn) or written.get("skills_keep")
     if own:
         d["_skills_written"] = own

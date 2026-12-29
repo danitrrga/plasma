@@ -67,19 +67,13 @@ SENSITIVE_NAMES = (("CLAUDE.md", False), ("CLAUDE.local.md", False), ("AGENTS.md
 MACHINE_ROOT = (("state", True), ("data", True), ("logs", True), ("engine", True), ("plugins", True))
 
 
-def _within(path, folder):
-    """Whether `path` is `folder` or below it, both resolved and compared as sysutil.canonical spells them."""
-    p, f = sysutil.canonical(os.path.realpath(path)), sysutil.canonical(os.path.realpath(folder))
-    return p == f or p.startswith(f.rstrip("\\/") + os.sep)
-
-
 def _denied_paths(home, ppath):
     """([(path, is a folder)], notes) a rule names for one home: the home itself when the project lies outside it; when the project
     lies inside it, at every level from the home down to the project each sibling there is (and each of SENSITIVE_NAMES that is not,
     and at the machine folder's root each of MACHINE_ROOT that is not), so the project's own folder (and what is below it) stays
     writable and the rest of the home does not. A level that cannot be listed gets the names that are not siblings and one `!` note."""
     root = os.path.realpath(home)
-    if not _within(ppath, root):
+    if not sysutil.is_inside(ppath, root):
         return [(home, True)], []
     parts = os.path.relpath(os.path.realpath(ppath), root).split(os.sep) if not sysutil.same(ppath, root) else []
     out, notes, cur, named = [], [], root, home  # `cur` is read, `named` is the spelling the rule carries (the link's when `home` is one)
@@ -119,7 +113,7 @@ def plasma_deny(name, prof):
     if not sysutil.same(ppath, lib.STACK):
         folders += lib.home_paths(lib.STACK)
     folders += lib.home_paths(lib.MACHINE)
-    if not (_within(engine, lib.MACHINE) and not _within(ppath, lib.MACHINE)):  # the machine rule covers an engine inside it
+    if not (sysutil.is_inside(engine, lib.MACHINE) and not sysutil.is_inside(ppath, lib.MACHINE)):  # the machine rule covers an engine inside it
         folders.append(engine)
     rules, notes = [], []
     for folder in dict.fromkeys(folders):

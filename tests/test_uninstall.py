@@ -102,7 +102,7 @@ def commands(doc):
 # lets a toy checkout under a toy HOME write). A link at .agents, .agents/skills or .claude is an NTFS junction on Windows (no privilege
 # needed, and os.path.islink() is False for it) and a symlink elsewhere. Each was seen failing on 6f088c5; the lines are quoted.
 CHILD = r'''
-import contextlib, io, json, os, sys
+import contextlib, io, json, os, sys, types
 root, work, can_link = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
 sys.path.insert(0, root)
 from plasma import lib, skills, system_doc, uninstall
@@ -162,6 +162,20 @@ write(os.path.join(pp, ".agents", "skills", "x"), "mine\n")
 run = uninstall.Run(False)
 n = uninstall._agents_links(run, pp, plasma_skills)
 check("a real .agents/skills is listed (control: the guard is not a blanket refusal)", n == 1 and len(run.files) == 1, (n, sorted(run.files)))
+# Codex's adapter takes these links in a whole, a codex and a project run; an agy run with Codex off is the one it sits out. A
+# characterization of that wiring, on a scope of the one integration and with no adapter but the step's own.
+real_on, real_registry = lib.on, uninstall.adapters.registry
+uninstall.adapters.registry = lambda: []
+for codex_on, expected in ((False, 1), (True, 0)):
+    lib.on = lambda name: codex_on and name == "codex"
+    run, said = uninstall.Run(False), io.StringIO()
+    scope = types.SimpleNamespace(has=lambda *what: "agy" in what, integration="agy", project=None, whole=False, ppaths=[pp])
+    with contextlib.redirect_stdout(said):
+        n = uninstall._by_construction(run, scope)
+    check("--integration agy with Codex %s: %d of the project's links" % ("on" if codex_on else "off", expected),
+          n == expected and len(run.files) == expected and ("would remove 1 link(s) plasma made" in said.getvalue()) == bool(expected),
+          (n, sorted(run.files), said.getvalue()))
+lib.on, uninstall.adapters.registry = real_on, real_registry
 skills.is_plasma_agents_link = real
 
 # B2: <project>/.claude as a link: its copy of AGENT-SYSTEM.md is not read or removed.
