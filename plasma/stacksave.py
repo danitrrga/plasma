@@ -104,12 +104,17 @@ def _index(rev):
         yield env
 
 
+def _listed(**env):
+    """{path: "mode sha"} of the index `env` names, the checkout's own without one."""
+    return {path: "%s %s" % tuple(meta.split()[:2])
+            for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
+
+
 def _read(rev, paths, *flags):
     """{path: "mode sha" or None when it is gone} of `paths` as they stand on disk, for a repository at the commit `rev`."""
     with _index(rev) as env:
         _git("update-index", "--add", "--remove", "--replace", *flags, "-z", "--stdin", data=b"".join(os.fsencode(p) + b"\0" for p in paths), **env)
-        now = {path: "%s %s" % tuple(meta.split()[:2])
-               for meta, path in (e.split("\t", 1) for e in _git("ls-files", "-s", "-z", **env).split("\0") if e)}
+        now = _listed(**env)
     return {p: now.get(p) for p in paths}
 
 
@@ -447,11 +452,19 @@ def _commit(cmd, branch, remote, theirs, paths, say):
     message = "plasma %s: %s" % (cmd, _names(frozen))
     # Every commit the upstream lacks is plasma's: there is none, or HEAD is the one it last left in REF for this reason.
     ours = upstream and (not _git("rev-list", upstream + "..HEAD") or head == _rev(REF))
-    # The branch moves only from the commit this one is built on, so a commit made meanwhile is never taken back.
-    r = _try("update-ref", "-m", message, "HEAD", _commit_of(head, frozen, message), head or "")
-    if r.returncode:
-        raise Unsaved("%s: %s" % (_names(frozen), "the stack got a commit while it was being saved" if _rev("HEAD") != head else _said(r)))
-    _stage(frozen)  # the real index takes only these: what somebody staged stays staged
+    commit = _commit_of(head, frozen, message)
+    was = _listed()
+    try:
+        # The index first: a git that holds it stops the save before anything moves. Only these go in; what somebody staged stays.
+        _stage(frozen)
+        # The branch moves only from the commit this one is built on, so a commit made meanwhile is never taken back.
+        r = _try("update-ref", "-m", message, "HEAD", commit, head or "")
+        if r.returncode:
+            raise Unsaved("%s: %s" % (_names(frozen), "the stack got a commit while it was being saved" if _rev("HEAD") != head else _said(r)))
+    except BaseException:  # Ctrl+C too
+        if _rev("HEAD") != commit:
+            _stage({p: was.get(p) for p in frozen})
+        raise
     if ours:
         _git("update-ref", REF, "HEAD")
     done = "saved  %s (committed" % _names(frozen)

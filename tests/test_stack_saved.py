@@ -847,6 +847,21 @@ code, out = run({"config/a.json": ORIGINAL})
 check("S3: an undo of it is not taken for saved", (out, len(w.branches())),
       ("! not saved: config/a.json: %s; make again what you undid" % MERGED, 1))
 
+# review 4, F1: the index takes the files before the branch moves, so another git holding index.lock leaves nothing half saved. Before:
+# "F1: a held index.lock moves nothing: got (False, ['MM config/b.json'], True), want (True, [' M config/b.json'], True)".
+w = World()
+before = w.head()
+put(w.stack, ".git/index.lock", "")
+code, out = run({"config/b.json": "2\n"})
+os.remove(os.path.join(w.stack, ".git", "index.lock"))
+check("F1: a held index.lock moves nothing", (w.head() == before, status(w.stack), out.startswith("! not saved: ")), (True, [" M config/b.json"], True))
+# and when the branch does not move, the index entries are what they were
+w = World()
+stacksave._try = raced
+code, out = run({"config/b.json": "2\n"})
+stacksave._try = real_try
+check("F1: the branch did not move, the index is as before", status(w.stack), [" M config/b.json"])
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
