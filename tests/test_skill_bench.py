@@ -345,6 +345,17 @@ def test_windows_interop_is_hidden():
             want("/run/WSL is covered" if there else "control, not under WSL: nothing covers it", covered, there)
 
 
+def test_report_reads_no_file_a_session_wrote():
+    """A kept work dir is the agent's to fill: a result.json in it is no result, also where the job itself left none. Red before
+    the change: "the results read = ['forged', 'forged', 'real'], want ['real']"."""
+    with toy() as t:
+        out = os.path.join(t.tmp, "run")
+        put(os.path.join(out, "plain", "none", "1", "result.json"), json.dumps({"task": "real"}))
+        for task in ("plain", "own"):   # `own`: an interrupted job, a work dir and no result of its own
+            put(os.path.join(out, task, "none", "1", "work", "result.json"), json.dumps({"task": "forged"}))
+        want("the results read", sorted(r["task"] for r in skill_bench.load_results(out)), ["real"])
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
