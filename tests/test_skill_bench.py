@@ -333,6 +333,18 @@ def test_failed_setup_is_run_again():
             want("%s: it counts as done" % label, skill_bench.finished(os.path.join(args.out, "own", "none", "1", "result.json")), False)
 
 
+def test_windows_interop_is_hidden():
+    """Under WSL the sockets in /run/WSL start Windows programs, which run outside the sandbox. Red before the change: "/run/WSL
+    is covered = False, want True"."""
+    isdir = os.path.isdir
+    with toy() as t:
+        for there in (True, False):
+            with patched(os.path, "isdir", lambda p: there if p == "/run/WSL" else isdir(p)):
+                argv = skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
+            covered = "/run/WSL" in binds(argv, "--tmpfs")
+            want("/run/WSL is covered" if there else "control, not under WSL: nothing covers it", covered, there)
+
+
 def main():
     for row in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
         try:
