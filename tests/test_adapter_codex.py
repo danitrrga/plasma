@@ -699,6 +699,44 @@ def test_rendered_rules():
           (r.level, r.detail) == ("PASS", "no project uses common_opt_out (on common_skills) or common_exclude"), r)
 
 
+# ------------------------------------------------------------------------------- 8. A path no rule can name; search words
+def test_unnameable_root():
+    """A ')' ends a permission rule early, so hooks.secret_deny has no rule for such a path: the sync goes on, with a '!' line."""
+    codex = adapters.get("codex")
+    bad = os.path.join(TOY, "plasma (1)")
+    os.makedirs(bad, exist_ok=True)
+    proj = os.path.join(TOY, "proj-paren")
+    git_repo(proj)
+    p = adapters.base.Project(lib.Ctx(True, None, True), "proj-paren", os.path.join(lib.PROJECTS, "proj-paren.claude.json"),
+                              {"project": "proj-paren", "project_path": proj, "servers": []}, [], {}, {}, [])
+    path = os.path.join(proj, ".codex", "rules", "plasma.rules")
+    saved = lib.ROOT
+    try:
+        lib.ROOT = bad
+        set_plasma_json(codex=True, harness=True)
+        try:
+            lines = "\n".join(codex.sync_project(p)).splitlines()
+        except ValueError as e:
+            lines = ["raised ValueError: %s" % e]
+        check("a ')' in the root: a '!' line naming the deny rule, no traceback -- %s" % lines[-1:],
+              any(x.startswith("   ! secret deny: ") and "cannot be named in a deny rule" in x for x in lines), lines)
+        check("a ')' in the root: the rules are written, the credentials paths still forbidden",
+              os.path.isfile(path) and "credentials/secrets.json" in read(path), lines)
+    finally:
+        lib.ROOT = saved
+        set_plasma_json(codex=True, harness=True)
+
+
+def test_search_words():
+    """`grep` and `rg` take a search word where the rule has its path: a rule that matches `grep credentials` protects no file."""
+    codex = adapters.get("codex")
+    text = codex.render_rules(root="/srv/toy/plasma", windows=False)
+    cmds = {tuple(x.value for x in kw.value.elts[0].elts) if isinstance(kw.value.elts[0], ast.List) else kw.value.elts[0]
+            for n in ast.parse(text).body for kw in n.value.keywords if kw.arg == "pattern"}
+    check("search words: no rule forbids grep or rg, and cat and Get-Content stay -- %s" % cmds,
+          cmds == {("cat", "head", "tail", "less", "more", "type", "Get-Content")}, cmds)
+
+
 def main():
     test_hooks()
     test_mcp_merge()
@@ -707,6 +745,8 @@ def main():
     test_gaps()
     test_rules_header()
     test_rendered_rules()
+    test_unnameable_root()
+    test_search_words()
     sandbox.cleanup(failed=bool(failures))
 
 

@@ -1088,6 +1088,54 @@ def test_each_step(agy):
     os.umask(umask)
 
 
+# --------------------------------------------------------------------------------------------- 11. Two faults
+def test_unnameable_root(agy):
+    """A ')' ends a permission rule early, so hooks.secret_deny has no rule for such a path: the sync goes on, with a '!' line."""
+    bad = os.path.join(TOY, "plasma (1)")
+    seed(os.path.join(bad, "hooks", "sensitive_files.py"), "")
+    saved = lib.ROOT
+    try:
+        lib.ROOT = bad
+        set_plasma_json(agy_on=True)
+        try:
+            lines = "\n".join(agy.sync_user(lib.Ctx(True, None, True))).splitlines()
+            row = agy.deny_row()
+        except ValueError as e:
+            lines, row = ["raised ValueError: %s" % e], None
+        check("a ')' in the root: a '!' line naming the deny rule, no traceback -- %s" % lines[-1:],
+              any(x.startswith("   ! secret deny: ") and "cannot be named in a deny rule" in x for x in lines), lines)
+        check("a ')' in the root: the deny file is written and agy deny is a WARN, never a PASS",
+              row is not None and row.level == "WARN" and "cannot be named" in row.detail, row)
+    finally:
+        lib.ROOT = saved
+        set_plasma_json(agy_on=True)
+
+
+def test_old_bak_goes(agy):
+    """A `.bak` an earlier plasma left beside the MCP file holds resolved secrets: the next sync removes it, and says so once."""
+    proj = os.path.join(TOY, "proj-oldbak")
+    git_repo(proj)
+    seed(os.path.join(proj, ".gitignore"), ".agents/\n")
+    bak = agy.project_mcp_path(proj) + ".bak"
+    registry = {"toy-a": {"command": "node", "args": ["a.js"]}}
+    prof = {"project": "proj-oldbak", "project_path": proj, "servers": ["toy-a"]}
+
+    def write(apply=True):
+        return agy.write_project_mcp(lib.Ctx(apply, None, True), prof, ["toy-a"], registry, {}, [])
+
+    set_plasma_json(agy_on=True)
+    write()
+    seed(bak, '{"mcpServers": {}}\n')
+    line = write(apply=False)
+    check("old .bak: a dry-run says it would go, and keeps it -- %s" % line,
+          line.endswith("; would remove stale .bak (already current)") and os.path.exists(bak), line)
+    line = write()
+    check("old .bak: gone after one sync, named once -- %s" % line,
+          line.endswith("; removed stale .bak (already current)") and not os.path.exists(bak), line)
+    line = write()
+    check("old .bak: the next sync says nothing of it -- %s" % line, "stale .bak" not in line, line)
+
+
 def main():
     agy = test_registry_and_detect()
     if agy is not None:
@@ -1105,6 +1153,8 @@ def main():
         test_uninstall_keeps_edited_entries(agy)
         test_agy_only_skills_and_gap_row(agy)
         test_each_step(agy)
+        test_unnameable_root(agy)
+        test_old_bak_goes(agy)
     sandbox.cleanup(failed=bool(failures))
 
 
