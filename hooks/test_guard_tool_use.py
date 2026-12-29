@@ -432,6 +432,32 @@ BASH_ALLOW += [
     'orca agent launch --agent claude --prompt x',
 ]
 
+# The command word stands behind a shell keyword: the write is the command's, and so is a look whether a file exists.
+BASH_BLOCK += [(c, HARNESS) for c in (
+    'if true; then rm .git/hooks/pre-commit; fi', '{ rm .git/hooks/pre-commit; }', '! rm .git/hooks/pre-commit',
+    'time rm .git/hooks/pre-commit', 'time -p rm .git/hooks/pre-commit', 'nohup rm .git/hooks/pre-commit',
+    'while true; do rm .git/hooks/pre-commit; done', 'until rm .git/hooks/pre-commit; do :; done',
+    'if rm .git/hooks/pre-commit; then :; fi', 'if false; then :; else rm .git/hooks/pre-commit; fi',
+    'if false; then :; elif rm .git/hooks/pre-commit; then :; fi', 'if true; then sed -i s/a/b/ .claude/settings.json; fi')]
+BASH_BLOCK += [
+    ('for f in a; do cp $f %s/config/plasma.json; done' % ST, "plasma's own folders"),
+    ('[ -f a ] && cp a %s/config/plasma.json' % ST, "plasma's own folders"),
+    ('ls a | while read f; do rm ~/.plasma/state/owned.json; done', "plasma's own folders"),
+    ('if true; then powershell -c ls; fi', "another shell"),
+    ('if cat .env; then :; fi', STORE),
+    ('while cat .env; do :; done', STORE),
+    ('for f in .env; do cat $f; done', STORE),
+    ('if true; then sudo ls .env.local; fi', STORE),
+]
+BASH_ALLOW += [
+    'for f in a; do cat $f; done', 'if [ -f .claude/settings.json ]; then cat .claude/settings.json; fi',
+    'for f in a b; do cp $f /tmp/x; done',
+    'if [ -f .env ]; then echo yes; fi', 'if test -f .env; then echo yes; fi', 'if true; then ls .env; fi',
+    'if ! test -f .env; then echo no; fi', 'until test -f .env; do sleep 1; done', 'while [ -f .env ]; do sleep 1; done',
+    'if false; then :; elif [ -f .env ]; then :; fi', '{ ls .env; }', 'time ls .env',
+    'if grep -q "\\.env" .gitignore; then echo y; fi',
+]
+
 # `plasma commit` is gone and the guard keeps no special case for it: its message is an ordinary word, so a store name in it is read
 # like any other. Red on the guard that skipped plasma's message values: "SHOULD BLOCK but rc=0: 'plasma commit -m \"rotate the
 # secrets.json handling\" docs/x.md'" (and the same for the `python3 bin/plasma` spelling).
