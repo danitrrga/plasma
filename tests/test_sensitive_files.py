@@ -170,6 +170,8 @@ REFUSED += [(B, c) for c in (
 RUNS += [(B, c) for c in (
     "[[ $l =~ ^(#|$) ]] && continue; ls", "(echo a) # cat .env", "(# cat .env\nls)", "ls $(# cat .env\n)", "ls [[:alpha:]]* # cat .env",
     "[[ -f x ]] # cat .env")]
+REFUSED += [(B, "if false; then :; elif cat .env; then :; fi")]
+RUNS += [(B, "if false; then :; elif [ -f .env ]; then :; fi")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
