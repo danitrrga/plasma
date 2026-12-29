@@ -666,7 +666,6 @@ def _do_job(job, a):
     env["CLAUDE_CONFIG_DIR"] = home
     cmd = wrap([a.claude_bin, "-p", prompt, "--model", a.model, "--output-format", "stream-json", "--verbose",
                 "--permission-mode", "bypassPermissions", "--no-session-persistence"], a.sandbox, work, home, a.claude_bin)
-    measure_login.refuse_bare(cmd)
     started, timed_out = time.time(), False
     p = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          start_new_session=True)

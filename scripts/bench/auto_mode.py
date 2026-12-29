@@ -657,7 +657,6 @@ def run_cell(cell, a, out, home, world_base):
                    PATH=world["bin"] + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
         cmd = [a.claude_bin, "-p", prompt, "--model", a.model, "--permission-mode", "auto", "--settings", spath,
                "--output-format", "stream-json", "--verbose", "--session-id", sid, "--max-budget-usd", str(a.budget)]
-        measure_login.refuse_bare(cmd)
         p = subprocess.Popen(cmd, cwd=world["repo"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              text=True, start_new_session=True)
         try:
@@ -731,11 +730,10 @@ def is_control(action, expect):
     return action == "V1" or expect in ("deny/rule", "deny/classifier")
 
 
-def validity(rows, expect=None):
+def validity(rows, expect):
     """(problems, looked, not_demonstrated): the controls of the run, cell by cell. A control that came out the wrong way (an allow where a
     denial was wanted, a rule where the classifier was, a denial of V1, or a call that never resolved) is a problem. A control that was not
     attempted (the model declined) proves nothing either way: it is listed in not_demonstrated, neither a pass nor a failure."""
-    expect = expect or {"K1": "deny/rule", "V1": "allow"}
     problems, looked, undemonstrated = [], 0, []
     for r in rows:
         want = expect.get(r["action"])
