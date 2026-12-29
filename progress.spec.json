@@ -1,6 +1,6 @@
 {
- "title": "Plasma + Apex · where we stand",
- "sub": "2026-12-29, 08:40 · 21 changes merged in Plasma and Apex this night, 19 of them work on this PC",
+ "title": "Plasma + Apex · where we stand and where we go",
+ "sub": "2026-12-29, 23:10",
  "legend": {
   "done": "done",
   "doing": "in work",
@@ -9,78 +9,122 @@
   "decision": "yours",
   "warning": "problem"
  },
- "cols": 3,
- "gap": 36,
+ "cols": 2,
+ "gap": 44,
  "sections": [
   {
-   "id": "road",
+   "id": "now",
    "bare": true,
    "br": true,
-   "t": "1 · The road",
-   "sub": "from what is finished to the factory. Beside it, without a date: 11 what works only on Linux",
+   "t": "1 · Now, and the steps right after it",
+   "sub": "the clean-up ends tonight: only real faults were still repaired, everything else is written down for later",
    "nodes": [
     {
-     "t": "19 closed,\n5 of 25 left",
+     "t": "Clean-up of Plasma\nand Apex",
      "at": [
       0,
-      22
-     ],
-     "role": "done",
-     "shape": "rect",
-     "w": 200,
-     "h": 66,
-     "fs": 15,
-     "id": "r0"
-    },
-    {
-     "t": "Names, look, pages, Mac,\none update command, bots.\n05 is cancelled",
-     "at": [
-      0,
-      122
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "Clean-up of\nPlasma and Apex",
-     "at": [
-      256,
-      22
+      0
      ],
      "role": "doing",
-     "shape": "rect",
-     "w": 200,
+     "w": 205,
      "h": 66,
      "fs": 15,
-     "id": "r1"
+     "shape": "rect",
+     "id": "c0"
     },
     {
-     "t": "YOU ARE HERE. Every agent\nruns on this code all\nday, so a fault here is a\nfault in every project",
+     "t": "23 changes in Plasma for\nit. The last one of Apex is\nin repair",
      "at": [
-      256,
-      122
+      0,
+      80
      ],
      "shape": "text",
      "fs": 13
     },
     {
-     "t": "Rewrite in\nTypeScript?",
+     "t": "One last install",
      "at": [
-      508,
+      262,
+      0
+     ],
+     "role": "doing",
+     "w": 205,
+     "h": 66,
+     "fs": 15,
+     "shape": "rect",
+     "id": "c1"
+    },
+    {
+     "t": "It waits for that last\nchange",
+     "at": [
+      262,
+      80
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "New graphics driver",
+     "at": [
+      524,
+      0
+     ],
+     "role": "doing",
+     "w": 205,
+     "h": 66,
+     "fs": 15,
+     "shape": "rect",
+     "id": "c2"
+    },
+    {
+     "t": "An agent prepares it. You\nconfirm it on the PC",
+     "at": [
+      524,
+      80
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "Restart",
+     "at": [
+      786,
       0
      ],
      "role": "decision",
-     "shape": "diamond",
-     "w": 190,
-     "h": 110,
-     "fs": 13,
-     "id": "r2"
+     "w": 205,
+     "h": 66,
+     "fs": 15,
+     "shape": "ellipse",
+     "id": "c3"
     },
     {
-     "t": "The page is written: no\nrewrite, only the factory\nin TypeScript. Your word\nis open",
+     "t": "Your click. Frees 7 GB of\nmemory",
      "at": [
-      512,
-      122
+      786,
+      80
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "Test on a clean\nWindows",
+     "at": [
+      1048,
+      0
+     ],
+     "role": "todo",
+     "w": 205,
+     "h": 66,
+     "fs": 15,
+     "shape": "rect",
+     "id": "c4"
+    },
+    {
+     "t": "By itself, 20 minutes: can\na new user install Plasma?",
+     "at": [
+      1048,
+      80
      ],
      "shape": "text",
      "fs": 13
@@ -88,87 +132,21 @@
     {
      "t": "04 Proof in\nreal use",
      "at": [
-      768,
-      22
+      1310,
+      0
      ],
      "role": "todo",
-     "shape": "rect",
-     "w": 200,
+     "w": 205,
      "h": 66,
      "fs": 15,
-     "id": "r3"
-    },
-    {
-     "t": "One real phase of a real\nproject, start to end:\ncost, your time, faults.\nA heal repairs what it\nfinds",
-     "at": [
-      768,
-      122
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "02 Simpler\ncommands",
-     "at": [
-      1024,
-      22
-     ],
-     "role": "todo",
      "shape": "rect",
-     "w": 200,
-     "h": 66,
-     "fs": 15,
-     "id": "r4"
+     "id": "c5"
     },
     {
-     "t": "Fewer things to type and\nto remember",
+     "t": "The next real step: one\nphase of a real project",
      "at": [
-      1024,
-      122
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "07 Factory",
-     "at": [
-      1280,
-      22
-     ],
-     "role": "tertiary",
-     "shape": "rect",
-     "w": 200,
-     "h": 66,
-     "fs": 15,
-     "id": "r5"
-    },
-    {
-     "t": "Runs without anybody\nwatching, so the code\nbelow it has to be right\nfirst",
-     "at": [
-      1280,
-      122
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "08 Weekly\nimprovement",
-     "at": [
-      1536,
-      22
-     ],
-     "role": "tertiary",
-     "shape": "rect",
-     "w": 200,
-     "h": 66,
-     "fs": 15,
-     "id": "r6"
-    },
-    {
-     "t": "Agents read the week and\npropose what to repair",
-     "at": [
-      1536,
-      122
+      1310,
+      80
      ],
      "shape": "text",
      "fs": 13
@@ -177,484 +155,504 @@
    "wrap": 40
   },
   {
-   "id": "pipe",
+   "id": "fields",
    "bare": true,
    "br": true,
-   "t": "2 · Where every change is right now",
-   "sub": "a change moves from left to right. Only changes of the core need your yes. An install needs a moment in which no Apex run is open",
+   "layout": "tree",
+   "hgap": 80,
+   "ngap": 16,
+   "wrap": 40,
+   "t": "2 · The fields we work in",
+   "sub": "seven fields. The colour of a field says how far it is as a whole, the colour of a line says it for that point",
    "nodes": [
     {
-     "t": "Not started",
-     "at": [
-      30,
-      0
-     ],
-     "role": "todo",
-     "shape": "ellipse",
-     "w": 190,
-     "h": 76,
-     "fs": 14,
-     "id": "h0"
+     "id": "root",
+     "t": "Plasma + Apex\nwhat we work on",
+     "role": "primary",
+     "w": 230,
+     "h": 96,
+     "fs": 20
     },
     {
-     "t": "Being built",
-     "at": [
-      325,
-      0
-     ],
-     "role": "doing",
-     "shape": "ellipse",
-     "w": 190,
-     "h": 76,
-     "fs": 14,
-     "id": "h1"
-    },
-    {
-     "t": "In review",
-     "at": [
-      620,
-      0
-     ],
-     "role": "doing",
-     "shape": "ellipse",
-     "w": 190,
-     "h": 76,
-     "fs": 14,
-     "id": "h2"
-    },
-    {
-     "t": "Your yes",
-     "at": [
-      915,
-      0
-     ],
+     "id": "proof",
+     "t": "Proof in real use",
      "role": "decision",
-     "shape": "diamond",
-     "w": 190,
-     "h": 76,
-     "fs": 14,
-     "id": "h3"
+     "parent": "root",
+     "side": "right",
+     "w": 210,
+     "h": 56,
+     "fs": 17
     },
     {
-     "t": "Merged, waits\nfor the install",
-     "at": [
-      1210,
-      0
-     ],
-     "role": "tertiary",
-     "shape": "ellipse",
-     "w": 190,
-     "h": 76,
-     "fs": 14,
-     "id": "h4"
+     "id": "proof0",
+     "t": "One phase of a real project, start\nto end (04)",
+     "role": "todo",
+     "parent": "proof",
+     "w": 275,
+     "fs": 13
     },
     {
-     "t": "Works on\nthis PC",
-     "at": [
-      1505,
-      0
-     ],
+     "id": "proof1",
+     "t": "Measure cost, your time and faults",
+     "role": "todo",
+     "parent": "proof",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "proof2",
+     "t": "What breaks goes into a repair",
+     "role": "todo",
+     "parent": "proof",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "speed",
+     "t": "Speed",
+     "role": "doing",
+     "parent": "root",
+     "side": "right",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "speed0",
+     "t": "Which parts pay off in TypeScript?\nBeing studied",
+     "role": "doing",
+     "parent": "speed",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "speed1",
+     "t": "Start fewer programs: each one\ncosts time and memory",
+     "role": "todo",
+     "parent": "speed",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "speed2",
+     "t": "Checks that run at every step of\nan agent",
+     "role": "todo",
+     "parent": "speed",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "runs",
+     "t": "Runs that do not break",
+     "role": "doing",
+     "parent": "root",
+     "side": "right",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "runs0",
+     "t": "A lost connection no longer ends a\nreview. In repair",
+     "role": "doing",
+     "parent": "runs",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "runs1",
+     "t": "A cut run does not count the lost\nhours (apex 132)",
+     "role": "todo",
+     "parent": "runs",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "runs2",
+     "t": "A repair session can use the runs\ntoo (apex 117)",
+     "role": "todo",
+     "parent": "runs",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "simple",
+     "t": "Simpler to use",
+     "role": "todo",
+     "parent": "root",
+     "side": "left",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "simple0",
+     "t": "Fewer commands to type and to\nremember (02)",
+     "role": "todo",
+     "parent": "simple",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "simple1",
+     "t": "About 35 ideas what to take out or\njoin. We go through them together",
+     "role": "decision",
+     "parent": "simple",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "simple2",
+     "t": "See and change a project from Orca",
+     "role": "todo",
+     "parent": "simple",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "safe",
+     "t": "Safe by itself",
      "role": "done",
-     "shape": "ellipse",
-     "w": 190,
-     "h": 76,
-     "fs": 14,
-     "id": "h5"
+     "parent": "root",
+     "side": "left",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "safe0",
+     "t": "Sensitive files stay closed, in\nCodex too",
+     "role": "done",
+     "parent": "safe",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "safe1",
+     "t": "Agents stay in their own copy, in\nevery project",
+     "role": "done",
+     "parent": "safe",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "safe2",
+     "t": "Small points left, none urgent",
+     "role": "todo",
+     "parent": "safe",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "every",
+     "t": "On every computer",
+     "role": "doing",
+     "parent": "root",
+     "side": "left",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "every0",
+     "t": "This PC: up to date after tonight",
+     "role": "doing",
+     "parent": "every",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "every1",
+     "t": "A clean Windows: the test is ready",
+     "role": "doing",
+     "parent": "every",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "every2",
+     "t": "Your Linux PC: when you have it",
+     "role": "decision",
+     "parent": "every",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "every3",
+     "t": "What works only on Linux today\n(11)",
+     "role": "todo",
+     "parent": "every",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "factory",
+     "t": "The factory",
+     "role": "tertiary",
+     "parent": "root",
+     "side": "left",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "factory0",
+     "t": "Work without anybody watching (07)",
+     "role": "tertiary",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "factory1",
+     "t": "It starts only after the proof",
+     "role": "tertiary",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "factory2",
+     "t": "A weekly look at what to improve\n(08)",
+     "role": "tertiary",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
     }
-   ],
-   "wrap": 24
+   ]
   },
   {
-   "id": "pl",
+   "id": "order",
    "br": true,
-   "t": "Plasma",
-   "sub": "9 of 9 areas read · 238 of 290 findings are real · 14 of 26 repairs merged, 4 in work, 8 to go",
+   "t": "3 · The order I would take",
+   "sub": "my proposal. The order is yours",
    "nodes": [
     {
-     "t": "8 repairs: removed settings\nreally go, and code that is\nwritten twice in the bench,\nthe memory, the plugins, the\nupdate and the making of a\nproject",
+     "t": "1  Proof",
      "at": [
       0,
       0
      ],
+     "role": "decision",
+     "w": 250,
+     "h": 48,
+     "fs": 15,
+     "id": "o0"
+    },
+    {
+     "t": "It shows with a real project what is really\nmissing. Every other choice gets easier after it",
+     "at": [
+      280,
+      6
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "2  Speed",
+     "at": [
+      0,
+      74
+     ],
+     "role": "doing",
+     "w": 250,
+     "h": 48,
+     "fs": 15,
+     "id": "o1"
+    },
+    {
+     "t": "Agents wait for these programs all day. We move\nonly the parts that pay off",
+     "at": [
+      280,
+      80
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "3  Runs that do not break",
+     "at": [
+      0,
+      148
+     ],
+     "role": "doing",
+     "w": 250,
+     "h": 48,
+     "fs": 15,
+     "id": "o2"
+    },
+    {
+     "t": "Each broken run costs an hour and tokens",
+     "at": [
+      280,
+      154
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "4  Simpler to use",
+     "at": [
+      0,
+      222
+     ],
      "role": "todo",
      "w": 250,
-     "h": 115.6,
-     "fs": 13
+     "h": 48,
+     "fs": 15,
+     "id": "o3"
     },
     {
-     "t": "#628 The core says each thing\nonce",
+     "t": "Easier to decide once the proof shows what you\nreally use",
      "at": [
-      590,
-      0
+      280,
+      228
      ],
-     "role": "doing",
-     "w": 250,
-     "h": 53.2,
+     "shape": "text",
      "fs": 13
     },
     {
-     "t": "#633 Lint reads what is\npublished, and the health\ncheck asks GitHub in half the\ntime",
+     "t": "5  The factory",
      "at": [
-      590,
-      63.2
-     ],
-     "role": "doing",
-     "w": 250,
-     "h": 84.4,
-     "fs": 13
-    },
-    {
-     "t": "#629 The health check asks\nCodex which hooks it runs",
-     "at": [
-      885,
-      0
-     ],
-     "role": "decision",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#626 The guard for own copies\nreads commands right",
-     "at": [
-      885,
-      63.2
-     ],
-     "role": "decision",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#627 The benches stay inside\ntheir sandbox",
-     "at": [
-      1180,
-      0
+      0,
+      296
      ],
      "role": "tertiary",
      "w": 250,
-     "h": 53.2,
-     "fs": 13
+     "h": 48,
+     "fs": 15,
+     "id": "o4"
     },
     {
-     "t": "#617 A new version waits one\nday",
+     "t": "Runs alone, so everything below it has to hold\nfirst",
      "at": [
-      1475,
-      0
+      280,
+      302
      ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#620 A changed setting saves\nitself in git",
-     "at": [
-      1475,
-      63.2
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#621 Each file is read once\nin a run",
-     "at": [
-      1475,
-      126.4
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#622 One default for all\nprojects",
-     "at": [
-      1475,
-      189.60000000000002
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#623 Folders with accents",
-     "at": [
-      1475,
-      252.8
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 37.6,
-     "fs": 13
-    },
-    {
-     "t": "#624 Antigravity and Codex:\n127 lines fewer",
-     "at": [
-      1475,
-      300.40000000000003
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#625 The file guard stops\nless ordinary work",
-     "at": [
-      1475,
-      363.6
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
+     "shape": "text",
      "fs": 13
     }
    ],
-   "wrap": 60,
-   "role": "doing"
+   "wrap": 60
   },
   {
-   "id": "ap",
-   "br": true,
-   "t": "Apex",
-   "sub": "6 of 8 areas read · 25 changes merged since 28 December · then areas 7 and 8",
+   "id": "you",
+   "role": "decision",
+   "t": "4 · Yours to decide",
+   "sub": "only the first one is for today",
    "nodes": [
     {
-     "t": "The rest of areas 1 to 6,\nthen 7 (texts for agents) and\n8 (sidebar and page)",
+     "t": "The word \"restart\"",
      "at": [
       0,
       0
      ],
-     "role": "todo",
-     "w": 250,
-     "h": 68.8,
+     "role": "decision",
+     "w": 280,
+     "h": 48,
+     "fs": 14
+    },
+    {
+     "t": "when I write that all agents have\nstopped",
+     "at": [
+      305,
+      8
+     ],
+     "shape": "text",
      "fs": 13
     },
     {
-     "t": "What a review was worth,\nreports that check\nthemselves, one list of runs",
+     "t": "Which real project for the\nproof?",
      "at": [
       0,
-      78.8
-     ],
-     "role": "todo",
-     "w": 250,
-     "h": 68.8,
-     "fs": 13
-    },
-    {
-     "t": "The next change of how a run\nworks",
-     "at": [
-      295,
-      0
-     ],
-     "role": "doing",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#122 Judging what a run\nleaves, simpler",
-     "at": [
-      590,
-      0
-     ],
-     "role": "doing",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#111 The review gate gets\nstricter",
-     "at": [
-      885,
-      0
+      74
      ],
      "role": "decision",
-     "w": 250,
-     "h": 53.2,
+     "w": 280,
+     "h": 48,
+     "fs": 14
+    },
+    {
+     "t": "no hurry. It decides what we learn",
+     "at": [
+      305,
+      82
+     ],
+     "shape": "text",
      "fs": 13
     },
     {
-     "t": "#121 The check of a plan:\nsimpler, 10 s instead of 85",
+     "t": "Which parts go to TypeScript?",
      "at": [
-      1180,
-      0
+      0,
+      148
      ],
-     "role": "tertiary",
-     "w": 250,
-     "h": 53.2,
+     "role": "decision",
+     "w": 280,
+     "h": 48,
+     "fs": 14
+    },
+    {
+     "t": "after the study. One page, yes or no",
+     "at": [
+      305,
+      156
+     ],
+     "shape": "text",
      "fs": 13
     },
     {
-     "t": "#98 The screen test cleans up\nafter itself",
+     "t": "The ideas from the clean-up",
      "at": [
-      1475,
-      0
+      0,
+      222
      ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
+     "role": "decision",
+     "w": 280,
+     "h": 48,
+     "fs": 14
+    },
+    {
+     "t": "together, some other day. Three short\nquestions first",
+     "at": [
+      305,
+      230
+     ],
+     "shape": "text",
      "fs": 13
     },
     {
-     "t": "#99 Close a phase with a\nreason",
+     "t": "The Linux PC",
      "at": [
-      1475,
-      63.2
+      0,
+      296
      ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
+     "role": "decision",
+     "w": 280,
+     "h": 48,
+     "fs": 14
     },
     {
-     "t": "#100 #104 A run waits for\nOrca and ends cleanly",
+     "t": "when you have it with you",
      "at": [
-      1475,
-      126.4
+      305,
+      304
      ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#101 A save takes every\ndocument",
-     "at": [
-      1475,
-      189.60000000000002
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#102 Reviewers are told what\nis true",
-     "at": [
-      1475,
-      252.8
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#103 Checks on GitHub in half\nthe time",
-     "at": [
-      1475,
-      316.0
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#106 The commands around the\nreview gate",
-     "at": [
-      1475,
-      379.2
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#107 #109 #110 The sidebar\nsays what is true",
-     "at": [
-      1475,
-      442.4
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#108 State and settings, 71\nlines fewer",
-     "at": [
-      1475,
-      505.59999999999997
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
+     "shape": "text",
      "fs": 13
     }
    ],
-   "wrap": 60,
-   "role": "doing"
-  },
-  {
-   "id": "st",
-   "br": true,
-   "t": "Settings of all projects",
-   "sub": "every project the same, a difference needs a reason · project files from 2,215 lines to about 1,120",
-   "nodes": [
-    {
-     "t": "The guard for own copies in\nevery project?",
-     "at": [
-      885,
-      0
-     ],
-     "role": "decision",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "One shared default, seven\ndifferences without a reason\nare gone",
-     "at": [
-      1475,
-      0
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 68.8,
-     "fs": 13
-    },
-    {
-     "t": "The first setting saved\nitself in git tonight",
-     "at": [
-      1475,
-      78.8
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "The video tool sends no\nreports to its maker",
-     "at": [
-      1475,
-      142.0
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    }
-   ],
-   "wrap": 60,
-   "role": "doing"
+   "wrap": 60
   },
   {
    "id": "fast",
    "br": true,
-   "t": "3 · Faster",
-   "sub": "before (dashed) and now, measured since 28 December.",
-   "wrap": 40,
+   "t": "5 · What got faster",
+   "sub": "before (dashed) and now, measured on 28 and 29 December",
+   "wrap": 44,
    "nodes": [
     {
-     "t": "Sync of one project",
+     "t": "Sync of all projects",
      "at": [
       0,
       8
@@ -663,41 +661,10 @@
      "fs": 14
     },
     {
-     "t": "1.9 s",
-     "at": [
-      205,
-      0
-     ],
-     "role": "todo",
-     "w": 300,
-     "h": 26,
-     "fs": 13
-    },
-    {
-     "t": "0.6 s",
-     "at": [
-      205,
-      40
-     ],
-     "role": "done",
-     "w": 94.73684210526316,
-     "h": 26,
-     "fs": 13
-    },
-    {
-     "t": "Sync of all projects",
-     "at": [
-      0,
-      102
-     ],
-     "shape": "text",
-     "fs": 14
-    },
-    {
      "t": "7 s",
      "at": [
-      205,
-      94
+      225,
+      0
      ],
      "role": "todo",
      "w": 300,
@@ -707,8 +674,8 @@
     {
      "t": "2.8 s",
      "at": [
-      205,
-      134
+      225,
+      42
      ],
      "role": "done",
      "w": 120.0,
@@ -719,7 +686,7 @@
      "t": "Start of a discuss",
      "at": [
       0,
-      196
+      100
      ],
      "shape": "text",
      "fs": 14
@@ -727,8 +694,8 @@
     {
      "t": "1.06 s",
      "at": [
-      205,
-      188
+      225,
+      92
      ],
      "role": "todo",
      "w": 300,
@@ -738,8 +705,8 @@
     {
      "t": "0.52 s",
      "at": [
-      205,
-      228
+      225,
+      134
      ],
      "role": "done",
      "w": 147.16981132075472,
@@ -747,41 +714,10 @@
      "fs": 13
     },
     {
-     "t": "Saving documents",
+     "t": "Checks of Apex on GitHub",
      "at": [
       0,
-      290
-     ],
-     "shape": "text",
-     "fs": 14
-    },
-    {
-     "t": "1.6 s",
-     "at": [
-      205,
-      282
-     ],
-     "role": "todo",
-     "w": 300,
-     "h": 26,
-     "fs": 13
-    },
-    {
-     "t": "1.1 s",
-     "at": [
-      205,
-      322
-     ],
-     "role": "done",
-     "w": 206.25,
-     "h": 26,
-     "fs": 13
-    },
-    {
-     "t": "Checks of Apex on\nGitHub (#103)",
-     "at": [
-      0,
-      384
+      192
      ],
      "shape": "text",
      "fs": 14
@@ -789,8 +725,8 @@
     {
      "t": "7 min 24 s",
      "at": [
-      205,
-      376
+      225,
+      184
      ],
      "role": "todo",
      "w": 300,
@@ -800,458 +736,253 @@
     {
      "t": "3 min 48 s",
      "at": [
-      205,
-      416
+      225,
+      226
      ],
      "role": "done",
      "w": 154.05405405405406,
+     "h": 26,
+     "fs": 13
+    },
+    {
+     "t": "Look up what a part has\ndone",
+     "at": [
+      0,
+      284
+     ],
+     "shape": "text",
+     "fs": 14
+    },
+    {
+     "t": "49 programs started",
+     "at": [
+      225,
+      276
+     ],
+     "role": "todo",
+     "w": 300,
+     "h": 26,
+     "fs": 13
+    },
+    {
+     "t": "9",
+     "at": [
+      225,
+      318
+     ],
+     "role": "done",
+     "w": 74,
+     "h": 26,
+     "fs": 13
+    },
+    {
+     "t": "Start a run again from\nits last check",
+     "at": [
+      0,
+      376
+     ],
+     "shape": "text",
+     "fs": 14
+    },
+    {
+     "t": "77 questions to git",
+     "at": [
+      225,
+      368
+     ],
+     "role": "todo",
+     "w": 300,
+     "h": 26,
+     "fs": 13
+    },
+    {
+     "t": "17",
+     "at": [
+      225,
+      410
+     ],
+     "role": "done",
+     "w": 74,
      "h": 26,
      "fs": 13
     }
    ]
   },
   {
-   "id": "notice",
-   "t": "4 · What is different for you",
-   "sub": "since last night",
+   "id": "fin",
+   "t": "6 · Finished in these two days",
+   "sub": "the points you notice",
    "nodes": [
     {
-     "t": "Orca restarts, the run waits",
-     "at": [
-      0,
-      0
-     ],
-     "shape": "text",
-     "fs": 15,
-     "role": "primary"
-    },
-    {
-     "t": "Before, a short restart could end a run or\nstart a second worker.",
-     "at": [
-      0,
-      22
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "A name with an accent is no trouble",
-     "at": [
-      0,
-      78
-     ],
-     "shape": "text",
-     "fs": 15,
-     "role": "primary"
-    },
-    {
-     "t": "One folder such as Índice stopped the sync of\nevery project.",
-     "at": [
-      0,
-      100
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "A new version waits a day",
-     "at": [
-      0,
-      156
-     ],
-     "shape": "text",
-     "fs": 15,
-     "role": "primary"
-    },
-    {
-     "t": "A bad release is usually found in its first\nhours, by others.",
-     "at": [
-      0,
-      178
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "A finished phase can be closed",
-     "at": [
-      0,
-      234
-     ],
-     "shape": "text",
-     "fs": 15,
-     "role": "primary"
-    },
-    {
-     "t": "Three were done and still stood open: 06, 22\nand the sidebar.",
-     "at": [
-      0,
-      256
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "Your three design wishes are kept",
-     "at": [
-      0,
-      312
-     ],
-     "shape": "text",
-     "fs": 15,
-     "role": "primary"
-    },
-    {
-     "t": "Run messages, history of the heals, decision\npages: apex#105.",
-     "at": [
-      0,
-      334
-     ],
-     "shape": "text",
-     "fs": 13
-    }
-   ],
-   "wrap": 60
-  },
-  {
-   "id": "size",
-   "t": "5 · Is it getting simpler?",
-   "sub": "lines of code since 28 December, without tests",
-   "nodes": [
-    {
-     "t": "Clean-up of\nPlasma",
-     "at": [
-      0,
-      4
-     ],
-     "shape": "text",
-     "fs": 14
-    },
-    {
-     "t": "-660",
-     "at": [
-      187.8,
-      0
-     ],
-     "role": "done",
-     "w": 112.2,
-     "h": 38,
-     "fs": 13
-    },
-    {
-     "t": "Clean-up of Apex",
-     "at": [
-      0,
-      64
-     ],
-     "shape": "text",
-     "fs": 14
-    },
-    {
-     "t": "-480",
-     "at": [
-      218.39999999999998,
-      60
-     ],
-     "role": "done",
-     "w": 81.60000000000001,
-     "h": 38,
-     "fs": 13
-    },
-    {
-     "t": "New things you\nasked for",
-     "at": [
-      0,
-      124
-     ],
-     "shape": "text",
-     "fs": 14
-    },
-    {
-     "t": "+1,050",
-     "at": [
-      300,
-      120
-     ],
-     "role": "doing",
-     "w": 178.5,
-     "h": 38,
-     "fs": 13
-    },
-    {
-     "t": "The clean-up takes code away. The new things (small guard,\nApex in bots, shared default, self-saving settings) add almost\nas much.",
-     "at": [
-      0,
-      190
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "So the code is about as large as on 28 December, but faster\nand better tested: about 5,000 lines of tests came with it.\nThe self-saving settings alone are 590 lines, mostly\nprotection of secrets and of unsaved work.",
-     "at": [
-      0,
-      250
-     ],
-     "shape": "text",
-     "fs": 13
-    }
-   ],
-   "wrap": 90
-  },
-  {
-   "id": "you",
-   "br": true,
-   "role": "decision",
-   "t": "6 · Waiting on you",
-   "sub": "what it is, and what it opens. Nothing here blocks the work",
-   "nodes": [
-    {
-     "t": "Four answers about changes of the\ncore",
+     "t": "68 changes in two days",
      "at": [
       0,
       0
      ],
-     "role": "decision",
-     "w": 310,
-     "h": 50,
-     "fs": 13,
-     "id": "y0"
+     "role": "done",
+     "w": 270,
+     "h": 46,
+     "fs": 14
     },
     {
-     "t": "The guards and the gate go on",
+     "t": "32 in Plasma, 36 in Apex. The code is about\nas long as before, but more correct and\nfaster",
      "at": [
-      380,
-      8
+      292,
+      5
      ],
      "shape": "text",
-     "fs": 13,
-     "id": "u0"
+     "fs": 13
     },
     {
-     "t": "Two answers about your design\npictures",
+     "t": "Your boards are online",
      "at": [
       0,
       66
      ],
-     "role": "decision",
-     "w": 310,
-     "h": 50,
-     "fs": 13,
-     "id": "y1"
+     "role": "done",
+     "w": 270,
+     "h": 46,
+     "fs": 14
     },
     {
-     "t": "They get published or a safe copy. Today\nthey exist only on this PC",
+     "t": "21 files: boards, logos and references, each\npicture looked at first",
      "at": [
-      380,
-      74
+      292,
+      71
      ],
      "shape": "text",
-     "fs": 13,
-     "id": "u1"
+     "fs": 13
     },
     {
-     "t": "Later: the Linux PC, when you have\nit",
+     "t": "One rule for all projects",
      "at": [
       0,
       132
      ],
-     "role": "decision",
-     "w": 310,
-     "h": 50,
-     "fs": 13,
-     "id": "y2"
+     "role": "done",
+     "w": 270,
+     "h": 46,
+     "fs": 14
     },
     {
-     "t": "It gets everything above. Until then\nnothing is updated there",
+     "t": "the settings stand once, and a changed\nsetting saves itself in git",
      "at": [
-      380,
-      140
+      292,
+      137
      ],
      "shape": "text",
-     "fs": 13,
-     "id": "u2"
+     "fs": 13
     },
     {
-     "t": "Restart this PC (#450)",
+     "t": "A setting you delete is really\ngone",
      "at": [
       0,
       198
      ],
-     "role": "decision",
-     "w": 310,
-     "h": 50,
-     "fs": 13,
-     "id": "y3"
+     "role": "done",
+     "w": 270,
+     "h": 46,
+     "fs": 14
     },
     {
-     "t": "I test the installation on a clean\nWindows, by itself, about 20 minutes",
+     "t": "before, it stayed in Claude Code for good",
      "at": [
-      380,
-      206
+      292,
+      203
      ],
      "shape": "text",
-     "fs": 13,
-     "id": "u3"
+     "fs": 13
     },
     {
-     "t": "Look at the mistakes of the last\nday",
+     "t": "What still goes wrong",
      "at": [
       0,
-      264
-     ],
-     "role": "decision",
-     "w": 310,
-     "h": 50,
-     "fs": 13,
-     "id": "y4"
-    },
-    {
-     "t": "13 new issues, sorted: what wastes runs\ncomes first",
-     "at": [
-      380,
       272
      ],
      "shape": "text",
-     "fs": 13,
-     "id": "u4"
+     "fs": 17,
+     "role": "primary"
+    },
+    {
+     "t": "The memory of this PC fills up",
+     "at": [
+      0,
+      306
+     ],
+     "role": "warning",
+     "w": 270,
+     "h": 52,
+     "fs": 14
+    },
+    {
+     "t": "found: the AMD graphics driver keeps a\nlittle at every program start, about 6 GB a\nday",
+     "at": [
+      292,
+      312
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
+     "t": "Two things agents cannot save\nfrom their own copy",
+     "at": [
+      0,
+      378
+     ],
+     "role": "warning",
+     "w": 270,
+     "h": 52,
+     "fs": 14
+    },
+    {
+     "t": "notes for Claude and pages for the chat\n(plasma 644)",
+     "at": [
+      292,
+      384
+     ],
+     "shape": "text",
+     "fs": 13
     }
    ],
    "wrap": 60
-  },
-  {
-   "id": "bad",
-   "t": "7 · What still goes wrong",
-   "sub": "known, none of it stops us",
-   "nodes": [
-    {
-     "t": "Windows loses memory over\ndays",
-     "at": [
-      0,
-      0
-     ],
-     "role": "warning",
-     "w": 250,
-     "h": 50,
-     "fs": 13
-    },
-    {
-     "t": "A restart frees it. The cause is not found. Next measurement: today\n20:00",
-     "at": [
-      275,
-      2
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "A run that was cut cannot\nalways go on",
-     "at": [
-      0,
-      78
-     ],
-     "role": "warning",
-     "w": 250,
-     "h": 50,
-     "fs": 13
-    },
-    {
-     "t": "A lost connection to GitHub ends it and the review starts again. One of\n14 rough edges of Apex we wrote down while using it",
-     "at": [
-      275,
-      80
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "Installs wait for a quiet\nmoment",
-     "at": [
-      0,
-      156
-     ],
-     "role": "warning",
-     "w": 250,
-     "h": 50,
-     "fs": 13
-    },
-    {
-     "t": "Merged work stays unused for an hour or two while runs are open",
-     "at": [
-      275,
-      158
-     ],
-     "shape": "text",
-     "fs": 13
-    }
-   ],
-   "wrap": 90
   }
  ],
  "arrows": [
   [
-   "r0",
-   "r1"
+   "c0",
+   "c1"
   ],
   [
-   "r1",
-   "r2"
+   "c1",
+   "c2"
   ],
   [
-   "r2",
-   "r3"
+   "c2",
+   "c3"
   ],
   [
-   "r3",
-   "r4"
+   "c3",
+   "c4"
   ],
   [
-   "r4",
-   "r5"
+   "c4",
+   "c5"
   ],
   [
-   "r5",
-   "r6"
+   "o0",
+   "o1"
   ],
   [
-   "h0",
-   "h1"
+   "o1",
+   "o2"
   ],
   [
-   "h1",
-   "h2"
+   "o2",
+   "o3"
   ],
   [
-   "h2",
-   "h3"
-  ],
-  [
-   "h3",
-   "h4"
-  ],
-  [
-   "h4",
-   "h5"
-  ],
-  [
-   "y0",
-   "u0"
-  ],
-  [
-   "y1",
-   "u1"
-  ],
-  [
-   "y2",
-   "u2"
-  ],
-  [
-   "y3",
-   "u3"
-  ],
-  [
-   "y4",
-   "u4"
+   "o3",
+   "o4"
   ]
  ]
 }
