@@ -20,7 +20,8 @@ version is worse (`everything`). NAME alone, `--all` alone and `--dry-run` look,
 entry, plugin (`plasma plugin update NAME` is the same) or `plasma`, the engine, and writes no setup. For entries it writes config/toolchain.json and then
 runs what makes the machine match it, stopping at the first step that fails and saying what to run from there:
 `plasma toolchain --fix`, the install of each changed pip library and of each that is older than its pin (--fix never upgrades one that is
-present; a newer one is never taken back), `plasma skills --apply` when an archive changed, `plasma lock --apply`.
+present; a newer one is never taken back), `plasma skills --apply` when an archive changed, `plasma lock --apply`. With nothing to move or
+install, that last step still runs when the lock that is there says something else than the machine.
 The pip libraries pin Linux wheels, so off Linux they are a SKIP. The swaps and the pin moves run on every OS.
 
 `plasma update --check [--md]` asks upstream nothing: it prints the pins of the manifest and the lock as they are, for release
@@ -438,6 +439,14 @@ def step_skills():
 
 def step_lock():
     return lockfile.cmd_lock(argparse.Namespace(apply=True))
+
+
+def lock_behind():
+    """Whether the lock that is there says something else than the machine, and can be written: a NOTICE.md with no pin fails every lock."""
+    if not os.path.exists(lockfile.path()):
+        return False
+    doc, problems = lockfile.collect()
+    return not problems and bool(lockfile.changes(lib.read_json(lockfile.path()), doc))
 
 
 def follow(label, repo, found, apply, move):
@@ -885,7 +894,11 @@ def toolchain_part(a, names):
     if why:
         print("! " + why)
     if not updates and not lag:
-        return 1 if errors or why else 0
+        code = 0
+        if lock_behind():  # an update that stopped before its last step left it so, with nothing to move to show it
+            print("\n== plasma update: plasma lock --apply ==", flush=True)
+            code = step_lock()
+        return 1 if code or errors or why else 0
     if updates:
         write_manifest(updates)
         print("wrote config/toolchain.json (%d entr%s)" % (len(updates), "y" if len(updates) == 1 else "ies"))
