@@ -248,6 +248,28 @@ def test_claude_bin_is_looked_up():
             want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
 
 
+def test_the_link_and_its_target_are_mounted():
+    """claude, and this Python for the oracle, may be a link in a folder of the home that leads elsewhere: the command names the
+    link, so its folder is mounted back beside the target's, and never the home itself. Red before the change: "claude: the
+    link's folder is hidden = True, want False" for the session and the grader, and "python: the link's folder is hidden = True,
+    want False"."""
+    realpath = os.path.realpath
+    with toy() as t:
+        claude, python = os.path.join(t.home, "tools", "claude"), os.path.join(t.home, "pybin", "python3")
+        in_home = os.path.join(t.home, "claude")
+        targets = {claude: os.path.join(t.tmp, "native", "claude"), python: os.path.join(t.tmp, "py", "python3"),
+                   in_home: os.path.join(t.tmp, "native", "claude")}
+        with patched(os.path, "realpath", lambda p: targets.get(p, realpath(p))):
+            with patched(sys, "executable", python):
+                _, _, sessions, graders = bench_run(t, "plain", {"claude": claude, "bwrap": "/usr/bin/bwrap"})
+            for label, argv, link in (("claude", sessions[0][0], claude), ("claude", graders[0][0], claude),
+                                      ("python", graders[0][0], python)):
+                want("%s: the link's folder is hidden" % label, hidden(argv, link), False)
+                want("%s: the target's folder is mounted" % label, os.path.dirname(targets[link]) in binds(argv, "--ro-bind-try"), True)
+            _, _, sessions, _ = bench_run(t, "plain", {"claude": in_home, "bwrap": "/usr/bin/bwrap"})
+            want("control, a link in the home itself: the home is hidden", hidden(sessions[0][0], os.path.join(t.home, ".ssh")), True)
+
+
 def test_relative_paths_reach_the_sandbox():
     """bubblewrap starts in the work dir and resolves what it mounts and runs from there, so a relative --out or --claude-bin is
     made absolute first. Red before the change: "--out: every path mounted back is absolute = False, want True" and

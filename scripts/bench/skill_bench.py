@@ -525,9 +525,14 @@ def agent_home(out):
     return d
 
 
+def program_dirs(path):
+    """The folder a program is named in and, for a link, the folder of its target: it starts only where both are."""
+    return {os.path.dirname(path), os.path.dirname(os.path.realpath(path))}
+
+
 def interpreter_dirs():
     """Where this Python lives, for the oracle to start when that is under the hidden home."""
-    return sorted({sys.prefix, sys.base_prefix, os.path.dirname(os.path.realpath(sys.executable))})
+    return sorted({sys.prefix, sys.base_prefix} | program_dirs(sys.executable))
 
 
 def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
@@ -535,8 +540,7 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     if sandbox == "none":
         return cmd
     h = os.path.expanduser("~")
-    readable = [*read_only, os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"),
-                os.path.dirname(os.path.realpath(claude_bin))]
+    readable = [*read_only, os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"), *program_dirs(claude_bin)]
     binds = []
     for ro in readable:   # before the writable ones: one that holds the work dir must not turn it read-only
         if not os.path.join(h, "").startswith(os.path.join(ro, "")):   # one that holds the home would show all of it again
