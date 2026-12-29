@@ -55,28 +55,20 @@ def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
         machine = lib.home_paths(lib.MACHINE) if machine is None else machine
     stack, machine = stack or [], machine or []
     out = []
+    # Each rule is `Read(<path>)`: any depth (`//**/`), absolute (`//`) or under `~/`, ending in `/**`, a `<name>*` or the name.
     for rule in hooks.secret_deny(checkout, windows=win, stack=stack, machine=machine):
-        if not (rule.startswith("Read(") and rule.endswith(")")):
-            continue
         body = rule[5:-1]
         if body.startswith("//**/"):
             target = body[5:]
         elif body.startswith("//"):
-            target = (body[2].upper() + ":" + body[3:]) if win and len(body) > 3 and body[3] == "/" else body[1:]
+            target = (body[2].upper() + ":" + body[3:]) if win and body[3] == "/" else body[1:]
         else:
             target = body
         if target.endswith("/**"):
             target = target[:-3]
-        elif target.endswith("/*"):
-            target = target[:-2]
         elif "*" in target:
-            head, tail = target.rsplit("/", 1) if "/" in target else ("", target)
-            if tail.startswith("*"):
-                target = head
-            else:
-                target = target.split("*", 1)[0].rstrip("/")
-        if target:
-            out.append(target)
+            target = target.split("*", 1)[0]
+        out.append(target)
     # The plaintext MCP configs agy writes and reads.
     out += [".agents/mcp_config.json", "~/.gemini/config/mcp_config.json"]
     base = checkout.replace("\\", "/").rstrip("/")
@@ -136,7 +128,7 @@ def _rules_path_safe(ppath, path):
     return sysutil.same(path, expected)
 
 
-def write_codex_rules(ctx, prof, errors):
+def write_codex_rules(ctx, prof):
     """Write `<project>/.codex/rules/plasma.rules` when Codex and `codex_harness` are on."""
     from plasma import lib, owned
     from plasma.lib import write_text
@@ -198,7 +190,7 @@ def sync_project(p):
     try:
         if lib.codex_harness():
             cx = mcp.write_codex_project_mcp(p.ctx, p.prof, p.sel, p.registry, p.secrets, p.errors)
-            rl = write_codex_rules(p.ctx, p.prof, p.errors)
+            rl = write_codex_rules(p.ctx, p.prof)
         else:
             # `codex_harness` off: no MCP server or rules for Codex, and plasma's own are taken out.
             cx = mcp.drop_codex_project_mcp(p.ctx, p.prof, p.registry, p.errors)

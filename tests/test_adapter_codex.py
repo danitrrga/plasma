@@ -506,7 +506,7 @@ def test_deny_rules():
         git_repo(proj_case)
         os.makedirs(os.path.join(proj_case, ".CODEX", "RULES"), exist_ok=True)
         prof_case = {"project": "proj-rules-case", "project_path": proj_case, "servers": []}
-        line_case = codex.write_codex_rules(lib.Ctx(True, None, True), prof_case, [])
+        line_case = codex.write_codex_rules(lib.Ctx(True, None, True), prof_case)
         check("deny rules (SF5): uppercase .CODEX/RULES casing on Windows succeeds",
               isinstance(line_case, str) and not line_case.lstrip().startswith("!")
               and os.path.isfile(os.path.join(proj_case, ".CODEX", "RULES", "plasma.rules")),
@@ -629,7 +629,7 @@ def test_rules_header():
     ctx = lib.Ctx(True, None, True)
     seed(path, old)
     set_plasma_json(codex=True, harness=True)
-    line = codex.write_codex_rules(ctx, prof, [])
+    line = codex.write_codex_rules(ctx, prof)
     check("header: a file with the old header is written again", "(updated)" in line and read(path).startswith(codex.RULES_HEADER), line)
     seed(path, old)
     codex.drop_codex_rules(ctx, prof)
