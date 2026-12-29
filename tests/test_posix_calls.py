@@ -105,19 +105,22 @@ def t_pathcmp_scope():
 
 
 def t_kinds():
-    for kind, bad, good in KINDS:
-        d, bl = toy({"plasma/x.py": "x = 1\n" + bad})
-        try:
-            code, out = run(d, bl)
-            check(code == 1 and ("plasma/x.py:2: %s:" % kind) in out, "the lint finds %s in %r" % (kind, bad), out)
-        finally:
-            sandbox.rmtree(d)
-        d, bl = toy({"plasma/x.py": "x = 1\n" + good})
-        try:
-            code, out = run(d, bl)
-            check(code == 0, "the lint passes the portable %r" % good, out)
-        finally:
-            sandbox.rmtree(d)
+    """One repository holds every bad line, one every good line, a file per row: the lint names file and line."""
+    d, bl = toy({"plasma/x%d.py" % i: "x = 1\n" + bad for i, (_, bad, _) in enumerate(KINDS)})
+    try:
+        code, out = run(d, bl)
+        for i, (kind, bad, _) in enumerate(KINDS):
+            check(code == 1 and ("plasma/x%d.py:2: %s:" % (i, kind)) in out, "the lint finds %s in %r" % (kind, bad), out)
+    finally:
+        sandbox.rmtree(d)
+    d, bl = toy({"plasma/x%d.py" % i: "x = 1\n" + good for i, (_, _, good) in enumerate(KINDS)})
+    try:
+        code, out = run(d, bl)
+        check(code == 0, "the lint passes the portable lines", out)
+        for i, (_, _, good) in enumerate(KINDS):
+            check("plasma/x%d.py:" % i not in out, "the lint passes the portable %r" % good, out)
+    finally:
+        sandbox.rmtree(d)
 
 
 def t_exempt():

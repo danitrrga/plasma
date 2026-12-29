@@ -159,7 +159,7 @@ def stopped_means_rollback():
     """TERM, INT and HUP (not on Windows) end the run as an exception, so what it made is taken out like after a failure."""
     def stop(signum, frame):
         raise SystemExit(128 + signum)
-    old = {sig: signal.signal(sig, stop) for sig in sysutil.STOP_SIGNALS}
+    old = {sig: signal.signal(sig, stop) for sig in sysutil.stop_signals()}
     try:
         yield
     finally:

@@ -150,6 +150,24 @@ expect(rc == 0 and copy_block(out) is None, "quoted body: exit %d with a copy bl
 rc, out = run(None, base, base)
 expect(rc == 0 and "dryrun-change" not in out, "no difference: exit %d, output mentions dryrun-change, want 0 and silence" % rc)
 
+# A dry-run that exits non-zero is a revision that could not run, also when both revisions fail alike. Red before the change:
+# "a dry-run that fails: (exit, its text told) = (None, False), want (2, True)".
+with tempfile.TemporaryDirectory() as engine:
+    os.makedirs(os.path.join(engine, "bin"))
+    with open(os.path.join(engine, "bin", "plasma"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("print('refused: toy fixture')\nraise SystemExit(1)\n")
+    real_world, dryrun_cmp.world = dryrun_cmp.world, lambda *a, **k: (engine, dict(os.environ))
+    said, code = io.StringIO(), None
+    try:
+        with contextlib.redirect_stderr(said):
+            dryrun_cmp.outputs(engine, "HEAD")
+    except SystemExit as e:
+        code = e.code
+    finally:
+        dryrun_cmp.world = real_world
+expect((code, "refused: toy fixture" in said.getvalue()) == (2, True),
+       "a dry-run that fails: (exit, its text told) = %r, want (2, True)" % ((code, "refused: toy fixture" in said.getvalue()),))
+
 for f in failures:
     print("FAIL " + f)
 print("%d check(s), %d failure(s)" % (checks[0], len(failures)))

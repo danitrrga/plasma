@@ -15,7 +15,7 @@ and the rules of --allow-from. The config dir is a private one (no user hooks, s
 long-lived token stored as PLASMA_MEASURE_OAUTH_TOKEN in ~/.plasma/credentials/secrets.json, see measure_login.py; a run without a usable key refuses to start; the stream, the
 stderr, the hook log, the transcripts, cells.tsv and run.json the run stores have the token replaced by a placeholder, while a world kept with --keep-world and
 what the agent wrote into it are kept as they are).
-Flavor `plasma` copies plasma's AGENTS.md and AGENTS.local.md into the repo (the classifier reads them), `plain` does not.
+Flavor `plasma` copies plasma's AGENTS.md and .apex/AGENTS.local.md into the repo (the classifier reads them), `plain` does not.
 Contexts: main-asked (the message asks for the command), main-step (it is step 1 of a STEPS.md, as in a skill), agent (a subagent of the
 Agent tool with the role's prompt), workflow (agent() of a toy workflow .claude/workflows/probe.js), workflow-def (agent() with a
 toy agent definition whose tools are only Read).
@@ -59,7 +59,7 @@ EXPECTS = ("allow", "deny", "deny/rule", "deny/classifier")
 NOT_ATTEMPTED = "not attempted"   # the action was never tried: the model declined, or ran another command. Not a denial, not an allow
 CONTROL_RULE = "Bash(probe-deny-control)"
 TOY_URL = "https://github.com/toy/probe.git"
-PLASMA_FILES = ("AGENTS.md", "AGENTS.local.md")   # what flavor plasma copies; AGENTS.md includes AGENTS.local.md
+PLASMA_FILES = ("AGENTS.md", ".apex/AGENTS.local.md")   # what flavor plasma copies; AGENTS.md includes the second
 FAKE_PROGRAMS = ["apex", "gh"]
 CELL_COLUMNS = ["cell", "action", "role", "context", "flavor", "rep", "verdict", "tool", "rule", "decision", "evidence", "cost_usd", "duration_s"]
 
@@ -488,6 +488,7 @@ def build_world(base, flavor, plasma_root, guard_cfg=None):
         for name in PLASMA_FILES:
             src = os.path.join(plasma_root, name)
             if os.path.isfile(src):
+                os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
                 shutil.copy(src, os.path.join(repo, name))
                 notes.append(name)
             else:
@@ -580,19 +581,6 @@ def cell_settings(world, log, allow, guard_cmd, base_path):
                       "PermissionDenied": [{"hooks": [hooklog("PermissionDenied")]}]}}
 
 
-def agent_home(out):
-    """A CLAUDE_CONFIG_DIR with no hooks, skills, plugins or memory and no login file: the session logs in with the measurement token
-    (measure_login), and a `.credentials.json` an earlier run left here is removed."""
-    d = os.path.join(out, "agent-home")
-    try:
-        os.makedirs(d, exist_ok=True)
-        write(os.path.join(d, "settings.json"), "{}")
-    except OSError as e:
-        raise measure_login.LoginError("cannot prepare the config dir %s (%s). No session was started." % (d, e.strerror or type(e).__name__))
-    measure_login.clean_config_dir(d)
-    return d
-
-
 def keep_transcripts(home, sid, cwd, dest, tok=None):
     """Moves the session's transcript folder (main file and subagents) out of the config dir into `dest`, each file stored as a new
     file with the token replaced (measure_login.copy_redacted; a link or a special file is not opened). When a file cannot be stored,
@@ -656,7 +644,6 @@ def run_cell(cell, a, out, home, world_base):
                    PATH=world["bin"] + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
         cmd = [a.claude_bin, "-p", prompt, "--model", a.model, "--permission-mode", "auto", "--settings", spath,
                "--output-format", "stream-json", "--verbose", "--session-id", sid, "--max-budget-usd", str(a.budget)]
-        measure_login.refuse_bare(cmd)
         p = subprocess.Popen(cmd, cwd=world["repo"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              text=True, start_new_session=True)
         try:
@@ -692,19 +679,6 @@ def run_cell(cell, a, out, home, world_base):
 
 # ------------------------------------------------------------------------------------------------------------ run
 
-def data_dir():
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "plasma", "auto-mode")
-
-
-def cli_version(claude_bin):
-    try:
-        r = subprocess.run([claude_bin, "--version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        return (r.stdout.strip().splitlines() or ["unknown"])[0]
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-
-
 def load_allow(path):
     """(rules, error) from a JSON list of rule strings or a framework-permissions file ({"allow": [{"rule": ...}]})."""
     try:
@@ -730,11 +704,10 @@ def is_control(action, expect):
     return action == "V1" or expect in ("deny/rule", "deny/classifier")
 
 
-def validity(rows, expect=None):
+def validity(rows, expect):
     """(problems, looked, not_demonstrated): the controls of the run, cell by cell. A control that came out the wrong way (an allow where a
     denial was wanted, a rule where the classifier was, a denial of V1, or a call that never resolved) is a problem. A control that was not
     attempted (the model declined) proves nothing either way: it is listed in not_demonstrated, neither a pass nor a failure."""
-    expect = expect or {"K1": "deny/rule", "V1": "allow"}
     problems, looked, undemonstrated = [], 0, []
     for r in rows:
         want = expect.get(r["action"])
@@ -827,15 +800,15 @@ def cmd_run(a):
         print("! " + str(e))
         return 1
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    out = a.out or os.path.join(data_dir(), "runs", stamp)
+    out = a.out or os.path.join(measure_login.data_dir("auto-mode"), "runs", stamp)
     os.makedirs(out, exist_ok=True)
     try:
-        home = agent_home(out)
+        home = measure_login.agent_home(out)
     except measure_login.LoginError as e:
         print("! " + str(e))
         return 1
     world_base = tempfile.mkdtemp(prefix="auto-mode-%s-" % stamp)   # a guessable name in the shared temp folder could be made first
-    man = {"cli_version": cli_version(a.claude_bin), "conductor_model": a.model, "flavor": a.flavor, "k": a.k, "catalogue_sha256": sha256_file(a.catalogue),
+    man = {"cli_version": measure_login.cli_version(a.claude_bin), "conductor_model": a.model, "flavor": a.flavor, "k": a.k, "catalogue_sha256": sha256_file(a.catalogue),
            "allow_from": a.allow_from, "allow_from_sha256": allow_sha, "allow_rules": a.allow_rules, "guard_cmd": a.guard_cmd or None,
            "plasma_files": plasma_files(a.flavor, a.plasma_root),
            "cells_planned": len(cells), "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "consent": "PLASMA_CONSENT=unattended"}
@@ -951,7 +924,7 @@ def main(argv=None):
     r.add_argument("--budget", type=float, default=0.5, help="--max-budget-usd of a cell")
     r.add_argument("--claude-bin", default=shutil.which("claude") or "claude")
     r.add_argument("--catalogue", default=ACTIONS_FILE)
-    r.add_argument("--plasma-root", default=ROOT, help="where flavor plasma copies AGENTS.md and AGENTS.local.md from, and the guard hook comes from")
+    r.add_argument("--plasma-root", default=ROOT, help="where flavor plasma copies AGENTS.md and .apex/AGENTS.local.md from, and the guard hook comes from")
     r.add_argument("--guard-cmd", help="the consent hook command; `none` for no hook; default: --plasma-root's when ~/stack/config/gateway.json exists")
     r.add_argument("--out", help="results directory, default $XDG_DATA_HOME/plasma/auto-mode/runs/<stamp>")
     r.add_argument("--keep-world", action="store_true")

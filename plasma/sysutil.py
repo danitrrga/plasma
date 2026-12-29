@@ -27,7 +27,7 @@ import os
 import posixpath
 import re
 import shutil
-import signal as signal_mod
+import signal
 import stat
 import subprocess
 import sys
@@ -46,20 +46,17 @@ if WINDOWS:
 else:
     import fcntl
     import pwd
-    import signal
 
 DEV_MODE = ("Windows refused to make a symbolic link: plasma needs Developer Mode. Turn it on in Settings > System > For developers "
             "> Developer Mode, then run the command again.")
 ERROR_PRIVILEGE_NOT_HELD = 1314
-# The signals that ask a run to stop, for a handler that undoes what it made. Windows has no SIGHUP: a closed console ends the
-# process with nothing Python can catch.
-def stop_signals():
-    """The signals that ask a run to stop on this platform, read when called (a suite that fakes Windows sets WINDOWS after import)."""
-    return (signal_mod.SIGTERM, signal_mod.SIGINT) + (() if WINDOWS else (signal_mod.SIGHUP,))
-
-
-STOP_SIGNALS = stop_signals()
 PR_SET_PDEATHSIG = 1  # linux/prctl.h
+
+
+def stop_signals():
+    """The signals that ask a run to stop, for a handler that undoes what it made; read when called (a suite that fakes Windows
+    sets WINDOWS after import). Windows has no SIGHUP: a closed console ends the process with nothing Python can catch."""
+    return (signal.SIGTERM, signal.SIGINT) + (() if WINDOWS else (signal.SIGHUP,))
 
 
 class SymlinkError(OSError):
@@ -262,9 +259,9 @@ def signal_group(proc, sig):
         except ProcessLookupError:
             pass
         return
-    if sig == signal_mod.SIGINT:  # only a child that has a console group of its own can be told, and that is the child of a headless run
+    if sig == signal.SIGINT:  # only a child that has a console group of its own can be told, and that is the child of a headless run
         try:
-            os.kill(proc.pid, signal_mod.CTRL_BREAK_EVENT)
+            os.kill(proc.pid, signal.CTRL_BREAK_EVENT)
         except OSError:
             pass
         return
@@ -611,13 +608,10 @@ def _win_profile():
 
 def _win_user_sid():
     """The current user's SID as a string (S-1-5-21-...), from the process token."""
-    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), _kernel32()
     adv.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
     adv.GetTokenInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
     adv.ConvertSidToStringSidW.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p))
-    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    k32.LocalFree.argtypes = (ctypes.c_void_p,)
     token = wintypes.HANDLE()
     if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
         raise ctypes.WinError(ctypes.get_last_error())
@@ -641,12 +635,11 @@ def _win_user_sid():
 
 def _win_dacl_sddl(path):
     """The owner and DACL of `path` as SDDL text (O:S-1-...D:P(A;;FA;;;S-1-...)...)."""
-    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), _kernel32()
     adv.GetNamedSecurityInfoW.argtypes = (wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
                                           ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
     adv.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = (
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.c_wchar_p), ctypes.c_void_p)
-    k32.LocalFree.argtypes = (ctypes.c_void_p,)
     sd = ctypes.c_void_p()
     rc = adv.GetNamedSecurityInfoW(path, 1, 5, None, None, None, None, ctypes.byref(sd))  # SE_FILE_OBJECT, OWNER | DACL
     if rc:
@@ -688,10 +681,9 @@ def _sddl_private(sddl, user, sid=lambda t: t):
 def _win_sid_text(trustee):
     """A trustee of an SDDL string (`S-1-...` or an alias such as `LA`, `BA`, `SY`) as `S-1-...`; the text itself when Windows
     cannot read it, which then matches no user."""
-    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), _kernel32()
     adv.ConvertStringSidToSidW.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p))
     adv.ConvertSidToStringSidW.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p))
-    k32.LocalFree.argtypes = (ctypes.c_void_p,)
     p = ctypes.c_void_p()
     if not adv.ConvertStringSidToSidW(trustee, ctypes.byref(p)):
         return trustee
@@ -732,10 +724,9 @@ def _win_only_user_sddl():
 @contextlib.contextmanager
 def _win_sd(sddl):
     """A self-relative security descriptor built from `sddl`, freed after the block."""
-    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), _kernel32()
     adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = (
         wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p)
-    k32.LocalFree.argtypes = (ctypes.c_void_p,)
     sd = ctypes.c_void_p()
     if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, ctypes.byref(sd), None):
         raise ctypes.WinError(ctypes.get_last_error())
@@ -772,7 +763,7 @@ def _win_set_only_user(path):
 def _win_create_private(path):
     """A file descriptor of the new file `path`, created with a protected ACL for the user alone and opened with no sharing: no
     other handle reads it between its creation and its first byte. FileExistsError when `path` exists."""
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32 = _kernel32()
 
     class SECURITY_ATTRIBUTES(ctypes.Structure):
         _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", ctypes.c_void_p), ("bInheritHandle", wintypes.BOOL)]

@@ -97,11 +97,11 @@ another root are not covered. Without bubblewrap the run stops
 before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
 agent edited, so `run` grades inside the same sandbox, without the login token and the dropped variables: a check that needs a folder of
 your home does not find it there. With `--sandbox none` the grading has the environment of `run` itself, those variables included.
-The measured agent runs with the token in its environment. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
+The measured agent runs with the token in its environment. It gets every other variable of your shell too, and the network is open, so start a run from a shell without other logins. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
 `[REDACTED: measurement token]`, but a file the agent writes into its work directory can hold it, and the run keeps those files as they are:
 treat a run directory as private and do not share one without checking it. Each job has a config dir of its own, and the child's
 environment loses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, the `CLAUDE_CODE_USE_*` provider switches,
-`CLAUDE_CODE_SIMPLE` and the OAuth refresh-token variables (the run says on stderr which of them it dropped). Claude Code's own built-in skills and plugins are loaded in every arm, so they are part of the baseline. Runs are
+`CLAUDE_CODE_SIMPLE`, the OAuth refresh-token variables and `LINEAR_API_KEY` (the run says on stderr which of them it dropped). Claude Code's own built-in skills and plugins are loaded in every arm, so they are part of the baseline. Runs are
 resumable and interleaved across arms; an oracle that crashes makes an INVALID run, counted and never scored as a fail. So does a run in which the agent never ran
 (a failed setup, a prompt blocked by a hook, 0 turns, no result): it is marked `not_run`, left out of every score, and a re-run of the same `--out`
 redoes it. A run that times out is still a fail: the agent did run.
