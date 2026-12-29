@@ -670,6 +670,15 @@ def project_error(prof):
             return "%s is not a %s%s" % (field, _TYPE_NAMES[kind], " of %ss" % _TYPE_NAMES[item] if item else "")
         if field in PROJECT_CHOICES and v not in PROJECT_CHOICES[field]:
             return "%s is not %s" % (field, " or ".join('"%s"' % c for c in PROJECT_CHOICES[field]))
+    # One level further in, where a wrong shape ended the sync in a traceback or read a rule letter by letter.
+    from plasma import skills  # here, not at the top: plasma/skills.py imports this module
+    for event, groups in prof.get("hooks", {}).items():
+        if not skills._groups_ok(groups):
+            return "hooks.%s is not a list of hook groups" % event
+    for key in ("allow", "deny", "ask", "additionalDirectories"):  # the other keys of permissions are Claude Code's own
+        rules = prof.get("permissions", {}).get(key, [])
+        if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+            return "permissions.%s is not a list of strings" % key
     if is_bots(prof):
         more = [f for f in PROJECT_FIELDS if f in prof and f not in BOTS_FIELDS]
         if more:

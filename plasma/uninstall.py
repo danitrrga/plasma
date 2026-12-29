@@ -310,11 +310,6 @@ class Scope:
                 # must lie under this project and not under a nested one.
                 return self.under(named)
             return self.under(file, link=c["kind"] == "file") or (file == CLAUDE_JSON and c.get("part") in self.keys)
-        # A row that several integrations share goes with the last of them: it is taken by any of them, only when none of
-        # the others is still on (its claim names whichever was on when it was written).
-        names = hooks.claim_integrations(c)
-        if self.integration in names:
-            return not any(lib.on(n) for n in names if n != self.integration)
         return c["owner"] == self.integration or (self.integration == "codex" and (file == CODEX_HOOKS or c.get("part") == "skills"))
 
     def select(self, claims):

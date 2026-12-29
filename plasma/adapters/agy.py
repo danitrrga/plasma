@@ -312,19 +312,16 @@ def secret_deny_rules(root=None, home=None, windows=None, stack=None, machine=No
     return rules
 
 
-def secret_deny_gaps(root=None, home=None, windows=None, stack=None, machine=None):
-    """The `hooks.secret_deny` rules agy cannot render (same arguments as secret_deny_rules): a `Read(...)` rule with a glob that no
-    rendered `read_file(<path>)` rule stands for. agy's deny has no glob syntax, so such a store would be unprotected in Antigravity;
-    the `agy deny` doctor row FAILs on them rather than skipping them. By design NOT a gap, because the rule is rendered as a path:
-    the `//**/<file>` and `//**/<file>*` ones (`.mcp.json`, `.codex/config.toml*`: any depth, which agy has no way to say, so the workspace-relative path
-    agy resolves against the workspace it runs in), a trailing `/**` (the folder), and a `<name>*` file glob (`~/.claude.json*`,
-    `config/secrets*`) when its real file is in the rendered list. What such a glob also names (a `.bak` sibling) stays unrendered."""
-    return _deny_plan(root, home, windows, stack, machine)[1]
-
-
 def _deny_plan(root=None, home=None, windows=None, stack=None, machine=None):
     """(rules, gaps, number of hooks.secret_deny rules looked at, the `!` line of a path no rule can name or None) behind
-    secret_deny_rules, secret_deny_gaps and deny_row."""
+    secret_deny_rules and deny_row.
+
+    The gaps are the `hooks.secret_deny` rules agy cannot render: a `Read(...)` rule with a glob that no rendered `read_file(<path>)`
+    rule stands for. agy's deny has no glob syntax, so such a store would be unprotected in Antigravity; the `agy deny` doctor row FAILs
+    on them rather than skipping them. By design NOT a gap, because the rule is rendered as a path: the `//**/<file>` and
+    `//**/<file>*` ones (`.mcp.json`, `.codex/config.toml*`: any depth, which agy has no way to say, so the workspace-relative path agy
+    resolves against the workspace it runs in), a trailing `/**` (the folder), and a `<name>*` file glob (`~/.claude.json*`,
+    `config/secrets*`) when its real file is in the rendered list. What such a glob also names (a `.bak` sibling) stays unrendered."""
     from plasma import hooks, sysutil
     win = sysutil.WINDOWS if windows is None else windows
     checkout = lib.ROOT if root is None else root
@@ -704,22 +701,15 @@ def agy_agents_dir():
 
 def _agy_agents_unsafe():
     """None when `~/.gemini/config/agents` may be written and cleaned, else why not: neither it nor `~/.gemini/config` may be a symlink
-    or a Windows directory junction (a write or a delete through one lands in the folder it points at), and a folder that exists
-    must resolve to `agents` under the resolved `config`."""
+    or a Windows directory junction (a write or a delete through one lands in the folder it points at)."""
     from plasma import sysutil
     dst = agy_agents_dir()
     cfg = os.path.dirname(dst)
     for where in (cfg, dst):
         if os.path.lexists(where) and sysutil.is_link(where):
             return "%s is a symlink or junction" % lib.short(where)
-    if os.path.lexists(dst):
-        if not os.path.isdir(dst):
-            return "%s is not a directory" % lib.short(dst)
-        try:
-            if not sysutil.same(dst, os.path.join(os.path.realpath(cfg), "agents")):
-                return "%s resolves to %s" % (lib.short(dst), lib.short(os.path.realpath(dst)))
-        except (OSError, ValueError):
-            return "%s cannot be resolved" % lib.short(dst)
+    if os.path.lexists(dst) and not os.path.isdir(dst):
+        return "%s is not a directory" % lib.short(dst)
     return None
 
 
@@ -1227,7 +1217,6 @@ def _read(run, path):
 def uninstall(run, scope):
     """Take out plasma's by-construction Antigravity items in `scope`: skills.json entry, hooks.json entry,
     settings.json deny rules, per-project .agents/mcp_config.json registry keys, and framework apex entries."""
-    from plasma import mcp
     n = 0
     if scope.has("whole", "agy"):
         # 1. skills.json

@@ -514,24 +514,24 @@ def test_doctor_canaries(agy):
     kw = dict(root="/srv/toy/plasma", home="/srv/toy", windows=False)
     check("gaps (control): plasma's own list has none (the `//**/` ones render workspace-relative, `~/.claude.json*` and"
           " `config/secrets*` have their file rendered)",
-          agy.secret_deny_gaps(**kw) == [], agy.secret_deny_gaps(**kw))
+          agy._deny_plan(**kw)[1] == [], agy._deny_plan(**kw)[1])
     try:
         hooks.secret_deny = lambda *a, **k: real_secret_deny(*a, **k) + [
             "Read(~/.newvault/token*)", "Read(//**/.newvault/*.key)", "Read(~/.vault/*/key)"]
-        gaps = agy.secret_deny_gaps(**kw)
+        gaps = agy._deny_plan(**kw)[1]
         check("gaps: the three new globbed secret rules are listed, none dropped",
               sorted(gaps) == sorted(["Read(~/.newvault/token*)", "Read(//**/.newvault/*.key)", "Read(~/.vault/*/key)"]), gaps)
         check("gaps: secret_deny_rules still renders no glob", all("*" not in x for x in agy.secret_deny_rules(**kw)))
         # Round 1 F1 (red before: neither rendered nor listed, gaps == []): a star-free `//**/<file>` rule is rendered workspace-relative.
         hooks.secret_deny = lambda *a, **k: real_secret_deny(*a, **k) + ["Read(//**/.newstore.json)"]
         check("gaps (F1): a star-free `//**/.newstore.json` rule is rendered as `.newstore.json` or listed, never skipped",
-              "read_file(.newstore.json)" in agy.secret_deny_rules(**kw) or "Read(//**/.newstore.json)" in agy.secret_deny_gaps(**kw),
-              (agy.secret_deny_rules(**kw)[-3:], agy.secret_deny_gaps(**kw)))
+              "read_file(.newstore.json)" in agy.secret_deny_rules(**kw) or "Read(//**/.newstore.json)" in agy._deny_plan(**kw)[1],
+              (agy.secret_deny_rules(**kw)[-3:], agy._deny_plan(**kw)[1]))
         # Round 1 F7 (red before: `~/.twin*` counted as covered by either file): a `<name>*` glob whose stem names two rendered files
         # is listed, one that names exactly one is not (`~/.claude.json*` in the control above).
         hooks.secret_deny = lambda *a, **k: real_secret_deny(*a, **k) + ["Read(~/.twin.a)", "Read(~/.twin.b)", "Read(~/.twin*)"]
-        check("gaps (F7): `~/.twin*` over two rendered files is listed", agy.secret_deny_gaps(**kw) == ["Read(~/.twin*)"],
-              agy.secret_deny_gaps(**kw))
+        check("gaps (F7): `~/.twin*` over two rendered files is listed", agy._deny_plan(**kw)[1] == ["Read(~/.twin*)"],
+              agy._deny_plan(**kw)[1])
         hooks.secret_deny = lambda *a, **k: real_secret_deny(*a, **k) + [
             "Read(~/.newvault/token*)", "Read(//**/.newvault/*.key)", "Read(~/.vault/*/key)"]
         agy.sync_user(lib.Ctx(True, None, True))
