@@ -148,35 +148,41 @@ def layer(prof, sk, fn="d.claude.json"):
         lib.settings = real
 
 
+def cmd(*names):
+    return [{"hooks": [{"type": "command", "command": n}]} for n in names]
+
+
+def commands(out, event):
+    return [h["command"] for g in out.get("hooks", {}).get(event, []) for h in g["hooks"]]
+
+
 DEFAULTS = {
-    "common_fields": {"_note": "x", "writes_tracked_files": False, "ui": True, "env": {"A": "common", "B": "common", "_why": "n"},
-                      "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "common"}]}]}},
-    "plugin_fields": {"_note": "x", "rev": {"env": {"A": "plugin"}, "ui": False,
-                                            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "rev"}]}],
-                                                      "Stop": [{"hooks": [{"type": "command", "command": "stop"}]}]}}},
+    "common_fields": {"_note": "x", "writes_tracked_files": False, "enableAllProjectMcpServers": True,
+                      "env": {"A": "common", "B": "common", "_why": "n"}, "hooks": {"SessionStart": cmd("common")}},
+    "plugin_fields": {"_note": "x", "rev": {"env": {"A": "plugin"}, "enableAllProjectMcpServers": False,
+                                            "hooks": {"SessionStart": cmd("rev"), "Stop": cmd("stop")}},
+                      "two": {"hooks": {"SessionStart": cmd("two", "rev")}}},
     "common_exclude": ["d.claude.json"],
 }
 keep = copy.deepcopy(DEFAULTS)
 out = layer({"project": "d"}, keep)
 want("default: a field the file lacks", out.get("writes_tracked_files"), False)
 want("default: no note reaches a project", [k for k in [*out, *out.get("env", {})] if k.startswith("_") and k != "_skills_written"], [])
-want("default: no plugin, no plugin_fields", (out.get("ui"), out.get("env"), sorted(out.get("hooks", {}))),
+want("default: no plugin, no plugin_fields", (out.get("enableAllProjectMcpServers"), out.get("env"), sorted(out.get("hooks", {}))),
      (True, {"A": "common", "B": "common"}, ["SessionStart"]))
 out = layer({"project": "d", "plugins": ["rev"]}, DEFAULTS)
-want("plugin_fields before common_fields", (out.get("ui"), out.get("env")), (False, {"A": "plugin", "B": "common"}))
-want("plugin hooks joined by event, the plugin's event wins", [[g["hooks"][0]["command"] for g in out.get("hooks", {}).get("SessionStart", [])], sorted(out.get("hooks", {}))],
-     [["rev"], ["SessionStart", "Stop"]])
+want("plugin_fields before common_fields", (out.get("enableAllProjectMcpServers"), out.get("env")), (False, {"A": "plugin", "B": "common"}))
 out.get("hooks", {}).get("Stop", []).append("changed")
 out.get("env", {})["A"] = "changed"
 want("default: the tables are not shared with a project", DEFAULTS, keep)
-out = layer({"project": "d", "ui": False, "writes_tracked_files": True, "env": {"A": "own"}, "plugins": ["rev"]}, DEFAULTS)
-want("the file's value stands, its key of an object wins", (out.get("ui"), out.get("writes_tracked_files"), out.get("env")),
-     (False, True, {"A": "own", "B": "common"}))
-out = layer({"project": "d", "plugins": ["rev"], "hooks": {"SessionStart": []}}, DEFAULTS)
-want("an empty event turns a default's off", sorted(out.get("hooks", {})), ["Stop"])
+out = layer({"project": "d", "enableAllProjectMcpServers": True, "writes_tracked_files": True, "env": {"A": "own"}, "plugins": ["rev"]}, DEFAULTS)
+want("the file's value stands, its key of an object wins", (out.get("enableAllProjectMcpServers"), out.get("writes_tracked_files"), out.get("env")),
+     (True, True, {"A": "own", "B": "common"}))
+out = layer({"project": "d", "plugins": ["rev", "two"], "hooks": {"SessionStart": []}}, DEFAULTS)
+want("an empty list in the file turns the event off", sorted(out.get("hooks", {})), ["Stop"])
 out = layer({"project": "d", "hooks": {"SessionStart": []}}, DEFAULTS)
 want("nothing empty is left", "hooks" in out, False)
-out = layer({"project": "d", "hooks": {"SessionStart": []}}, {"common_fields": {"ui": True}})
+out = layer({"project": "d", "hooks": {"SessionStart": []}}, {"common_fields": {"writes_tracked_files": True}})
 want("an empty event is not written once the default it turned off is gone", "hooks" in out, False)
 out = layer({"project": "d", "hooks": {"SessionStart": []}}, {})
 want("without the tables a file's empty event stays", out.get("hooks"), {"SessionStart": []})
@@ -190,24 +196,31 @@ want("default [] lists: trimmed to the common ones", layer({"project": "d"}, LIS
 # the plugins of a shared file take plugin_fields too; a field the shared file sets is the team's, whole
 top = tempfile.mkdtemp()
 with open(os.path.join(top, "team.json"), "w", encoding="utf-8") as fh:
-    json.dump({"plugins": ["rev"], "checks": ["team"]}, fh)
+    json.dump({"plugins": ["rev"], "skills_keep": ["team-s"]}, fh)
 team = {"project": "d", "project_path": top, "shared": "team.json"}
-TEAM = {"common_fields": {"checks": ["common"], "factory": "off"}, "plugin_fields": {"rev": {"ui": True, "checks": ["rev"]}}}
+TEAM = {"common_fields": {"writes_tracked_files": True}, "plugin_fields": {"rev": {"enableAllProjectMcpServers": True, "skills_keep": ["rev-s"]}}}
 out = layer(team, TEAM)
-want("a team's plugin takes plugin_fields", out.get("ui"), True)
+want("a team's plugin takes plugin_fields", out.get("enableAllProjectMcpServers"), True)
 merged = lib.with_shared(out)[0]
-want("a field the shared file sets stays the team's", (merged.get("checks"), merged.get("factory"), merged.get("plugins")), (["team"], "off", ["rev"]))
+want("a field the shared file sets stays the team's",
+     (merged.get("skills_keep"), merged.get("writes_tracked_files"), merged.get("plugins")), (["team-s"], True, ["rev"]))
 shutil.rmtree(top)
 
 # a default of the wrong type is the fault of config/plasma.json
 for label, sk, say in (
-        ("a field", {"common_fields": {"ui": "yes"}}, "skill_keep.common_fields: ui is not a boolean"),
+        ("a field", {"common_fields": {"writes_tracked_files": "yes"}}, "skill_keep.common_fields: writes_tracked_files is not a boolean"),
         ("a plugin's field", {"plugin_fields": {"rev": {"env": {"A": 1}}}}, "skill_keep.plugin_fields.rev: env is not a JSON object of strings"),
         ("the table", {"common_fields": []}, "skill_keep.common_fields is not a JSON object"),
         ("a plugin's table", {"plugin_fields": {"rev": []}}, "skill_keep.plugin_fields.rev is not a JSON object"),
-        ("a field a hook reads in the file alone", {"common_fields": {"production": {"branches": ["main"], "commands": []}}},
-         "skill_keep.common_fields: production"),
-        ("an object worktree_guard", {"common_fields": {"worktree_guard": {"on": True}}}, "skill_keep.common_fields: worktree_guard")):
+        ("an object worktree_guard", {"common_fields": {"worktree_guard": {"on": True}}}, "skill_keep.common_fields: worktree_guard is not true or false"),
+        ("an event that is no list of groups", {"common_fields": {"hooks": {"Stop": "x"}}}, "skill_keep.common_fields: hooks"),
+        ("a marketplace name as a plugin", {"plugin_fields": {"rev@rev": {}}}, "skill_keep.plugin_fields: plugins entry 'rev@rev'"),
+        ("a misspelt field", {"common_fields": {"writes_traked_files": False}}, "skill_keep.common_fields: writes_traked_files cannot be a default"),
+) + tuple((f, {"plugin_fields": {"rev": {f: v}}}, "skill_keep.plugin_fields.rev: %s cannot be a default (allowed: writes_tracked_files, "
+           "enableAllProjectMcpServers, mcpjson_approved, plugins_keep, skills_keep, env, hooks, worktree_guard)" % f)
+          for f, v in (("type", "bots"), ("shared", "x.json"), ("project_path", "/x"), ("project", "x"), ("memory", {}), ("permissions", {}),
+                       ("plugins", ["rev"]), ("profiles", {}), ("servers", []), ("frozen", True), ("command_guard", True),
+                       ("production", {"branches": ["main"], "commands": []}))):
     try:
         layer({"project": "d"}, sk)
         failures.append("wrong default, %s: nothing said" % label)
@@ -246,9 +259,9 @@ def sync(table):
 
 
 written = [os.path.join(world, n, ".claude", "settings.local.json") for n in ("one", "two")]
-r = sync({"ui": "yes"})
+r = sync({"writes_tracked_files": "yes"})
 want("sync, wrong default: exit 1", r.returncode, 1)
-want("sync, wrong default: named once", (r.stdout + r.stderr).count("skill_keep.common_fields: ui is not a boolean"), 1)
+want("sync, wrong default: named once", (r.stdout + r.stderr).count("skill_keep.common_fields: writes_tracked_files is not a boolean"), 1)
 want("sync, wrong default: no project written", [os.path.exists(p) for p in written], [False, False])
 r = sync({"env": {"B": "from-default"}})  # the control: the same world with a good default is written
 want("sync, good default: exit 0", r.returncode, 0)

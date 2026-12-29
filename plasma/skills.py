@@ -1414,7 +1414,12 @@ def resolve_lists(prof, skill_keep, fn, extras=True, table=None):
 
 
 # What a project has whose file does not say it: skill_keep.common_fields for every project, skill_keep.plugin_fields.PLUGIN for one that
-# lists PLUGIN in `plugins` (it goes first). common_exclude does not reach them.
+# lists PLUGIN in `plugins` (it goes first). common_exclude does not reach them. Only these fields may be a default: a hook that reads the
+# project file alone, and what names or shapes the project, would not see one.
+DEFAULT_FIELDS = ("writes_tracked_files", "enableAllProjectMcpServers", "mcpjson_approved", "plugins_keep", "skills_keep", "env", "hooks",
+                  "worktree_guard")
+
+
 def _unnoted(table):
     """`table` without its `_` notes."""
     return {k: v for k, v in table.items() if not k.startswith("_")}
@@ -1430,15 +1435,26 @@ def _defaults(skill_keep):
 
     def fields(where, value):
         out = {k: _unnoted(v) if isinstance(v, dict) else v for k, v in table(where, value).items()}
-        why = lib.project_error({"project": "default", **out})
-        alone = "production" if "production" in out else "worktree_guard" if isinstance(out.get("worktree_guard"), dict) else None
-        if not why and alone:
-            why = "%s is read by its hook from the project file alone, so it cannot be a default" % alone
+        other = [f for f in out if f not in DEFAULT_FIELDS]
+        if other:
+            why = "%s cannot be a default (allowed: %s)" % (other[0], ", ".join(DEFAULT_FIELDS))
+        elif isinstance(out.get("worktree_guard"), dict):
+            why = "worktree_guard is not true or false"
+        else:
+            why = lib.project_error({"project": "default", **out})
+        if not why and not all(_groups_ok(g) for g in out.get("hooks", {}).values()):
+            why = "hooks has an event that is not a list of hook groups"
         if why:
             sys.exit("! config/plasma.json: skill_keep.%s: %s" % (where, why))
         return out
 
     by_plugin = table("plugin_fields", skill_keep.get("plugin_fields", {}))
+    if by_plugin:
+        from plasma import plugins  # here, not at the top: plasma/plugins.py imports this module's neighbours
+
+        why = next(filter(None, map(plugins.name_error, by_plugin)), None)
+        if why:
+            sys.exit("! config/plasma.json: skill_keep.plugin_fields: %s" % why)
     return (fields("common_fields", skill_keep.get("common_fields", {})),
             {name: fields("plugin_fields.%s" % name, value) for name, value in by_plugin.items()})
 
