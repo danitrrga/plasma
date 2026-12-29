@@ -189,13 +189,14 @@ def test_grader_is_sandboxed():
 
 def test_overlay_stays_in_the_tree():
     """A link the agent leaves where the overlay is copied does not carry the hidden tests out of the work dir. Red before the
-    change: "through a directory link: new files outside = ['test_x.py'], want []" and "through a file link: the file outside =
-    'hidden\\n', want 'mine\\n'"."""
+    change: "through a directory link: new files outside = ['test_x.py'], want []", "through a file link: the file outside =
+    'hidden\\n', want 'mine\\n'" and the same under a folder the overlay links."""
     with toy() as t:
         task, repo, outside = (os.path.join(t.tmp, n) for n in ("task", "repo", "outside"))
         put(os.path.join(task, "overlay", "tests", "test_x.py"), "hidden\n")
         put(os.path.join(task, "overlay", "conf.txt"), "hidden\n")
         put(os.path.join(task, "overlay", "kept", "test_y.py"), "hidden\n")
+        put(os.path.join(task, "shared", "data.txt"), "hidden\n")
         put(os.path.join(outside, "dir", "other.py"), "mine\n")
         put(os.path.join(outside, "conf.txt"), "mine\n")
         put(os.path.join(repo, "real", "other.py"), "tracked\n")
@@ -205,11 +206,17 @@ def test_overlay_stays_in_the_tree():
             print("NOT RUN, NOT ARMED: no symlink can be made here (%s)" % e.strerror)
             return
         os.symlink(os.path.join(outside, "conf.txt"), os.path.join(repo, "conf.txt"))
+        os.symlink(os.path.join(task, "shared"), os.path.join(task, "overlay", "fx"))   # a folder the task's author linked
+        put(os.path.join(outside, "data.txt"), "mine\n")
+        os.makedirs(os.path.join(repo, "fx"))
+        os.symlink(os.path.join(outside, "data.txt"), os.path.join(repo, "fx", "data.txt"))
         os.symlink("real", os.path.join(repo, "kept"))
         skill_bench.run_checks({"checks": []}, repo, 1, task)
         want("through a directory link: new files outside", sorted(set(os.listdir(os.path.join(outside, "dir"))) - {"other.py"}), [])
         with open(os.path.join(outside, "conf.txt"), encoding="utf-8") as fh:
             want("through a file link: the file outside", fh.read(), "mine\n")
+        with open(os.path.join(outside, "data.txt"), encoding="utf-8") as fh:
+            want("through a link under a folder the overlay links: the file outside", fh.read(), "mine\n")
         want("the hidden tests are in the tree", [os.path.isfile(os.path.join(repo, p)) and not os.path.islink(os.path.join(repo, p))
                                                   for p in ("tests/test_x.py", "conf.txt")], [True, True])
         want("control: a link that stays in the tree is followed",
@@ -245,7 +252,8 @@ def test_session_bus_is_hidden():
 def test_toy_worlds_and_records_are_private():
     """auto_mode's folder of toy worlds is its own, and what the harness stores of a session is the user's alone. Red before the
     change: "the folder of the worlds ends in random characters = False, want True", "the folder of the worlds is closed to
-    others = 493, want 448" and "a stored record is closed to others = 420, want 384" (the two modes where the OS has them)."""
+    others = 493, want 448", "a stored record is closed to others = 420, want 384" and, for cells.tsv, "= 420, want 384" (the modes
+    where the OS has them)."""
     with toy() as t:
         worlds = []
 
@@ -259,6 +267,7 @@ def test_toy_worlds_and_records_are_private():
             with patched(auto_mode, "run_cell", run_cell), patched(auto_mode, "cli_version", lambda b: "fake"), \
                     patched(tempfile, "tempdir", t.tmp), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 auto_mode.main(["run", "--actions", "V1", "--contexts", "main-asked", "--guard-cmd", "none", "--out", os.path.join(t.tmp, "am")])
+            table = os.stat(os.path.join(t.tmp, "am", "cells.tsv")).st_mode & 0o777
             record = os.path.join(t.tmp, "record.json")
             measure_login.store_json(record, {}, TOKEN)
             stored = os.stat(record).st_mode & 0o777
@@ -271,6 +280,7 @@ def test_toy_worlds_and_records_are_private():
         if os.name == "posix":
             want("the folder of the worlds is closed to others", mode, 0o700)
             want("a stored record is closed to others", stored, 0o600)
+            want("cells.tsv, which holds what sessions printed, is closed to others", table, 0o600)
         else:
             print("NOT RUN, NOT ARMED: file modes are not read on %s" % sys.platform)
 
