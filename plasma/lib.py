@@ -27,9 +27,19 @@ MACHINE = os.path.join(HOME, ".plasma")  # plasma's engine, plugins, credentials
 STATE = os.path.join(MACHINE, "state")
 LOCK = os.path.join(STATE, "sync.lock")
 PROJECTS = os.path.join(STACK, "config", "projects")
+
+def orca_codex_home(path):
+    """Whether `path` is a home Orca builds for Codex: .../codex-accounts/<id>/home, or .../codex-runtime-home/home without an account."""
+    return bool(re.search(r"[\\/](codex-accounts[\\/][^\\/]+|codex-runtime-home)[\\/]home[\\/]*$", path or ""))
+
+
 # Codex's own convention for relocating ~/.codex. memory_doctor.py honoured it while the generator
 # wrote ~/.codex/hooks.json regardless, so the two could read and write different files.
-CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+# A terminal of Orca sets it to a home Orca builds from ~/.codex, writing hooks.json there anew at each start of an agent: what
+# stands only in that copy is gone, so plasma reads and writes the original.
+CODEX_HOME = os.environ.get("CODEX_HOME")
+if not CODEX_HOME or orca_codex_home(CODEX_HOME):
+    CODEX_HOME = os.path.join(HOME, ".codex")
 SETTINGS = os.path.join(STACK, "config", "plasma.json")
 # The names `on()` accepts: what a stranger's plasma may switch off (.apex/durable/portable-design.md section 5): the optional harnesses of
 # the adapter registry (plasma/adapters/), then the one that is not a harness. `consent` is the consent window

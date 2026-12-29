@@ -526,7 +526,10 @@ The row says how many main checkouts it looked at; a WARN names each one without
 ### doctor: codex hooks
 By `codex_harness` in `config/plasma.json`: false (the default), `~/.codex/hooks.json` must hold the hook for sensitive files and no other command plasma wrote; true, it must hold every row plasma writes. A FAIL names the difference or a file that does not parse.
 Fix: `plasma sync --apply --all` brings the file in line; a file that does not parse is Codex's own to repair. A SKIP while Codex is off.
-Codex runs a new hook only after the person approved it once, with `/hooks` in Codex.
+A right file is then put to Codex: the row asks `codex app-server` (`hooks/list`) in the environment of this terminal, and is a PASS only when Codex says it runs every row plasma writes, trusted and turned on. A WARN names each hook that is
+`not there`, `untrusted`, `modified` or `turned off`: Codex runs a new or changed hook only after the person approved it once, with `/hooks` in Codex, and plasma writes no approval. With no `codex` on PATH, no answer in ten seconds or an answer in
+another shape, the row is `NOT RUN, NOT ARMED` and says what was not asked.
+A terminal of Orca sets `CODEX_HOME` to a home Orca builds from `~/.codex`, so plasma reads and writes `~/.codex` there too (any other `CODEX_HOME` is used as it is). A hook missing from that home is copied into it at Orca's next start of an agent.
 
 ### doctor: codex leftovers
 Only while Codex is off: what plasma wrote for it is gone from `~/.codex/hooks.json`, from `~/.codex/skills` and from each project's `.codex/` and `.agents/skills` (these links stay while Antigravity is on, which reads them too). A FAIL names what is still there.

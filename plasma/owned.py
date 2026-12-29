@@ -112,7 +112,9 @@ def load():
     why = _valid(doc)
     if why:
         return {}, "  ! could not use %s: %s -- no ownership record, nothing will be removed" % (p, why)
-    return doc["claims"], ""
+    # Orca writes the files of its Codex homes anew: a claim plasma recorded there is dropped for every reader, so no uninstall writes
+    # such a file, and the next record() leaves it out of the registry.
+    return {f: c for f, c in doc["claims"].items() if not lib.orca_codex_home(os.path.dirname(f))}, ""
 
 
 def previous(file, part=None):

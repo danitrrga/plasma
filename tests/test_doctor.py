@@ -154,7 +154,7 @@ FIXTURES = os.path.join(sandbox.PLASMA, "tests", "fixtures", "config")
 # config/plasma.json (a copy_engine copy has none; red there before, M1: "! config/plasma.json missing -- run
 # bin/plasma init" at the import of plasma.hooks).
 lib.SETTINGS = os.path.join(FIXTURES, "plasma.json")
-from plasma import cli, hooks, skills, sync  # noqa: E402,F401  (hooks: imported here, under the fixture config, so a toy one is never cached)
+from plasma import adapters, cli, hooks, skills, sync  # noqa: E402,F401  (hooks: imported here, under the fixture config, so a toy one is never cached)
 
 failures = []
 
@@ -1693,7 +1693,10 @@ def codex_hooks_cases(tmp):
     ~/.codex/hooks.json without it, or with another command plasma wrote, is a FAIL naming the fix; with it true the file must
     hold every row plasma writes there. Red before: every case on "AttributeError: module 'plasma.cli' has no
     attribute 'codex_hooks_row'". Negative control: with the check made to find nothing (the row returning
-    PASS whatever the file holds) "a plasma entry in the file" = [('PASS', ...)], want a FAIL."""
+    PASS whatever the file holds) "a plasma entry in the file" = [('PASS', ...)], want a FAIL.
+    A stand-in answers for Codex that every row is trusted (what its other answers do is tests/test_codex_harness.py's)."""
+    codex = adapters.get("codex")
+    ask = codex.listed_hooks
     target = os.path.join(tmp, "codex-hooks", "hooks.json")
     os.makedirs(os.path.dirname(target), exist_ok=True)
     real = hooks.CODEX_HOOKS
@@ -1707,6 +1710,8 @@ def codex_hooks_cases(tmp):
     def entry(cmd):
         return {"hooks": [dict({"type": "command", "timeout": 5}, **lib.hook_fields(cmd))]}
     try:
+        codex.listed_hooks = lambda: ([{"command": hooks.codex_hook_fields(r[1])["command"], "trustStatus": "trusted"}
+                                       for r in hooks.rows_for(hooks.CODEX)], None)
         on = dict(OFF, codex=True)
         with toy_settings(settings_world(tmp, "codex-hooks-on", dict(integrations=on))):
             want("the row is registered", {n: c for n, c, _ in cli.CHECKS}.get("codex hooks") is getattr(cli, "codex_hooks_row", 0), True)
@@ -1722,7 +1727,9 @@ def codex_hooks_cases(tmp):
             want("the hook and a foreign entry: PASS, and says how many it looked at", [(l[0], l[1].startswith("2 entries in ")) for l in call("codex_hooks_row")], [("PASS", True)])
             put({"hooks": {"PreToolUse": pre, "SessionStart": [entry(plasma_cmd)], "Stop": [entry("node /opt/herdr/notify.js")]}})
             want("a plasma entry in the file: FAIL, naming the event and the command", call("codex_hooks_row"),
-                 [("FAIL", "%s still holds 1 hook(s) plasma wrote: SessionStart %s" % (lib.short(target), plasma_cmd))])
+                 [("FAIL", "%s still holds 1 hook(s) plasma wrote: SessionStart %s -- plasma sync --apply --all brings ~/.codex/hooks.json in line "
+                   "with codex_harness (the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse "
+                   "is Codex's own to repair" % (lib.short(target), plasma_cmd))])
             put({"hooks": {"PreToolUse": pre, "SessionStart": [entry("node /elsewhere/read-injection-scanner.js")]}})
             want("the same script under another path is not plasma's: PASS", [l[0] for l in call("codex_hooks_row")], ["PASS"])
             put("{bad")
@@ -1757,7 +1764,8 @@ def codex_hooks_cases(tmp):
             put(written)
             want("codex_harness true, every row written (and a foreign entry beside them): PASS, says how many rows",
                  call("codex_hooks_row"),
-                 [("PASS", "codex_harness is true, and %s holds all %d row(s) plasma writes there" % (lib.short(target), n))])
+                 [("PASS", "codex_harness is true, and %s holds all %d row(s) plasma writes there; Codex says it runs all %d of plasma's"
+                   % (lib.short(target), n, n))])
             ev, groups = next((e, g) for e, g in written["hooks"].items() if e != "Stop" and g)
             groups.pop()
             put(written)
@@ -1786,7 +1794,7 @@ def codex_hooks_cases(tmp):
             want("codex off, codex_harness true: a SKIP that did not look", call("codex_hooks_row"),
                  [("SKIP", "NOT RUN, NOT ARMED: codex is off in config/plasma.json")])
     finally:
-        hooks.CODEX_HOOKS = real
+        hooks.CODEX_HOOKS, codex.listed_hooks = real, ask
 
 
 def skip_cases(tmp):

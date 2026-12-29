@@ -482,7 +482,7 @@ licences in `SOURCES.md`.
 
 Agents do not see sensitive files: `.env` files, keys, the login files of installed programs, browser profiles and Plasma's own `credentials/`. One hook with one list
 (`hooks/sensitive_files.py`) does this in every Claude Code session, in a project or not, and in every Codex and Antigravity session while its integration is on. A program still reads its own `.env`, `ls` says whether a file is there, and
-`.env.example` is open. In Codex, approve the hook once with `/hooks`. To let agents see such files, run `plasma secrets off` in your own terminal: it holds at once, for every agent, for one hour
+`.env.example` is open. In Codex, approve the hook once with `/hooks`: `plasma doctor` passes only when Codex says it is trusted. From a terminal of Orca, Plasma writes the hook into `~/.codex`, which Orca copies into its own Codex homes. To let agents see such files, run `plasma secrets off` in your own terminal: it holds at once, for every agent, for one hour
 (`--stay`: until `plasma secrets on`). An agent cannot run it. The hook stops accidents. A project's command guard refuses more than this hook, `.env` files included, and the switch does not lift it.
 
 Two more layers:

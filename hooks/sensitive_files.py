@@ -31,6 +31,7 @@ NAMES = re.compile("|".join((
     # login files by their name, in a project too
     r"/([^/]*credentials|client_secret[^/]*|secrets?|[^/]*keypair|oauth_creds)\.(json|ya?ml|toml)$", r"/service[-_]account[^/]*\.json$", r"/secrets\.enc$",
     r"/(\.secrets|\.dev-credentials[^/]*|[^/]*credentials[^/]*\.local|[._]netrc|\.pgpass|\.pypirc|\.git-credentials|\.vault-token)$", r"/(\.mcp|mcp_config)\.json$", r"/\.claude\.json[^/]*$", r"/\.codex/config\.toml[^/]*$",
+    r"/(codex-accounts/[^/]+|codex-runtime-home)/home[/](config\.toml[^/]*|auth\.json)$",  # the same files in the homes Orca builds for Codex (`[/]`: else `plasma lint` reads a person's home)
     # the stores of installed programs
     r"^" + re.escape(HOME) + r"/(\.(aws|ssh|kube|docker|supabase|vercel|mcp-auth|config/(gh|gcloud))|appdata/roaming/(gcloud|com\.vercel\.cli|github cli))$", r"/\.aws/(credentials|config)$", r"/\.kube/config$", r"/\.docker/config\.json$", r"/(gh|github cli)/hosts\.yml$", r"/gcloud/(credentials\.db|legacy_credentials/.*)$",
     r"/(\.codex|\.config|\.local|appdata(?!/local/temp/)|application support)/(.*/)?(auth|tokens?|[^/]*-token)\.json$", r"/codex-accounts/.*/auth\.json$", r"/\.(vercel/auth\.json|supabase/access-token)$", r"/\.mcp-auth/",
@@ -79,8 +80,9 @@ GROUP = re.compile(r"""((?<!\S)(?:\\?!|'!'|"!"|-not)\s+)?%s(?:(?!%s).)*?%s(\s+-p
 
 
 def full(word, cwd):
-    """The word as a whole path with `/`: `~`, $HOME, Git Bash's `/c/` and a path from `cwd` resolved."""
+    """The word as a whole path with `/`: `~`, $HOME, $CODEX_HOME, Git Bash's `/c/` and a path from `cwd` resolved."""
     w = re.sub(r"^(~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE)(?=[/\\]|$)", lambda m: HOME, word.strip("\"'"), flags=re.I).replace("\\", "/")
+    w = re.sub(r"^(%|\$\{?(env:)?)CODEX_HOME(:?[-=?](\$\{\w+\}|[^}])*)?[%}]?(?=/|$)", lambda m: (os.environ.get("CODEX_HOME") or HOME + "/.codex").replace("\\", "/"), w, flags=re.I)
     w = re.sub(r"^(%|\$env:|\$\{?)(LOCAL)?APPDATA[%}]?(?=/)", lambda m: HOME + "/AppData/" + ("Local" if m.group(2) else "Roaming"), w, flags=re.I)
     w = re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:", w) if os.name == "nt" else w
     return w if re.match(r"([a-zA-Z]:)?/", w) else os.path.normpath(os.path.join(cwd, w)).replace("\\", "/")

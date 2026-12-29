@@ -3,8 +3,12 @@
 .codex/rules/plasma.rules); false, plasma writes of those only the hook for sensitive files and takes out the rest of what it wrote.
 Each project's skills reach it as links in .agents/skills either way. Off (integrations.codex), all of it goes, the links once agy,
 which reads them too, is off as well."""
+import contextlib
 import json
 import os
+import queue
+import subprocess
+import threading
 import tomllib
 
 TITLE = "Codex"
@@ -31,6 +35,61 @@ def gaps():
     if not lib.codex_harness():
         return CAPABILITIES
     return {k: "no command guard" if k == "hooks" else v for k, v in CAPABILITIES.items() if k not in ("mcp", "deny")}
+
+
+ASK_TIMEOUT_S = 10
+TRUST = ("trusted", "untrusted", "modified", "managed")  # a hook's trustStatus in hooks/list, codex-cli 0.179.0
+
+
+def listed_hooks():
+    """(the hooks `codex app-server` answers to hooks/list, None), or (None, why that was not asked). It is asked in this process's
+    environment, so the Codex a terminal here would start is the one that answers. The process is ended in every case."""
+    from plasma import lib, sysutil
+    exe = sysutil.which(TOOL)
+    if not exe:
+        return None, "no codex on PATH"
+    asks = ({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "plasma", "title": "plasma", "version": "1"}}},
+            {"method": "initialized"}, {"id": 2, "method": "hooks/list", "params": {"cwds": [lib.HOME]}})
+    answers = queue.Queue()
+
+    def read(out):
+        for line in out:
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("id") == 2:
+                answers.put(msg)
+                return
+        answers.put(None)
+
+    try:
+        proc = sysutil.spawn_group([exe, "app-server"], die_with_parent=True, cwd=lib.HOME, stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        return None, "codex did not start (%s)" % e
+    try:
+        threading.Thread(target=read, args=(proc.stdout,), daemon=True).start()
+        with contextlib.suppress(OSError):  # it ended already: the reader says so
+            proc.stdin.write("".join(json.dumps(a) + "\n" for a in asks).encode())
+            proc.stdin.flush()  # left open: the server ends at the end of its input
+        msg = answers.get(timeout=ASK_TIMEOUT_S)
+    except queue.Empty:
+        return None, "codex app-server gave no answer in %d s" % ASK_TIMEOUT_S
+    finally:
+        sysutil.kill_group(proc)
+        proc.wait()
+        with contextlib.suppress(OSError):
+            proc.stdin.close()
+    if msg is None:
+        return None, "codex app-server gave no answer before it ended"
+    try:
+        found = [h for entry in msg["result"]["data"] for h in entry["hooks"]]
+        if all(h["trustStatus"] in TRUST for h in found):
+            return found, None
+    except (KeyError, TypeError):
+        pass
+    return None, "codex app-server answered hooks/list in a shape plasma does not know"
 
 
 def detect():
@@ -357,8 +416,7 @@ def leftovers_row():
 def doctor_rows():
     from plasma import cli, skills
     return [
-        ("codex hooks", cli.codex_hooks_row, "plasma sync --apply --all brings ~/.codex/hooks.json in line with codex_harness "
-         "(the hook for sensitive files always, plasma's other rows only with it true); a file that does not parse is Codex's own to repair"),
+        ("codex hooks", cli.codex_hooks_row, ""),
         ("codex leftovers", leftovers_row, ""),
         ("codex trust", trust_row, ""),
         ("codex skill gaps", lambda: skills.skill_gaps_row("codex", skills.SHARED_SKILL_GAP), ""),

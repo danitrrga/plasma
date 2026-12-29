@@ -39,7 +39,11 @@ from plasma import lib  # noqa: E402
 lib.SETTINGS = os.path.join(TOY, "plasma-0.json")
 with open(lib.SETTINGS, "w", encoding="utf-8") as fh:
     json.dump({"integrations": {k: False for k in lib.INTEGRATIONS}}, fh)
-from plasma import cli, hooks  # noqa: E402
+from plasma import adapters, cli, hooks  # noqa: E402
+
+# A stand-in answers for Codex, every row trusted: the real one is never started.
+adapters.get("codex").listed_hooks = lambda: ([{"command": hooks.codex_hook_fields(r[1])["command"], "trustStatus": "trusted"}
+                                              for r in hooks.rows_for(hooks.CODEX)], None)
 
 assert lib.HOME == HOME, "plasma/lib.py saw the real HOME"
 sandbox.assert_toy_homes(lib, HOME)
