@@ -65,7 +65,9 @@ TOKENS = re.compile(r"^(gh auth status\b.* (--show-token\b|-[^-hf\s]*t)|(gh auth
 # A file opened to be read, in code: `open(".env")`, `readFileSync(".env")`, `Path(".env").read_text()`, `[IO.File]::ReadAllText(".env")`.
 OPENED = re.compile(r"""\b(?:open|readFile(?:Sync)?|ReadAll\w+|ReadLines|require|file_get_contents|File\.read|Path(?=\([^)\n]*\)\.(?:read|open)))\s*\(\s*[rbfu]?["']([^"'\n]+)["'](?!\s*,\s*["'][wax])""")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*([\"']?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)^[ \t]*\2[ \t]*$", re.S | re.M)
-COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|(])#[^\n]*""", re.S)  # group 1: what is no comment, a quoted text with a `#` in it
+# Group 1 is what holds a `#` that starts no comment: an escape, a quoted text, a `(#` inside a word (a regex group, an extended glob), a `[[ ... ]]`.
+COMMENT = re.compile(r"""(\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=[^\s;&|()<>$=])\(#|\[\[(?=\s)(?:\\.|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|(?!\s(?:\]\]|\[\[\s))[^\n'"\\])*\s\]\])"""
+                     r"""|(?<![^\s;&|(])#[^\n]*""", re.S)
 
 
 def full(word, cwd):
