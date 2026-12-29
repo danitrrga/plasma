@@ -193,6 +193,12 @@ RUNS += [(B, "cat values.yaml | yq '.env'"), (B, "yq eval -P values.yaml")]
 # An expression may start with a function and end in `.env`. Negative control, the hook that judged every first operand without a
 # leading `.`: "FAIL Bash `yq 'select(.kind == \"Deployment\") | .spec.env' deploy.yaml` runs".
 RUNS += [(B, "yq 'select(.kind == \"Deployment\") | .spec.env' deploy.yaml"), (B, "yq 'length, .env' values.yaml")]
+# A first operand with a leading `.` that is a file there is yq's file, a glob of one too. Negative control, the hook that took every
+# such word for the expression: "FAIL Bash `yq eval -P .mcp.json` is refused None".
+for rel in (".mcp.json", ".credentials.json", ".codex/config.toml", ".docker/config.json"):
+    seed(rel)
+REFUSED += [(B, c) for c in (
+    "yq eval -P .mcp.json", "yq eval -o=json .mcp.json", "yq e .credentials.json", "yq e .codex/config.toml", "yq e .docker/config.json", "yq .mcp.json", "yq e .mcp*")]
 for want, cases in ((True, REFUSED), (False, RUNS)):
     for tool, cmd in cases:
         try:
