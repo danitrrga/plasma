@@ -430,10 +430,11 @@ def _settle(branch, remote):
     if not gh:  # nothing is pushed without a pull request to show for it
         raise Unsaved("gh is not on PATH, and a protected stack is saved by a pull request")
     ref, name, opened = _rev(REF), _memory().get("branch"), None
+    # Asked before the first push too: a gh that cannot answer (logged out, no GitHub remote) would leave a branch behind each time.
+    r = _run([gh, "pr", "list", "--head", name or "plasma-saved", "--state", "all", "--json", "url,state,mergeCommit"], lib.STACK)
+    if r.returncode:
+        raise Unsaved("gh said %s" % _said(r))
     if ref and name:
-        r = _run([gh, "pr", "list", "--head", name, "--state", "all", "--json", "url,state,mergeCommit"], lib.STACK)
-        if r.returncode:
-            raise Unsaved("gh said %s" % _said(r))
         prs = json.loads(r.stdout or b"[]")
         there = (_git("ls-remote", remote, "refs/heads/" + name).split() or [None])[0]
         opened = next((p["url"] for p in prs if p["state"] == "OPEN" and there == ref), None)

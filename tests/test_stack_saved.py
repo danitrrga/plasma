@@ -891,6 +891,13 @@ check("F2: interrupted while settling", (code, out), (3, "! not saved: config/b.
 code, out = run({"config/b.json": "3\n"})
 check("F2: and the next save takes it", out.split()[:2], ["saved", "config/b.json"])
 
+# F5: a gh that cannot answer refuses before the first push too. Before: "F5: gh asked before the first push: got ('saved', ...".
+w = World(protected=True)
+doc_(fail="list")
+code, out = run({"config/b.json": "2\n"})
+check("F5: gh asked before the first push", (out, w.branches()), ("! not saved: config/b.json: gh said gh: HTTP 403: rate limit", []))
+doc_(fail=None)
+
 if failures:
     print("\n".join("FAIL " + f for f in failures))
 print("%s: looked at %d check(s), %d failed" % (os.path.basename(__file__), looked[0], len(failures)))
