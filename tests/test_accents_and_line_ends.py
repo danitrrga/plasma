@@ -235,6 +235,44 @@ def unread_cases(home, tmp):
     check("a tracked file that cannot be read is no pass", code == 2 and "hidden.md" in out, "%s %s" % (code, out.strip()))
 
 
+def git_error_cases(home, tmp):
+    """git's reason for a failure names the folder: the two clone calls, `git init` of a new project and core.hooksPath.
+    Red before their fix, on Windows:
+      "FAIL Índice: plasma init --from says git's reason -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      "FAIL Índice: an import from a URL says git's reason -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      "FAIL Índice: git init of a new project says git's reason -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
+      "FAIL Índice: core.hooksPath says git's reason -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      and for José all four gave git's reason with the folder read as cp1252 (JosÃ©)."""
+    code = """import contextlib, io, json, sys
+sys.path.insert(0, sys.argv[1])
+from plasma import cli, lib, new, stack_io
+p, out = sys.argv[2], io.StringIO()
+with contextlib.redirect_stdout(out):
+    try:
+        %s
+    except (OSError, stack_io.Refused) as e:
+        print(e)
+print(json.dumps(out.getvalue()))
+"""
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "errors-" + str(len(os.listdir(tmp))))
+        main = repo(base, name)
+        wt = linked(base, main)  # there git names the config file by its whole path
+        put(os.path.join(main, ".git", "config.lock"), b"")
+        broken = os.path.join(base, "broken", name)
+        os.makedirs(broken)
+        put(os.path.join(broken, ".git"), b"not a gitfile\n")
+        missing = os.path.join(main, "nothing")
+        for label, expr, path in (("plasma init --from", "print(cli.clone_stack(p))", missing),
+                                  ("an import from a URL", "stack_io.resolve('file:///' + p.replace(chr(92), '/').lstrip('/'))", missing),
+                                  ("git init of a new project", "new.git_init(p)", broken),
+                                  ("core.hooksPath", "lib.ROOT = p; cli.set_hooks_path()", wt)):
+            r = child(home, code % expr, path)
+            got = json.loads(r.stdout) if r.returncode == 0 else ""
+            # after "failed:" is git's own text; before it stands the source as it was given
+            check("%s: %s says git's reason" % (name, label), name in got.partition("failed:")[2], last_line(r) or repr(got)[:300])
+
+
 def bracket_cases(home, tmp):
     """A project in a folder whose name is a gitignore pattern. Red before the fix:
     "FAIL app[1]: git ignores what the line was added for -- [True, ' +exclude'] /app[1]/.codex/"."""
@@ -297,6 +335,7 @@ def main():
     core_worktree_cases(home, tmp)
     lint_cases(home, tmp)
     unread_cases(home, tmp)
+    git_error_cases(home, tmp)
     bracket_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
