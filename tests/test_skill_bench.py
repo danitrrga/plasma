@@ -187,6 +187,26 @@ def test_grader_is_sandboxed():
                  (argv == "make check" if task == "own" else argv[0] == sys.executable, kw.get("env")), (True, None))
 
 
+def test_temp_folder_is_the_sandbox_own():
+    """A TMPDIR of the shell may name a folder the sandbox leaves read-only or empty, so what runs in it is told `/tmp`. Red
+    before the change: "session: TMPDIR in the sandbox = None, want '/tmp'" and the same for the grader."""
+    with toy() as t:
+        _, _, sessions, graders = bench_run(t, "plain", {"claude": "/opt/claude/bin/claude", "bwrap": "/usr/bin/bwrap"})
+        for label, argv in (("session", sessions[0][0]), ("grader", graders[0][0])):
+            a = box(argv)
+            set_to = {a[i + 1]: a[i + 2] for i, x in enumerate(a) if x == "--setenv"}
+            want("%s: TMPDIR in the sandbox" % label, set_to.get("TMPDIR"), "/tmp")
+
+
+def test_ipc_is_not_shared():
+    """What runs in the sandbox reaches no shared memory, semaphore or message queue of the machine's processes. Red before the
+    change: "session: an IPC namespace of its own = False, want True" and the same for the grader."""
+    with toy() as t:
+        _, _, sessions, graders = bench_run(t, "plain", {"claude": "/opt/claude/bin/claude", "bwrap": "/usr/bin/bwrap"})
+        for label, argv in (("session", sessions[0][0]), ("grader", graders[0][0])):
+            want("%s: an IPC namespace of its own" % label, "--unshare-ipc" in box(argv), True)
+
+
 def test_overlay_stays_in_the_tree():
     """A link the agent leaves where the overlay is copied does not carry the hidden tests out of the work dir. Red before the
     change: "through a directory link: new files outside = ['test_x.py'], want []", "through a file link: the file outside =
@@ -228,13 +248,34 @@ def test_claude_bin_is_looked_up():
     change: "the current folder is mounted = True, want False" and "the program's folder is mounted = False, want True"."""
     with toy() as t:
         program = os.path.join(t.tmp, "native", "claude")
-        for extra in ((), ("--claude-bin", "claude")):
-            _, _, sessions, _ = bench_run(t, "plain", {"claude": program, "bwrap": "/usr/bin/bwrap"}, *extra)
-            argv = sessions[0][0]
-            ro = binds(argv, "--ro-bind-try")
-            want("%s the current folder is mounted" % (extra,), os.getcwd() in ro, False)
-            want("%s the program's folder is mounted" % (extra,), os.path.dirname(os.path.realpath(program)) in ro, True)
-            want("%s the session starts that program" % (extra,), argv[len(box(argv)) + 1], program)
+        _, _, sessions, _ = bench_run(t, "plain", {"claude": program, "bwrap": "/usr/bin/bwrap"})
+        argv = sessions[0][0]
+        ro = binds(argv, "--ro-bind-try")
+        want("the current folder is mounted", os.getcwd() in ro, False)
+        want("the program's folder is mounted", os.path.dirname(os.path.realpath(program)) in ro, True)
+        want("the session starts that program", argv[len(box(argv)) + 1], program)
+
+
+def test_the_link_and_its_target_are_mounted():
+    """claude, and this Python for the oracle, may be a link in a folder of the home that leads elsewhere: the command names the
+    link, so its folder is mounted back beside the target's, and never the home itself. Red before the change: "claude: the
+    link's folder is hidden = True, want False" for the session and the grader, and "python: the link's folder is hidden = True,
+    want False"."""
+    realpath = os.path.realpath
+    with toy() as t:
+        claude, python = os.path.join(t.home, "tools", "claude"), os.path.join(t.home, "pybin", "python3")
+        in_home = os.path.join(t.home, "claude")
+        targets = {claude: os.path.join(t.tmp, "native", "claude"), python: os.path.join(t.tmp, "py", "python3"),
+                   in_home: os.path.join(t.tmp, "native", "claude")}
+        with patched(os.path, "realpath", lambda p: targets.get(p, realpath(p))):
+            with patched(sys, "executable", python):
+                _, _, sessions, graders = bench_run(t, "plain", {"claude": claude, "bwrap": "/usr/bin/bwrap"})
+            for label, argv, link in (("claude", sessions[0][0], claude), ("claude", graders[0][0], claude),
+                                      ("python", graders[0][0], python)):
+                want("%s: the link's folder is hidden" % label, hidden(argv, link), False)
+                want("%s: the target's folder is mounted" % label, os.path.dirname(targets[link]) in binds(argv, "--ro-bind-try"), True)
+            _, _, sessions, _ = bench_run(t, "plain", {"claude": in_home, "bwrap": "/usr/bin/bwrap"})
+            want("control, a link in the home itself: the home is hidden", hidden(sessions[0][0], os.path.join(t.home, ".ssh")), True)
 
 
 def test_relative_paths_reach_the_sandbox():
@@ -255,15 +296,45 @@ def test_relative_paths_reach_the_sandbox():
         want("--claude-bin: the session starts an absolute path", os.path.isabs(argv[len(box(argv)) + 1]), True)
 
 
-def hidden(argv, path):
-    """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
-    a, state = box(argv), False
+def last_mount(argv, path):
+    """(flag, source) of the sandbox's last mount that reaches `path`, (None, "") when none does."""
+    a, found = box(argv), (None, "")
     for i, x in enumerate(a):
         if x in ("--tmpfs", "--ro-bind", "--ro-bind-try", "--bind"):
             src, dst = (None, a[i + 1]) if x == "--tmpfs" else (a[i + 1], a[i + 2])
-            if path == dst or path.startswith(dst.rstrip("/") + "/"):
-                state = src in (None, "/dev/null")
-    return state
+            if path == dst or path.startswith((dst.rstrip("/") + "/", os.path.join(dst, ""))):
+                found = (x, src)
+    return found
+
+
+def hidden(argv, path):
+    """Whether the sandbox's last mount that reaches `path` puts something empty there, not the machine's own."""
+    return last_mount(argv, path)[1] in (None, "/dev/null")
+
+
+def test_read_only_mounts_never_cover_the_writable_ones():
+    """What is mounted back to be read, claude's folder included, takes no write access from the work dir and never brings the
+    home back; without claude the run stops. Red before the change: "claude beside --out: the last mount of the work dir =
+    '--ro-bind-try', want '--bind'", "claude in the home: the home is hidden = False, want True" (and the same for a folder
+    that holds the home), "no claude: exit code = 0, want 2", "no claude: sessions started = 1, want 0" and "no claude: one
+    line, naming the program = (1, False), want (1, True)"."""
+    with toy() as t:
+        here = os.getcwd()
+        os.chdir(t.tmp)
+        try:
+            _, _, sessions, _ = bench_run(t, "plain", {"./claude": "./claude", "bwrap": "/usr/bin/bwrap"},
+                                          "--out", "rel", "--claude-bin", "./claude")
+        finally:
+            os.chdir(here)
+        argv, kw = sessions[0]
+        want("claude beside --out: the last mount of the work dir", last_mount(argv, kw["cwd"])[0], "--bind")
+        for label, folder in (("claude in the home", t.home), ("claude in a folder that holds the home", t.tmp)):
+            _, _, sessions, _ = bench_run(t, "plain", {"claude": os.path.join(folder, "claude"), "bwrap": "/usr/bin/bwrap"})
+            want("%s: the home is hidden" % label, hidden(sessions[0][0], os.path.join(t.home, ".ssh")), True)
+        rc, err, sessions, _ = bench_run(t, "plain", {"bwrap": "/usr/bin/bwrap"})
+        want("no claude: exit code", rc, 2)
+        want("no claude: sessions started", len(sessions), 0)
+        want("no claude: one line, naming the program", (len(err.splitlines()), "claude" in err), (1, True))
 
 
 def test_sockets_are_hidden():
@@ -282,11 +353,11 @@ def test_sockets_are_hidden():
             return skill_bench.wrap(["claude"], "bwrap", os.path.join(t.tmp, "work"), os.path.join(t.tmp, "home"), "/opt/claude")
 
     with toy() as t:
+        argv = argv_on(t, True, "/etc/resolv.conf")
+        for path in ("/run/user/1000/bus", "/run/docker.sock", "/run/WSL/1_interop", "/run/containerd/containerd.sock") + wsl:
+            want("%s is hidden" % path, hidden(argv, path), True)
         for resolv in ("/run/systemd/resolve/stub-resolv.conf", "/mnt/wsl/resolv.conf"):
-            argv = argv_on(t, True, resolv)
-            for path in ("/run/user/1000/bus", "/run/docker.sock", "/run/WSL/1_interop", "/run/containerd/containerd.sock") + wsl:
-                want("%s is hidden" % path, hidden(argv, path), True)
-            want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv, resolv), False)
+            want("%s, where resolv.conf leads, is hidden" % resolv, hidden(argv_on(t, True, resolv), resolv), False)
         argv = argv_on(t, False, "/etc/resolv.conf")
         want("control, not under WSL: nothing is mounted over its folders", [p for p in binds(argv, "--tmpfs") if p.startswith("/mnt/wsl")], [])
         want("control, a resolv.conf in no covered folder is not mounted", "/etc/resolv.conf" in binds(argv, "--ro-bind-try"), False)
@@ -386,6 +457,12 @@ def test_report_with_a_job_that_has_no_field():
                 got = "TypeError: %s" % e
         want("report", got, 0)
         want("report reaches the row by field", "by field (descriptive only): f +0.00 (n=1)" in said.getvalue(), True)
+        # seen failing with the refusal in cmd_report taken out: "two valid arms on different models = 0, want 1"
+        put(os.path.join(out, "plain", "mine", "1", "result.json"),
+            json.dumps({"task": "plain", "arm": "mine", "trial": 1, "invalid": False, "passed": True, "field": "f", "model_id": "claude-y",
+                        "cost_usd": None, "tokens": 0, "duration_s": 0, "skill_called": False}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            want("two valid arms on different models", skill_bench.cmd_report(args), 1)
 
 
 def test_failed_setup_is_run_again():

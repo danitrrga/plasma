@@ -525,11 +525,14 @@ def agent_home(out):
     return d
 
 
+def program_dirs(path):
+    """The folder a program is named in and, for a link, the folder of its target: it starts only where both are."""
+    return {os.path.dirname(path), os.path.dirname(os.path.realpath(path))}
+
+
 def interpreter_dirs():
-    """Where this Python lives, for the oracle to start when that is under the hidden home; never a folder that holds the home."""
-    home = os.path.join(os.path.expanduser("~"), "")
-    dirs = {sys.prefix, sys.base_prefix, os.path.dirname(os.path.realpath(sys.executable))}
-    return sorted(d for d in dirs if not home.startswith(os.path.join(d, "")))
+    """Where this Python lives, for the oracle to start when that is under the hidden home."""
+    return sorted({sys.prefix, sys.base_prefix} | program_dirs(sys.executable))
 
 
 def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
@@ -537,13 +540,14 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     if sandbox == "none":
         return cmd
     h = os.path.expanduser("~")
+    readable = [*read_only, os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"), *program_dirs(claude_bin)]
     binds = []
-    for ro in read_only:   # before the writable ones: one that holds the work dir must not turn it read-only
-        binds += ["--ro-bind-try", ro, ro]
+    for ro in readable:   # before the writable ones: one that holds the work dir must not turn it read-only
+        if not os.path.join(h, "").startswith(os.path.join(ro, "")):   # one that holds the home would show all of it again
+            binds += ["--ro-bind-try", ro, ro]
     binds += ["--bind", work, work, "--bind", home, home]
-    for ro in (os.path.join(h, ".local", "share", "mise"), os.path.join(h, ".local", "bin"), os.path.dirname(os.path.realpath(claude_bin))):
-        binds += ["--ro-bind-try", ro, ro]
-    # no bind of any credentials file, and no --clearenv/--setenv: bwrap passes the caller's environment on, token variable included
+    # no bind of any credentials file, and no --clearenv: bwrap passes the caller's environment on, token variable included. TMPDIR
+    # alone is set: the shell's may name a folder that is read-only or empty in here
     # a read-only mount does not stop a connection to a socket, and through one a program starts outside the sandbox (systemd, the
     # Docker daemon, Windows interop, a tmux server): the folders that hold sockets are covered whole, not socket by socket.
     # /mnt/wsl and /mnt/wslg are WSL's; the second also holds the distro's root again, with its homes. /mnt/<letter> is a Windows
@@ -554,7 +558,7 @@ def wrap(cmd, sandbox, work, home, claude_bin, read_only=()):
     if resolv.startswith(("/run/", "/mnt/wsl/")):
         covers += ["--ro-bind-try", resolv, resolv]
     return (["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", h] + covers
-            + binds + ["--unshare-pid", "--die-with-parent", "--chdir", work, "--"] + cmd)
+            + binds + ["--setenv", "TMPDIR", "/tmp", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--chdir", work, "--"] + cmd)
 
 
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
@@ -724,7 +728,10 @@ def cmd_run(a):
     # a bare word has no folder: wrap() would mount the current one back over the hidden home. And bubblewrap starts in the work dir,
     # where a relative path (this one, --out) leads elsewhere
     found = shutil.which(a.claude_bin)
-    a.claude_bin = os.path.abspath(found) if found else a.claude_bin
+    if not found:
+        print("! %s not found: install Claude Code, or pass --claude-bin" % a.claude_bin, file=sys.stderr)
+        return 2
+    a.claude_bin = os.path.abspath(found)
     try:
         a.login_env = measure_login.child_env()   # before anything starts, `claude --version` included: no key, no run
     except measure_login.LoginError as e:

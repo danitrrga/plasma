@@ -90,11 +90,13 @@ the CLAUDE.md marker, the hook ran, the agent was listed, none of it in an empty
 decides by itself whether to use the skill (that is what triggering is worth); `--force-skill` tells it to. Each run is an
 isolated `claude -p` (own config dir: no user hooks, skills, CLAUDE.md, MCP or credentials file; it logs in with the long-lived token of
 `claude setup-token`, stored as `PLASMA_MEASURE_OAUTH_TOKEN` in the secret store (`~/.plasma/credentials/secrets.json`) and passed as `CLAUDE_CODE_OAUTH_TOKEN`; a run without
-a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap (your home, `/tmp` and `/run`,
-where the sockets of the system are (and, under WSL, `/mnt/wsl`, `/mnt/wslg` and the Windows drives at `/mnt/<letter>`), are empty there, and only the work dir and the config dir can be written; the network is open). Drives that a changed WSL setting mounts under another root are not covered. Without bubblewrap the run stops
+a usable key refuses to start, and `--bare` is never used because it ignores the token) inside bubblewrap (your home, `/tmp`, `/run`, where
+the sockets of the system are, every `/mnt/<letter>` folder there is (under WSL the Windows drives) and, under WSL, `/mnt/wsl` and `/mnt/wslg`
+are empty there, and only the work dir and the config dir can be written; the network is open). Drives that a changed WSL setting mounts under
+another root are not covered. Without bubblewrap the run stops
 before any job (exit 2); `--sandbox none` runs with no sandbox, on request only. The oracle and a project task's checks run the tree the
 agent edited, so `run` grades inside the same sandbox, without the login token and the dropped variables: a check that needs a folder of
-your home does not find it there.
+your home does not find it there. With `--sandbox none` the grading has the environment of `run` itself, those variables included.
 The measured agent runs with the token in its environment. The stream, the stderr, the transcript and the result records (`result.json`, `run.json`) the run stores have it replaced by
 `[REDACTED: measurement token]`, but a file the agent writes into its work directory can hold it, and the run keeps those files as they are:
 treat a run directory as private and do not share one without checking it. Each job has a config dir of its own, and the child's
