@@ -382,6 +382,9 @@ WT_BLOCK = [
     bash("echo `cd %s && touch f`" % MAIN) + ("outside this worktree",),
     bash("{ cd %s; }; rm f" % MAIN) + ("outside this worktree",),
     bash("(cd %s && ls) > %s/f" % (WT, MAIN)) + ("outside this worktree",),
+    # An option of cd is not its folder.
+    bash("cd -P %s && echo x > f" % MAIN) + ("outside this worktree",),
+    bash("cd -- %s && echo x > f" % MAIN) + ("outside this worktree",),
 ]
 
 # Worktree placement of this repository, blocked from a worktree and from the main checkout.
@@ -601,6 +604,10 @@ WT_ALLOW = [
     bash("cd %s && bash -c 'cd %s && echo x > f'" % (MAIN, WT)),
     bash("bash -c 'cd %s && ls' && echo x > f" % MAIN),
     bash("echo $(cd %s && ls) `cd %s`; echo x > f" % (MAIN, MAIN)),
+    # Options skipped, the folder after them is inside the worktree; `cd -` is taken for no move.
+    bash("cd %s && cd -P %s && echo x > f" % (MAIN, WT)),
+    bash("cd -- %s && echo x > f" % WT),
+    bash("cd - && echo x > f"),
 ]
 
 # From inside the worktree, allowed by project `toy`'s write_roots only, and refused under
