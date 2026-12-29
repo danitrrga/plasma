@@ -25,7 +25,7 @@ Run as `python3 <plasma>/hooks/worktree_guard.py --project NAME`, the entry the 
     from a worktree of the checkout's repository or of one nested in it. Not the folder itself (removing
     or moving it takes its git file along), nothing named .git in it, and nothing a link in it, or .apex
     itself as a link, leads to. A shell word must spell where it writes there: no $, backtick or {, no
-    glob that reaches dot names or leads into a folder, and no copy or move of a .git.
+    glob but in what rm takes, and there not over dot names or folders, and no copy or move of a .git.
 A project that cannot be read or has a wrong shape is a crash of this hook: refused inside a
 worktree, allowed outside.
 
@@ -105,7 +105,8 @@ the path, would refuse it). Suffix expressions (`d + '/ticket.yml'`, `homedir() 
 are excluded so they are not mistaken for literal absolute paths.
 
 Known limits:
-  * In .apex/: a folder copied there with a .git inside it brings it along (`cp -r . <main>/.apex/x`), and
+  * In .apex/: a .git arrives inside a copied folder (`cp -r . <main>/.apex/x`), by a variable or a glob that
+    holds its name, or through tar, and
     under `shopt -s dotglob` a `*` reaches .git.
   * Not seen, so allowed: an interpreter writing a path it computes (`open(base + '/x', 'w')`,
     a variable, an argv) or a script file it runs (`python3 tool.py`, `node x.mjs`); a path
@@ -323,13 +324,13 @@ def in_documents(real):
     return ".git" not in [n.split(":", 1)[0].rstrip(" .") for n in canon(real)[len(canon(CFG.documents)):].split("/")]
 
 
-def spelled(word):
-    """The shell word says where it lands: nothing the shell still expands, and a glob only in the last name,
-    one that no dot name answers to."""
+def spelled(word, removes):
+    """The path says where it lands: nothing the shell still expands, and a glob only in the last name of what
+    rm takes (it removes a link and does not go through it), one that no dot name answers to."""
     names = word.replace("\\", "/").split("/")   # a trailing / leaves an empty name, so a glob before it counts as a folder's
     return not (any(c in word for c in "$`{")
                 or any(c in n for n in names[:-1] for c in "*?[")
-                or (names[-1].startswith((".", "[")) and any(c in names[-1] for c in "*?[")))
+                or ((not removes or names[-1].startswith((".", "["))) and any(c in names[-1] for c in "*?[")))
 
 
 def guard_folders(params):
@@ -1241,11 +1242,18 @@ def interpreter_writes(cmd, cwd):
 
 # ------------------------------------------------------------------ the two rules
 
+def first_words(piece):
+    """The words of a piece's own command: the later stages of a pipe are commands of their own."""
+    return strip_prefix(split_words(split_unquoted(piece, PIPE)[0]) or [])
+
+
 def brings_git(piece):
     """A copy, move or link that names a .git as something to take along (cp -r .git <documents>/x)."""
-    words = strip_prefix(split_words(split_unquoted(piece, PIPE)[0]) or [])   # the later stages are their own commands
+    words = first_words(piece)
+    if words and prog(words[0]) == "xargs":
+        words = strip_prefix(xargs_command(words[1:]))
     return bool(words) and prog(words[0]) in RELOCATE_COMMANDS and any(
-        before != "--exclude" and os.path.basename(os.path.normpath(word)).lower() == ".git"
+        before != "--exclude" and not word.startswith("-") and os.path.basename(os.path.normpath(word)).lower() == ".git"
         for before, word in zip(words, words[1:]))
 
 
@@ -1257,9 +1265,9 @@ def check_shell(cmd, cwd, wt):
             if m:   # a command's output: where its path words point, else a name in the folder it is written from
                 paths = bytes.fromhex(m.group(1)).decode("utf-8", "surrogatepass").split("\0")
                 named = [(p or "./<output>") + t[m.end():] for p in paths]
-            gitish = brings_git(part)
+            gitish, removes = brings_git(part), [prog(w) for w in first_words(part)[:1]] == ["rm"]
             for t2 in (expand(n, env) for n in named):
-                why = outside_reason(t2, base, wt, not m and spelled(t2) and not gitish) if t2 is not None else None
+                why = outside_reason(t2, base, wt, not m and spelled(os.path.join(base, t2), removes) and not gitish) if t2 is not None else None
                 if why:
                     deny("shell write: " + why)
         check_worktree_location(part, base, env)

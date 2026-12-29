@@ -266,6 +266,13 @@ def apex_cases():
     for cmd in ("cp a %s/o*/", "rm -rf %s/*/", "cd %s && rm -rf $(cat x)", "cd %s && rm -rf `cat x`",
                 "cd %s && echo x > $(cat x)", "rm -rf $(find %s/milestones)"):
         out.append(("block", "Bash", {"command": cmd % APEX}, WT, why, None, apexed))
+    # The folder a cd moved to is part of the path; only rm takes a glob in the last name (it removes a link, the rest
+    # write through it); xargs hides no .git; an option that excludes .git brings none. Red: all allowed but the last two.
+    for cmd in ("cd %s/$SLUG && rm -f ../AGENTS.md", "cd %s/.g* && rm -f config", "cd %s/o* && echo x > AGENTS.md",
+                "cp a %s/o*", "touch %s/o*", "xargs cp -r .git %s/x", "ls | xargs cp -r .git -t %s/x"):
+        out.append(("block", "Bash", {"command": cmd % APEX}, WT, why, None, apexed))
+    for cmd in ("cd %s/milestones && rm -f *.tmp", "rsync -a --exclude=/.git ./ %s/x", "rsync -a --exclude='**/.git' ./ %s/x"):
+        out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
     for cmd in ("cp a %s/x | grep .git", "rsync -av src/ %s/x | grep -v .git"):
         out.append(("allow", "Bash", {"command": cmd % APEX}, WT, None, None, apexed))
     for cmd in ("rm -f %s/milestones/*.tmp", "rm -rf %s/*", "D=v1; echo x > %s/milestones/$D"):
