@@ -29,8 +29,8 @@ each put back):
   The review fixes (G1, G2, G5) were written first and run against the code before them (22 FAIL), then each broken once more (6 mutations):
   G1 pip step in the old python    "python 3.15 -> 3.16: exit 0 = (1, '... No matching distribution found for PyYAML==6.0.1 native==2.0.0 ...stopped at `pip install ...", and
                                    "python 3.16: the installs ran in the new python = ['python3.15.2 -m pip install ...'], want ['python3.16.0 -m pip install ...']"
-  G1 no check when python alone moves  "a patch bump of python alone, the new python lacks the pinned libraries: (exit, stopped at a pip step, lock not run) = (0, False, True), want (1, True, False)"
-  G1 missing python dir ignored    "the new python's directory not found: exit 1 naming mise where, lock not run = (0, False, True), want (1, True, False)"
+  G1 the new python never looked at "python, the new python lacks the pinned libraries: (exit, stopped at toolchain --fix, lock not run) = (0, False, True),
+                                   want (1, True, False)" (the fake mise without its `which`)
   G2 requires_python ignored       "requires_python '>=3.9,<3.15' on python 3.15.3: (held with the spec named, moved) = (False, True), want (True, False)"
   G5 any string is a version       "a bad mise latest: exit 1, a `!` line, the rest answered = (0, False, True), want (1, True, True)"
   G5 latest accepted               "mise latest printing 'latest': (exit, a `!` line, manifest untouched) = (0, False, True), want (1, True, True)"; before the fix a PyPI version of
@@ -87,10 +87,18 @@ if a[:1] == ["ls-remote"] and a[2:] == ["--json"]:
     dates = json.loads(os.environ.get("FAKE_DATES", "{}")).get(a[1], {}) if age == "0" else {}  # mise filters this list by the age too
     print(json.dumps([{"version": v, "created_at": d, "prerelease": False} for v, d in dates.items()]))
     sys.exit(0)
-if a[:1] == ["where"] and len(a) == 2:
-    where = json.loads(os.environ.get("FAKE_WHERE", "{}")).get(a[1]) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    print(where)
-    sys.exit(0)
+base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def python(version):  # an installed python of World.install_pythons
+    return os.path.join(base, "installs", "python", version)
+if a == ["which", "python3"]:  # the python of the pin in plasma's mise file, once it is installed
+    with open(os.path.join(os.environ["MISE_CONFIG_DIR"], "conf.d", "plasma.toml")) as fh:
+        pin = next((l.split('"')[3] for l in fh if l.startswith('"python" = ')), None)
+    named = pin and os.path.join(python(pin), "bin", "python3")
+    if named and os.path.isfile(named) and {"name": "python", "version": pin} in json.load(open(state)):
+        print(named)
+        sys.exit(0)
+    sys.stderr.write("mise ERROR python3 is not a mise bin\\n")
+    sys.exit(1)
 if a == ["ls", "--json"]:
     out = {}
     for h in json.load(open(state)):
@@ -106,6 +114,12 @@ if a[:1] == ["install"] and len(a) > 1 and all("@" in x for x in a[1:]):
     for spec in a[1:]:
         name, ver = spec.rsplit("@", 1)
         have.append({"name": name, "version": ver})
+        libs = os.path.join(base, "pip-%%s.json" %% ver)
+        if name == "python" and os.path.isfile(libs) and not os.environ.get("FAKE_NO_DEFAULTS"):  # mise puts the default packages in
+            with open(os.environ["MISE_PYTHON_DEFAULT_PACKAGES_FILE"]) as fh:
+                pins = dict(l.strip().split("==") for l in fh if "==" in l and not l.startswith("#"))
+            kept = [h for h in json.load(open(libs)) if h["name"] not in pins]
+            json.dump(kept + [{"name": n, "version": v} for n, v in pins.items()], open(libs, "w"))
     json.dump(have, open(state, "w"))
     sys.exit(0)
 sys.stderr.write("fake mise: unexpected argv %%r\\n" %% (a,))
@@ -307,7 +321,6 @@ class World:
             os.chmod(os.path.join(d, "python3"), 0o755)
             if i == 0:
                 self.env["PATH"] = d + os.pathsep + os.path.join(self.base, "bin")
-        self.env["FAKE_WHERE"] = json.dumps({"python@%s" % v: os.path.join(self.base, "installs", "python", v) for v in held})
         return states
 
     def set_age(self, days):
@@ -736,23 +749,18 @@ def cases(tmp):
     want("python 3.16: the new python holds the pinned libraries",
          sorted((h["name"], h["version"]) for h in json.load(open(states["3.16.0"]))), [("PyYAML", "6.0.1"), ("native", "2.0.0"), ("requests", "2.0.0")])
     want("python 3.16: skills and lock still ran after it", (len(seen["skills"]), os.path.exists(w.lock_file)), (1, True))
-    for label, argv in (("a patch bump, the new python lacks the pinned libraries, a library updates", ("python", "pip:PyYAML")),
-                        ("a patch bump of python alone, the new python lacks the pinned libraries", ("python",))):
+    # toolchain --fix's own check is the one that looks at the new python: one that did not get the libraries stops there
+    for argv in (("python", "pip:PyYAML"), ("python",)):
         w = World(tmp, "pypatch")
         w.install_pythons(dict(OLD_PY, **{"3.15.3": []}))
-        code, out, seen = w.run("update", *argv, "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
-        stopped = out.split("stopped at `")[-1].split("`")[0] if "stopped at `" in out else ""
-        want("%s: (exit, stopped at a pip step, lock not run)" % label, (code, "pip" in stopped, os.path.exists(w.lock_file)), (1, True, False))
+        code, out, seen = w.run("update", *argv, "--apply", FAKE_NO_DEFAULTS="1", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
+        want("%s, the new python lacks the pinned libraries: (exit, stopped at toolchain --fix, lock not run)" % " ".join(argv),
+             (code, "stopped at `plasma toolchain --fix`" in out, os.path.exists(w.lock_file)), (1, True, False))
     w = World(tmp, "pyok")
-    w.install_pythons(dict(OLD_PY, **{"3.15.3": OLD_PY["3.15.2"]}))
-    code, out, _ = w.run("update", "python", "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
-    want("a patch bump of python alone, the new python holds the pins: exit 0 and the check ran in it",
-         (code, any(l.startswith("python3.15.3 -m pip list") for l in w.calls())), (0, True))
-    w = World(tmp, "pymissing")
     w.install_pythons(dict(OLD_PY, **{"3.15.3": []}))
-    code, out, seen = w.run("update", "python", "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")),
-                            FAKE_WHERE=json.dumps({"python@3.15.3": "/nonexistent/python"}))
-    want("the new python's directory not found: exit 1 naming mise where, lock not run", (code, "mise where" in out, os.path.exists(w.lock_file)), (1, True, False))
+    code, out, _ = w.run("update", "python", "--apply", FAKE_LATEST=json.dumps(dict(LATEST, python="3.15.3")))
+    want("a patch bump of python alone, mise puts the pins in: exit 0 and the check ran in it",
+         (code, any(l.startswith("python3.15.3 -m pip list") for l in w.calls())), (0, True))
 
     # a python minor bump decides which wheels a library needs
     doc = doc_base()

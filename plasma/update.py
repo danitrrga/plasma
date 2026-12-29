@@ -416,43 +416,13 @@ def step_toolchain():
     return toolchain.cmd(argparse.Namespace(fix=True))
 
 
-@contextlib.contextmanager
-def with_python(version):
-    """While it runs, the bin directory of mise's python@<version> is first on PATH. It decides only when mise names no
-    python3 (toolchain.python_exe asks mise first): plain `python3`, which pip and the check then ask, is the python that
-    `plasma toolchain --fix` just installed and not the one this process started with. Yields why not (the directory
-    could not be found) or None; no version: nothing changes."""
-    if not version or sysutil.WINDOWS:  # on Windows python_exe asks no PATH, and mise's python there has no bin/python3
-        yield None
-        return
-    code, out, err = toolchain.tool_run(["mise", "where", "python@" + version], toolchain.LIST_TIMEOUT, cwd=lib.HOME)
-    bindir = os.path.join(out.strip(), "bin") if code == 0 and out.strip() else ""
-    if not bindir or not os.path.isfile(os.path.join(bindir, "python3")):
-        yield "`mise where python@%s` gave no bin/python3 (%s)" % (version, err or out.strip() or "no path")
-        return
-    old = os.environ.get("PATH")
-    os.environ["PATH"] = bindir + (os.pathsep + old if old else "")
-    try:
-        yield None
-    finally:
-        if old is None:
-            os.environ.pop("PATH", None)
-        else:
-            os.environ["PATH"] = old
-
-
-def step_pips(pips, python_ver=None):
-    """Install each changed library at its new pin (`plasma toolchain --fix` leaves a library that is present at
+def step_pips(pips):
+    """Install each of `pips` at its pin (`plasma toolchain --fix` leaves a library that is present at
     another version alone), then check the manifest again: the verdict is the check, and a library that is
     still at its old version is a failure the check only calls a WARN. Both run in the python3 that mise names
-    from HOME, on Windows in the one plasma runs in (toolchain.python_exe). With `python_ver` (python itself moved) the moved python
-    decides only when mise names none, and the check runs even when no library changed: the python that is asked must hold every pin."""
-    with with_python(python_ver) as why:
-        if why:
-            print("! " + why)
-            return 1
-        ran = toolchain.install({"tools": [], "pip": pips}) if pips else {}
-        results, _, where = toolchain.check()
+    from HOME, on Windows in the one plasma runs in (toolchain.python_exe)."""
+    ran = toolchain.install({"tools": [], "pip": pips})
+    results, _, where = toolchain.check()
     print(where)
     code = lib.report(results)
     stuck = [r for r in results if r.name in ran and r.level != "PASS"]
@@ -921,11 +891,8 @@ def toolchain_part(a, names):
         print("wrote config/toolchain.json (%d entr%s)" % (len(updates), "y" if len(updates) == 1 else "ies"))
     steps = [("plasma toolchain --fix", step_toolchain)]
     pips = [(r.entry["name"], r.latest) for r in updates if r.section == "pip"] + lag
-    new_python = next((r.latest for r in updates if r.label == "python"), None)
     if pips:  # named when it is said: toolchain --fix may have brought the python that is asked
-        steps.append((lambda: toolchain.pip_command(toolchain.python_exe(), ["%s==%s" % p for p in pips]), lambda: step_pips(pips, new_python)))
-    elif new_python:
-        steps.append(("check the pip libraries in python@" + new_python, lambda: step_pips([], new_python)))
+        steps.append((lambda: toolchain.pip_command(toolchain.python_exe(), ["%s==%s" % p for p in pips]), lambda: step_pips(pips)))
     if any(r.entry["name"].startswith("http:") for r in updates):
         steps.append(("plasma skills --apply", step_skills))
     steps.append(("plasma lock --apply", step_lock))
