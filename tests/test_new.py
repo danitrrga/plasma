@@ -603,6 +603,18 @@ def a_no_command_guard(w):
     check("no-command-guard: no guard hook", guard_hooks(w, d)[0] == [], "hooks %s" % guard_hooks(w, d)[0])
 
 
+def a_default_guard(w):
+    """A worktree_guard that a default of skill_keep gives (here to the projects that list toyplug) is in the guards line: the project gets
+    it. Red (seen): "default worktree_guard: the guards line names it" -- "guards       none asked (command_guard, worktree_guard)"."""
+    d = w.existing()
+    cfg = os.path.join(w.stack, "config", "plasma.json")
+    doc = read_json(cfg)
+    doc["skill_keep"]["plugin_fields"] = {"toyplug": {"worktree_guard": True}}
+    write_json(cfg, doc)
+    code, out = w.plasma("project", "add", d, "--plugin", "toyplug", "--no-command-guard")
+    check("default worktree_guard: the guards line names it", "guards       worktree_guard" in out, tail(section(out, "hooks and guards") or out))
+
+
 def a_no_guard_keeps_command_guard(w):
     d = w.existing()
     code, out = w.plasma("project", "add", d, "--no-guard", "--no-guard-reason", "toy", "--apply")
@@ -767,7 +779,7 @@ def main():
                       ("docs branch, no team", a_docs_branch_alone), ("a plugin Claude Code loads", a_claude_plugin),
                       ("setup env", a_setup_env), ("setup failures", a_setup_failures), ("no guard", a_no_guard), ("a kit file of their own", a_own_kit_file), ("the kit of a Node.js folder", a_kit_variant), ("command guard", a_command_guard),
                       ("command guard, team", a_command_guard_team), ("command guard, shared", a_command_guard_shared),
-                      ("no command guard", a_no_command_guard), ("no guard keeps the guard", a_no_guard_keeps_command_guard), ("a refused guard", a_refused),
+                      ("no command guard", a_no_command_guard), ("no guard keeps the guard", a_no_guard_keeps_command_guard), ("a default guard", a_default_guard), ("a refused guard", a_refused),
                       ("a policy that blocks the gate", a_blocked_policy),
                       ("a folder that is not empty", a_not_empty), ("an empty folder", a_empty_folder), ("a link", a_link), ("GIT_DIR", a_git_dir), ("a failed step", a_rollback),
                       ("the lock", a_lock), ("names and paths", a_names)):

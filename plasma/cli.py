@@ -2251,7 +2251,9 @@ def cmd_sync(a):
         if a.project not in known:
             print("! plasma sync: " + lib.no_project(a.project, known, skipped))
             return 1
-    lib.settings()  # a config/plasma.json that is missing or refused stops here with its one line, not once in each generator
+    # A config/plasma.json that is missing or refused, a default of skill_keep of the wrong type included, stops here with its one line, not
+    # once in each generator.
+    skills.with_defaults({}, lib.settings().get("skill_keep"))
     steps = [("system doc migration", "scripts/sync/sync_system_doc.py", "--apply", ["--migrate"])] if getattr(a, "migrate", False) else SYNC
     return run_steps("sync", steps, a.apply, (["--project", a.project] if a.project else []) + (["--all"] if a.all else []))
 
