@@ -1,6 +1,6 @@
 {
  "title": "Plasma + Apex · where we stand",
- "sub": "2026-12-29, 06:50 · tonight 16 changes merged in Plasma and Apex, 11 of them work already",
+ "sub": "2026-12-29, 08:40 · 21 changes merged in Plasma and Apex this night, 19 of them work on this PC",
  "legend": {
   "done": "done",
   "doing": "in work",
@@ -77,7 +77,7 @@
      "id": "r2"
     },
     {
-     "t": "One page with gain, cost\nand risk. You decide,\nnothing is built before",
+     "t": "The page is written: no\nrewrite, only the factory\nin TypeScript. Your word\nis open",
      "at": [
       512,
       122
@@ -268,81 +268,70 @@
    "id": "pl",
    "br": true,
    "t": "Plasma",
-   "sub": "9 of 9 areas read · 238 of 290 findings are real · 13 of 25 repairs merged, 3 in work, 9 to go",
+   "sub": "9 of 9 areas read · 238 of 290 findings are real · 14 of 26 repairs merged, 4 in work, 8 to go",
    "nodes": [
     {
-     "t": "9 repairs: removed settings\nreally go, lint says what it\nskipped, and six places where\ncode is written twice",
+     "t": "8 repairs: removed settings\nreally go, and code that is\nwritten twice in the bench,\nthe memory, the plugins, the\nupdate and the making of a\nproject",
      "at": [
       0,
       0
      ],
      "role": "todo",
      "w": 250,
-     "h": 84.4,
+     "h": 115.6,
      "fs": 13
     },
     {
-     "t": "The core says each thing once",
-     "at": [
-      295,
-      0
-     ],
-     "role": "doing",
-     "w": 250,
-     "h": 37.6,
-     "fs": 13
-    },
-    {
-     "t": "#626 The guard that keeps\nagents in their own copy\nunderstands the shell. Needs\nyour yes after it",
+     "t": "#628 The core says each thing\nonce",
      "at": [
       590,
       0
      ],
      "role": "doing",
      "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#633 Lint reads what is\npublished, and the health\ncheck asks GitHub in half the\ntime",
+     "at": [
+      590,
+      63.2
+     ],
+     "role": "doing",
+     "w": 250,
      "h": 84.4,
+     "fs": 13
+    },
+    {
+     "t": "#629 The health check asks\nCodex which hooks it runs",
+     "at": [
+      885,
+      0
+     ],
+     "role": "decision",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#626 The guard for own copies\nreads commands right",
+     "at": [
+      885,
+      63.2
+     ],
+     "role": "decision",
+     "w": 250,
+     "h": 53.2,
      "fs": 13
     },
     {
      "t": "#627 The benches stay inside\ntheir sandbox",
      "at": [
-      590,
-      94.4
-     ],
-     "role": "doing",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#620 A changed setting saves\nitself in git",
-     "at": [
       1180,
       0
      ],
      "role": "tertiary",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#625 The file guard stops\nless ordinary work",
-     "at": [
-      1180,
-      63.2
-     ],
-     "role": "tertiary",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#621 Each file is read once\nin a run",
-     "at": [
-      1475,
-      0
-     ],
-     "role": "done",
      "w": 250,
      "h": 53.2,
      "fs": 13
@@ -351,6 +340,17 @@
      "t": "#617 A new version waits one\nday",
      "at": [
       1475,
+      0
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#620 A changed setting saves\nitself in git",
+     "at": [
+      1475,
       63.2
      ],
      "role": "done",
@@ -359,7 +359,7 @@
      "fs": 13
     },
     {
-     "t": "#622 One default for all\nprojects",
+     "t": "#621 Each file is read once\nin a run",
      "at": [
       1475,
       126.4
@@ -370,10 +370,21 @@
      "fs": 13
     },
     {
-     "t": "#623 Folders with accents",
+     "t": "#622 One default for all\nprojects",
      "at": [
       1475,
       189.60000000000002
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#623 Folders with accents",
+     "at": [
+      1475,
+      252.8
      ],
      "role": "done",
      "w": 250,
@@ -384,7 +395,18 @@
      "t": "#624 Antigravity and Codex:\n127 lines fewer",
      "at": [
       1475,
-      237.20000000000002
+      300.40000000000003
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#625 The file guard stops\nless ordinary work",
+     "at": [
+      1475,
+      363.6
      ],
      "role": "done",
      "w": 250,
@@ -399,7 +421,7 @@
    "id": "ap",
    "br": true,
    "t": "Apex",
-   "sub": "6 of 8 areas read · 21 changes merged since 28 December · about ten pull requests left for areas 1 to 6",
+   "sub": "6 of 8 areas read · 25 changes merged since 28 December · then areas 7 and 8",
    "nodes": [
     {
      "t": "The rest of areas 1 to 6,\nthen 7 (texts for agents) and\n8 (sidebar and page)",
@@ -424,7 +446,7 @@
      "fs": 13
     },
     {
-     "t": "Judging what a run leaves,\nsimpler",
+     "t": "The next change of how a run\nworks",
      "at": [
       295,
       0
@@ -435,7 +457,7 @@
      "fs": 13
     },
     {
-     "t": "#106 The commands around the\nreview gate",
+     "t": "#122 Judging what a run\nleaves, simpler",
      "at": [
       590,
       0
@@ -446,67 +468,23 @@
      "fs": 13
     },
     {
-     "t": "#108 State and settings, 88\nlines fewer",
+     "t": "#111 The review gate gets\nstricter",
      "at": [
-      590,
-      63.2
+      885,
+      0
      ],
-     "role": "doing",
+     "role": "decision",
      "w": 250,
      "h": 53.2,
      "fs": 13
     },
     {
-     "t": "#104 A run ends cleanly, also\nwhen it is cut",
+     "t": "#121 The check of a plan:\nsimpler, 10 s instead of 85",
      "at": [
       1180,
       0
      ],
      "role": "tertiary",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#107 #109 The sidebar shows\nclosed, cancelled and\nreviewed parts as they are",
-     "at": [
-      1180,
-      63.2
-     ],
-     "role": "tertiary",
-     "w": 250,
-     "h": 68.8,
-     "fs": 13
-    },
-    {
-     "t": "#103 Checks on GitHub in half\nthe time",
-     "at": [
-      1475,
-      0
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#100 A run waits when Orca\nrestarts",
-     "at": [
-      1475,
-      63.2
-     ],
-     "role": "done",
-     "w": 250,
-     "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "#102 Reviewers are told what\nis true",
-     "at": [
-      1475,
-      126.4
-     ],
-     "role": "done",
      "w": 250,
      "h": 53.2,
      "fs": 13
@@ -515,7 +493,7 @@
      "t": "#98 The screen test cleans up\nafter itself",
      "at": [
       1475,
-      189.60000000000002
+      0
      ],
      "role": "done",
      "w": 250,
@@ -526,7 +504,18 @@
      "t": "#99 Close a phase with a\nreason",
      "at": [
       1475,
-      252.8
+      63.2
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#100 #104 A run waits for\nOrca and ends cleanly",
+     "at": [
+      1475,
+      126.4
      ],
      "role": "done",
      "w": 250,
@@ -537,7 +526,62 @@
      "t": "#101 A save takes every\ndocument",
      "at": [
       1475,
+      189.60000000000002
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#102 Reviewers are told what\nis true",
+     "at": [
+      1475,
+      252.8
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#103 Checks on GitHub in half\nthe time",
+     "at": [
+      1475,
       316.0
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#106 The commands around the\nreview gate",
+     "at": [
+      1475,
+      379.2
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#107 #109 #110 The sidebar\nsays what is true",
+     "at": [
+      1475,
+      442.4
+     ],
+     "role": "done",
+     "w": 250,
+     "h": 53.2,
+     "fs": 13
+    },
+    {
+     "t": "#108 State and settings, 71\nlines fewer",
+     "at": [
+      1475,
+      505.59999999999997
      ],
      "role": "done",
      "w": 250,
@@ -555,25 +599,14 @@
    "sub": "every project the same, a difference needs a reason · project files from 2,215 lines to about 1,120",
    "nodes": [
     {
-     "t": "The guard for own copies in\nevery project, after #626",
+     "t": "The guard for own copies in\nevery project?",
      "at": [
-      0,
+      885,
       0
      ],
-     "role": "todo",
+     "role": "decision",
      "w": 250,
      "h": 53.2,
-     "fs": 13
-    },
-    {
-     "t": "New projects save their file\nin git by themselves, after\n#620",
-     "at": [
-      1180,
-      0
-     ],
-     "role": "tertiary",
-     "w": 250,
-     "h": 68.8,
      "fs": 13
     },
     {
@@ -588,7 +621,7 @@
      "fs": 13
     },
     {
-     "t": "The video tool sends no\nreports to its maker",
+     "t": "The first setting saved\nitself in git tonight",
      "at": [
       1475,
       78.8
@@ -599,7 +632,7 @@
      "fs": 13
     },
     {
-     "t": "Skill files match their\nversions again",
+     "t": "The video tool sends no\nreports to its maker",
      "at": [
       1475,
       142.0
@@ -974,7 +1007,7 @@
    "sub": "what it is, and what it opens. Nothing here blocks the work",
    "nodes": [
     {
-     "t": "Codex: type /hooks once and\napprove",
+     "t": "Four answers about changes of the\ncore",
      "at": [
       0,
       0
@@ -986,7 +1019,7 @@
      "id": "y0"
     },
     {
-     "t": "The guard for sensitive files works in\nCodex too",
+     "t": "The guards and the gate go on",
      "at": [
       380,
       8
@@ -996,7 +1029,7 @@
      "id": "u0"
     },
     {
-     "t": "Say where a copy of your design\nboards goes",
+     "t": "Two answers about your design\npictures",
      "at": [
       0,
       66
@@ -1008,7 +1041,7 @@
      "id": "y1"
     },
     {
-     "t": "They exist only on this PC. If it breaks,\nthey are gone",
+     "t": "They get published or a safe copy. Today\nthey exist only on this PC",
      "at": [
       380,
       74
@@ -1018,7 +1051,7 @@
      "id": "u1"
     },
     {
-     "t": "Switch the Linux PC to the new\nnames",
+     "t": "Later: the Linux PC, when you have\nit",
      "at": [
       0,
       132
@@ -1040,7 +1073,7 @@
      "id": "u2"
     },
     {
-     "t": "Switch on Windows Sandbox and\nrestart (#450)",
+     "t": "Restart this PC (#450)",
      "at": [
       0,
       198
@@ -1052,7 +1085,7 @@
      "id": "y3"
     },
     {
-     "t": "I test the installation on a clean Windows",
+     "t": "I test the installation on a clean\nWindows, by itself, about 20 minutes",
      "at": [
       380,
       206
@@ -1062,7 +1095,7 @@
      "id": "u3"
     },
     {
-     "t": "Name the tool servers of one\nproject (/mcp there)",
+     "t": "Look at the mistakes of the last\nday",
      "at": [
       0,
       264
@@ -1074,7 +1107,7 @@
      "id": "y4"
     },
     {
-     "t": "The last open point of the same setup\neverywhere",
+     "t": "13 new issues, sorted: what wastes runs\ncomes first",
      "at": [
       380,
       272
