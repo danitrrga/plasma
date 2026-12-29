@@ -38,7 +38,9 @@
         "tests/test_publish.py",
         "tests/test_pr_guard.py",
         "tests/test_fresh_install.py",
-        "README.md"
+        "README.md",
+        "plasma/cli.py",
+        "apps/webpage/src/content/docs/plasma/commands.md"
       ],
       "depends_on": [],
       "tests": [
@@ -76,6 +78,7 @@ The ids are those of the two files named in `context.md`: `code-2` is the second
 7. pony-1: the script that skips suites for a pull request goes, with its step in the workflow.
 8. pony-3: one `git cat-file --batch` for a range.
 9. pony-10: comments name files that are there.
+10. lint-left-1 to lint-left-5, each a line or two, each with a row. What they are stands in `heal07/leftovers-lint.md` of the machine's temporary folder.
 
 ## Size
 9 small commits.

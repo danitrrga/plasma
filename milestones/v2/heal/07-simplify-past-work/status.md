@@ -6,8 +6,8 @@ All nine areas are reviewed and verified. One part at a time since 2026-12-29, a
 Next steps, in this order:
 1. `14`: pull request 626 at 02815a17, critical, reviewed, its record valid. It waits for the owner.
 2. `31`: pull request 629 at 72fd548a, critical, reviewed, its record valid. It waits for the owner.
-3. `22-lint-reads-what-is-published`: pull request 633, critical, in its closing review (worktree `heal07-lint`).
-4. `26-small-edges-of-the-writers`: being built (worktree `heal07-writers`).
+3. `22-lint-reads-what-is-published`: pull request 633 at bba50df6, critical, reviewed, its record valid. It waits for the owner.
+4. `26-small-edges-of-the-writers`: pull request 634, critical, in its closing review (worktree `heal07-writers`).
 5. Then `21` (after 629 is merged), `28`, `24`, `25`, `27`, `29`, `30`. `30` comes after `28`, `24` after `22`.
 
 The repairs of weaknesses keep their findings off this branch until they are merged. The decisions for the owner are written down, for the report.
