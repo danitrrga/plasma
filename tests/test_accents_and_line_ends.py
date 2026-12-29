@@ -11,6 +11,10 @@ Red on 4bb60b3, on Windows:
   "FAIL CRLF .gitignore: one line added, every other byte as it was -- b'one\\ntwo\\n.codex/\\n'"
   "FAIL CRLF info/exclude: one line added, every other byte as it was -- b'one\\ntwo\\n/.codex/\\n'"
   "FAIL a letter the pipe's encoding has none for is printed, not a traceback -- UnicodeEncodeError: 'charmap' codec can't encode ..."
+The three readers of reader_cases, red before their fix, on Windows:
+  "FAIL Índice: the global ignore file is found -- AttributeError: 'NoneType' object has no attribute 'strip'"
+  "FAIL Índice: git worktree list names the folder -- AttributeError: 'NoneType' object has no attribute 'splitlines'"
+  and for José all three answered a path read as cp1252 (JosÃ©), which names no file.
 """
 import json
 import os
@@ -27,6 +31,13 @@ CHILD = """import json, sys
 sys.path.insert(0, sys.argv[1])
 from plasma import lib
 print(json.dumps(lib.ensure_ignored(True, sys.argv[2], ".codex/", sys.argv[3] == "owned")))
+"""
+# The child of reader_cases: one expression over the repository p and its global ignore file e, as ASCII JSON.
+READER = """import json, sys
+sys.path.insert(0, sys.argv[1])
+from plasma import ignoreblock, lib, usage
+p, e = sys.argv[2], sys.argv[3]
+print(json.dumps(%s))
 """
 
 
@@ -89,6 +100,27 @@ def accent_cases(home, tmp):
               r.returncode == 0 and "/Página/.codex/".encode("utf-8") in got.splitlines(), last_line(r) or repr(got[-80:]))
 
 
+def reader_cases(home, tmp):
+    """The other two readers of a path git prints: the framework ignore step (the global ignore file, and the source check-ignore
+    names) and the usage report's worktree list."""
+    for name in ("Índice", "José"):
+        ppath = repo(os.path.join(tmp, "readers-" + str(len(os.listdir(tmp)))), name)
+        excl = os.path.join(ppath, "ignore").replace("\\", "/")
+        put(excl, b"*\n")
+        sandbox.git(ppath, "config", "core.excludesFile", excl)
+        for label, expr, ok in (
+                ("the global ignore file is found", "list(ignoreblock._global_ignore(p)[1:2])",
+                 lambda got: os.path.isfile(got[0]) and os.path.samefile(got[0], excl)),
+                ("check-ignore's rule names its file",
+                 "[w.rule for w in ignoreblock._probe(p, 'apex', lib.git_env(), ['-c', 'core.excludesFile=' + e])]",
+                 lambda got: any(rule.startswith(excl + ":") for rule in got)),
+                ("git worktree list names the folder", "usage.git_worktrees(p)",
+                 lambda got: len(got) == 1 and os.path.isdir(got[0]) and os.path.samefile(got[0], ppath))):
+            r = child(home, READER % expr, ppath, excl)
+            got = json.loads(r.stdout) if r.returncode == 0 else None
+            check("%s: %s" % (name, label), got is not None and ok(got), last_line(r) or repr(got)[:200])
+
+
 def line_end_cases(home, tmp):
     for label, nl in (("CRLF", b"\r\n"), ("LF", b"\n")):
         for owned, rel, line in ((False, ".gitignore", b".codex/"), (True, os.path.join(".git", "info", "exclude"), b"/.codex/")):
@@ -119,6 +151,7 @@ def main():
     home = os.path.join(tmp, "home")
     os.makedirs(home)
     accent_cases(home, tmp)
+    reader_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)
     sandbox.cleanup(bool(failures))
