@@ -158,6 +158,21 @@ def checkout_cases(home, tmp):
         check("%s: the git hooks row passes" % name, got == "PASS", said)
 
 
+def core_worktree_cases(home, tmp):
+    """A git dir kept beside its checkout, whose core.worktree names it: the one place publish learns the main checkout there.
+    Red before its fix, on Windows:
+      "FAIL Índice: core.worktree names the main checkout -- AttributeError: 'NoneType' object has no attribute 'strip'"
+      "FAIL José: core.worktree names the main checkout -- 'C:\\...\\JosÃ©'"."""
+    for name in ("Índice", "José"):
+        base = os.path.join(tmp, "separate-" + str(len(os.listdir(tmp))))
+        main = os.path.join(base, name)
+        os.makedirs(base)
+        sandbox.git(base, "init", "-q", "--separate-git-dir", os.path.join(base, "store"), main)
+        sandbox.git(main, "config", "core.worktree", main.replace(os.sep, "/"))
+        got, said = ask(home, "publish.main_checkout(p)", linked(base, main))
+        check("%s: core.worktree names the main checkout" % name, got is not None and same(got, main), said)
+
+
 def worker_role_cases(home, tmp):
     """hooks/ponytail_subagent.py finds a worker's role file in the git dir git prints. Red before its fix, on Windows:
     "FAIL Índice: the worker's role is read from its git dir -- UnicodeDecodeError: 'charmap' codec can't decode byte 0x8d ..."
@@ -204,6 +219,7 @@ def main():
     accent_cases(home, tmp)
     reader_cases(home, tmp)
     checkout_cases(home, tmp)
+    core_worktree_cases(home, tmp)
     worker_role_cases(home, tmp)
     line_end_cases(home, tmp)
     pipe_cases(home)

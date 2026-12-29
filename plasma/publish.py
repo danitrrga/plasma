@@ -179,8 +179,8 @@ def main_checkout(root):
         if sysutil.same(gitdir, common):
             return None
         cfg = ["git", "config", "--file", os.path.join(common, "config")]
-        bare = subprocess.run(cfg + ["--bool", "--get", "core.bare"], capture_output=True, text=True, env=env).stdout.strip()
-        wt = subprocess.run(cfg + ["--get", "core.worktree"], capture_output=True, text=True, env=env).stdout.strip()
+        bare = subprocess.run(cfg + ["--bool", "--get", "core.bare"], capture_output=True, env=env, **lib.GIT_TEXT).stdout.strip()
+        wt = subprocess.run(cfg + ["--get", "core.worktree"], capture_output=True, env=env, **lib.GIT_TEXT).stdout.strip()
     except OSError:
         return None
     if bare == "true":  # --bool turns yes, on and 1 into true
