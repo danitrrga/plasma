@@ -5,6 +5,8 @@ It refuses a call that shows such a file: a file tool on it, or a shell command 
 names the file, a search pattern, a look whether it exists, a template (`.env.example`) and a program that reads its own `.env` all run.
 
 It stops accidents. A fault in it must not stop every agent, so it never refuses a call it could not judge; `plasma doctor` runs it on a canary.
+Left open: a value loaded into the environment and printed later in the line, a value with a space that the shell names in its own error, and a
+file name that goes through a loop, a filter or a list before it is read.
 
 The payload is Claude Code's and Codex's (tool_name, tool_input: refused with exit 2 and a line on stderr) or agy's (toolCall: a decision on
 stdout). `plasma secrets off` writes OFF, which is read at every call, so the switch holds at once and in every chat."""
