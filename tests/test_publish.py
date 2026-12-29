@@ -2056,6 +2056,34 @@ def linked_hook_cases():
     has("a commit in a linked worktree, a private word", out, "(message):1 [private list]", "commit-msg: refused")
 
 
+def tag_message_cases():
+    """The message of an annotated tag is published by its push. Its `tagger` line is not read, as a commit's author is not.
+    Control: with the commits alone read, "push, a tag with an address in its message = (exit, arrived) = (0, True), want (1, False)"."""
+    root = toy("tag-message")
+    remote = os.path.join(TMP, "tag-message-%d.git" % _n[0])
+    run(["git", "init", "-q", "--bare", remote], TMP)
+    git_out(root, "add", "bin", "plasma", "githooks")
+    git_out(root, "commit", "-q", "-m", "base")
+    git_out(root, "remote", "add", "origin", remote)
+    git_out(root, "config", "core.hooksPath", "githooks")
+    git_out(root, "push", "-q", "origin", "master")
+    address = "bob@" + j("acme", ".io")
+    tagger = dict(ENV, GIT_COMMITTER_EMAIL=address)
+    for name, message, rc in (("v1", "a release", 0), ("v2", "released with " + address, 1)):
+        code, out = run(["git", "-C", root] + GIT_C + ["tag", "-a", name, "-m", message], root, tagger)
+        want("setup: tag %s = exit" % name, code, 0)
+        code, out = g(root, "push", "origin", name)
+        arrived = run(["git", "--git-dir", remote, "rev-parse", "--verify", "-q", "refs/tags/" + name], TMP)[0] == 0
+        want("push, a tag %s = (exit, arrived)" % message.split()[0], (code, arrived), (rc, not rc))
+        if rc:
+            has("push, a tag with an address in its message", out, ":(tag):1 [email]")
+    # a tag of a tag carries both messages
+    git_out(root, "tag", "-a", "v3", "-m", "on top", "v2")
+    code, out = plasma(root, "lint", "--range", "HEAD..v3")
+    want("a tag of a tag = exit", code, 1)
+    has("a tag of a tag", out, ":(tag):1 [email]")
+
+
 def main():
     public_cases()
     pinned_asset_cases()
@@ -2085,6 +2113,7 @@ def main():
     comment_line_cases()
     pushed_name_cases()
     linked_hook_cases()
+    tag_message_cases()
     for msg in failures:
         print("FAIL", msg)
     for msg in notrun:
