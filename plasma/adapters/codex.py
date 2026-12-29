@@ -44,9 +44,10 @@ def skill_dir():
     return os.path.join(lib.CODEX_HOME, "skills")
 
 
-def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
+def _secret_rule_paths(root=None, windows=None, stack=None, machine=None, errors=None):
     """Secret-store paths derived from hooks.secret_deny, normalised for Codex Starlark prefix_rule patterns
-    (forward-slash, relative credential paths, and Windows backslash variants when `windows` is true)."""
+    (forward-slash, relative credential paths, and Windows backslash variants when `windows` is true). For a path no rule can name,
+    its `!` line goes into `errors` (hooks._secret_deny_soft)."""
     from plasma import hooks, lib, sysutil
     win = sysutil.WINDOWS if windows is None else windows
     checkout = os.path.realpath(lib.ROOT) if root is None else root
@@ -56,7 +57,10 @@ def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
     stack, machine = stack or [], machine or []
     out = []
     # Each rule is `Read(<path>)`: any depth (`//**/`), absolute (`//`) or under `~/`, ending in `/**`, a `<name>*` or the name.
-    for rule in hooks.secret_deny(checkout, windows=win, stack=stack, machine=machine):
+    rules, unnamed = hooks._secret_deny_soft(checkout, win, stack=stack, machine=machine)
+    if unnamed and errors is not None:
+        errors.append(unnamed)
+    for rule in rules:
         body = rule[5:-1]
         if body.startswith("//**/"):
             target = body[5:]
@@ -89,11 +93,11 @@ def _secret_rule_paths(root=None, windows=None, stack=None, machine=None):
     return deduped
 
 
-def render_rules(root=None, windows=None):
+def render_rules(root=None, windows=None, errors=None):
     """Render Codex Starlark `.codex/rules/plasma.rules` forbidding shell reads of plasma's secret stores."""
     cmds = json.dumps(_READ_CMDS, ensure_ascii=False)
     lines = [RULES_HEADER.rstrip("\n"), ""]
-    for path in _secret_rule_paths(root=root, windows=windows):
+    for path in _secret_rule_paths(root=root, windows=windows, errors=errors):
         lines += [
             "prefix_rule(",
             "    pattern=[%s, %s]," % (cmds, json.dumps(path, ensure_ascii=False)),
@@ -146,19 +150,21 @@ def write_codex_rules(ctx, prof):
     owned.claim_ignore_line(ctx.apply, ppath, ".codex/", gi_line, repo_owned, "codex", "codex")
     if not ignored:
         return "   ! codex rules -> %s NOT written%s" % (short, gi_line)
-    content = render_rules()
+    bad = []
+    content = render_rules(errors=bad)
     existed = os.path.exists(path)
     changed = not lib.holds(path, content)
     if ctx.apply and changed:
         write_text(path, content)
     if ctx.apply:
         owned.record(path, [owned.claim("file", [], content, "codex")], True, part="codex")
-    msg = "   codex rules -> %s%s" % (short, gi_line)
     if not changed:
-        return msg + " (already current)"
-    if ctx.apply:
-        return msg + (" (updated)" if existed else " (created)")
-    return msg + (" (would update)" if existed else " (would create)")
+        state = "already current"
+    elif ctx.apply:
+        state = "updated" if existed else "created"
+    else:
+        state = "would update" if existed else "would create"
+    return "\n".join(["   codex rules -> %s%s (%s)" % (short, gi_line, state)] + ["   " + e for e in bad])
 
 
 def drop_codex_rules(ctx, prof):

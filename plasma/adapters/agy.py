@@ -301,11 +301,15 @@ def _drive_upper(path, windows):
     return path[0].upper() + path[1:] if windows and len(path) >= 2 and path[1] == ":" else path
 
 
-def secret_deny_rules(root=None, home=None, windows=None, stack=None, machine=None):
+def secret_deny_rules(root=None, home=None, windows=None, stack=None, machine=None, errors=None):
     """Native `read_file(<path>)` deny rules for `~/.gemini/antigravity-cli/settings.json`.
     Pure when `root`, `home`, `windows` are supplied. NEVER emits trailing `/**` or `*` globs, and ALWAYS
-    keeps the native drive letter on Windows (`read_file(C:/...)`, never `/Users/...` or `//c/...`)."""
-    return _deny_plan(root, home, windows, stack, machine)[0]
+    keeps the native drive letter on Windows (`read_file(C:/...)`, never `/Users/...` or `//c/...`). For a path no rule can name,
+    its `!` line goes into `errors` (hooks._secret_deny_soft)."""
+    rules, _, _, unnamed = _deny_plan(root, home, windows, stack, machine)
+    if unnamed and errors is not None:
+        errors.append(unnamed)
+    return rules
 
 
 def secret_deny_gaps(root=None, home=None, windows=None, stack=None, machine=None):
@@ -319,7 +323,8 @@ def secret_deny_gaps(root=None, home=None, windows=None, stack=None, machine=Non
 
 
 def _deny_plan(root=None, home=None, windows=None, stack=None, machine=None):
-    """(rules, gaps, number of hooks.secret_deny rules looked at) behind secret_deny_rules, secret_deny_gaps and deny_row."""
+    """(rules, gaps, number of hooks.secret_deny rules looked at, the `!` line of a path no rule can name or None) behind
+    secret_deny_rules, secret_deny_gaps and deny_row."""
     from plasma import hooks, sysutil
     win = sysutil.WINDOWS if windows is None else windows
     checkout = lib.ROOT if root is None else root
@@ -353,7 +358,7 @@ def _deny_plan(root=None, home=None, windows=None, stack=None, machine=None):
     for st in stack:
         paths.append(_drive_upper(st.replace("\\", "/").rstrip("/"), win) + "/config/secrets.json")
     globbed = []
-    secret_rules = hooks.secret_deny(checkout, windows=win, stack=stack, machine=machine)
+    secret_rules, unnamed = hooks._secret_deny_soft(checkout, win, stack=stack, machine=machine)
     for rule in secret_rules:
         if not (rule.startswith("Read(") and rule.endswith(")")):
             continue
@@ -379,7 +384,7 @@ def _deny_plan(root=None, home=None, windows=None, stack=None, machine=None):
         named = {p for p in paths if p.startswith(prefix) and "/" not in p[len(prefix):]}
         if not (body.count("*") == 1 and body.endswith("*") and not body.endswith("/*") and len(named) == 1):
             gaps.append(rule)
-    return ["read_file(%s)" % p for p in dict.fromkeys(paths)], gaps, len(secret_rules)
+    return ["read_file(%s)" % p for p in dict.fromkeys(paths)], gaps, len(secret_rules), unnamed
 
 
 def sync_deny(ctx):
@@ -396,7 +401,8 @@ def sync_deny(ctx):
         return "   ! agy deny -> %s: permissions.deny is not a list, left alone" % short
     deny = list(deny) if isinstance(deny, list) else []
 
-    rules = secret_deny_rules()
+    bad = []
+    rules = secret_deny_rules(errors=bad)
     now_claims = [owned.claim("item", ["permissions", "deny", r], r, "agy") for r in rules]
     prev_claims, _ = owned.previous(path, part="agy")
     stale_rules = {
@@ -412,7 +418,7 @@ def sync_deny(ctx):
     perms["deny"] = new_deny
     state = _put(ctx, path, dict(doc, permissions=perms), mode=0o600, backup=True)
     owned.record(path, now_claims, ctx.apply, part="agy")
-    return "   agy deny -> %s (%d rules, %s)" % (short, len(rules), state)
+    return "\n".join(["   agy deny -> %s (%d rules, %s)" % (short, len(rules), state)] + ["   " + e for e in bad])
 
 
 def drop_deny(ctx):
@@ -1168,7 +1174,7 @@ def deny_row():
     deny = perms.get("deny") if isinstance(perms, dict) else None
     if not isinstance(deny, list):
         return lib.Result("FAIL", "agy deny", "%s has no permissions.deny list" % short)
-    expected, gaps, checked = _deny_plan()
+    expected, gaps, checked, unnamed = _deny_plan()
     missing = [r for r in expected if r not in deny]
     if not checked:
         return lib.Result("FAIL", "agy deny", "hooks.secret_deny holds no rule, so nothing was checked for secret stores agy cannot render")
@@ -1180,6 +1186,9 @@ def deny_row():
             parts.append("%d secret_deny rule(s) agy cannot render (its deny has no globs), so these stores are open to it: %s; name "
                          "the file in secret_deny_rules() or take the glob off hooks.secret_deny" % (len(gaps), ", ".join(gaps)))
         return lib.Result("FAIL", "agy deny", "; ".join(parts))
+    if unnamed:  # some paths have no rule form: never a PASS
+        return lib.Result("WARN", "agy deny", "all %d native read_file deny rules present in %s, but %s"
+                          % (len(expected), short, unnamed.lstrip("! ")))
     return lib.Result("PASS", "agy deny", "all %d native read_file deny rules present in %s, checked %d secret_deny rule(s), none unrendered"
                       % (len(expected), short, checked))
 
