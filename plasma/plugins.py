@@ -268,7 +268,7 @@ def _permission_rules(name, rel):
     errs = permission_errors(doc, [])
     if errs:
         return None, "the permissions file %s: %s" % (rel, "; ".join(errs))
-    return [cross(r["rule"], lambda n: lib.portable(folder(n))) for r in doc["allow"]], None
+    return [r["rule"] for r in doc["allow"]], None  # <PLUGIN:other> stays for merge, which writes it in the home form
 
 
 def production_error(name, prof):
@@ -316,7 +316,7 @@ def merge(prof, names):  # noqa: C901
         if spec["allow"] or dirs:
             perms = dict(out.get("permissions") or {})
             if spec["allow"]:
-                perms["allow"] = _union(perms.get("allow", []), [r.replace(TOKEN, p) for r in spec["allow"] for p in roots])
+                perms["allow"] = _union(perms.get("allow", []), [cross(r, lambda n: home_form(folder(n))).replace(TOKEN, p) for r in spec["allow"] for p in roots])
             if dirs:
                 perms["additionalDirectories"] = _union(perms.get("additionalDirectories", []), [d.replace(TOKEN, here) for d in dirs])
             out["permissions"] = perms

@@ -443,10 +443,11 @@ if spec:
 # Red (seen, before the fix): the setup command was `python3 <ROOT>/plugins/design/setup.py demo` and the rule `Bash(python3 <ROOT>/plugins/design/tool.py:*)`,
 # a folder of the engine checkout that no plugin lives in any more.
 design = system_doc.home_form(plugins.folder("design"))
-# A rule names the folder as the agent types it, not the one behind a link (an `--edit` plugin). Red on the base: "FAIL <PLUGIN:design> in a
-# permission rule is design's machine folder, a link or not -- ['Bash(python3 .../design-real/tool.py:*)', ...]".
-os.makedirs(os.path.join(TOY, "design-real"))
-sandbox.link_dir(os.path.join(TOY, "design-real"), plugins.folder("design"))
+# A rule names the folder as the agent types it, not the one behind a link (an `--edit` plugin, a pin's unpacked folder), which lib.portable
+# follows when it lies under HOME. Red on the base: "FAIL <PLUGIN:design> in a permission rule is design's machine folder, a link or not --
+# ['Bash(rich-tool run:*)', 'Bash(python3 ~/design-real/tool.py:*)']".
+os.makedirs(os.path.join(HOME, "design-real"))
+sandbox.link_dir(os.path.join(HOME, "design-real"), plugins.folder("design"))
 spec = plugins.load("rich")[0]
 if spec:
     check("<PLUGIN:design> in a setup command is design's machine folder",
