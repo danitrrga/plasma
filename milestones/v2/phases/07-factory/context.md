@@ -36,6 +36,7 @@ Five real threads in Plasma end well: at least one with several issues together,
 - One factory for each project, on one machine, however many people work on it. Owner: "there should only be 1 factory per project". Rejected: one for each person or machine.
 - An update never touches the version that is running: the new one is installed beside it, a thread ends with the version it began with, and a version nobody uses is removed. Owner: "when it finishes it automatically switches and cleans everything". Rejected: the update waits for the threads.
 - A later part of this phase, after the first version works: pictures of before and after, the factory on a server with the bot, and several open pull requests in one thread. Until then a large thread opens the next one when the last is merged. Owner: "a future subphase of this phase should take care of those, they are important". Rejected: all in the first version.
+- Orca runs the agents first, but the daemon is not tied to it: every call to Orca is in one place, so that T3 Code or another can be added later. Whether that is possible, and what LangGraph could do, is a study of its own (an issue in Apex). Owner: "maybe we want to give support to T3code workers maybe and even like langgraph". Rejected: support for more than Orca in this phase.
 
 ## Assumptions
 - A technical choice is the owner's when it would be worth a decision record (hard to turn back, surprising, a real trade-off); smaller ones the factory decides, and says so in the pull request.
@@ -49,7 +50,7 @@ Five real threads in Plasma end well: at least one with several issues together,
 - What the factory writes on GitHub carries a hidden mark, as it writes with the owner's account; it reads only the owner's comments without that mark, and the text of an issue as it was when it got `factory`.
 - That only the owner's word adds `factory` is a rule for the agents, not something the factory can prove.
 - Two threads are compared once both have a plan and before they change code; the second waits only when they touch the same files, as waiting is avoided wherever it can be.
-- The agents live in Orca and the state of each thread on disk, so the daemon can start again between two steps, on a new version too, without touching a running agent. Apex already keeps each version in a folder of its own; Plasma has one folder, so its update waits for the running steps.
+- The agents run outside the daemon (in Orca first) and the state of each thread is on disk, so the daemon can start again between two steps, on a new version too, without touching a running agent. Apex already keeps each version in a folder of its own; Plasma has one folder, so its update waits for the running steps.
 - A thread may still meet the owner's own open work; that risk is accepted, and `catch-up` is there for it. Owner: "thats a risk we have to assume".
 - A pull request that no longer fits the default branch is brought up to date by its thread. The owner's comments there are taken together, some minutes after the last one.
 - What judges its own work is `.github/`, the tags, `.claude/apex.json` and `githooks/`. Everything else critical gives a pull request that the owner merges.
