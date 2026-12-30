@@ -20,8 +20,14 @@ The owner's words, in short:
 - The factory does not work on phases. It takes loose work the owner raises as an issue, small or large (an optimisation of the whole setup, "the time compiling code is way too big"). Work that needs documents and much planning stays a phase. Owner: "Not with phases though", "Doesn't need to be small". Rejected: the factory also builds planned phases; only small jobs.
 - The factory sizes the work itself: how many agents, how big each pull request, and how the work is split. Owner: "see how many agents are necessary, get the size of the PR, and just partition the work as it needs to be". Rejected: the person who raises the issue splits it.
 - A factory job leaves no document in the project: its record is the pull request, the commits and the issues. What the agents write while they plan goes in a temporary folder that is not kept. Owner: "the actual information lies inside [the] PR", "they can just use a temp directory". Rejected: a `factory/` folder in the milestone with a page for each job; a part of a heal; a database of its own.
+- The factory is an extension of Apex: the same tags, review gate and way of deciding as when the owner is present. Owner: "It's kind of like an extension of this", "enforce the same ideology between the factory and the normal mode". Rejected: rules of its own for the factory.
+- When the owner decides first: the factory builds alone what has one right result for the people who use the app. Where there is a choice they would notice, where something else gets worse, where the goal is not agreed or where it cannot be undone, the owner chooses. Neither the size nor the files decide this. How to judge it: would two good developers, each alone, give people the same thing? Owner: "Q7 is good", on the test, not as the wording of a rule. Rejected: ask when a job needs more than one pull request; a list of example cases.
+- Labels open the door: the factory touches no issue without `factory`. One more label says that one answer of the owner is missing, and another that the work is done with the owner in a discuss, so the factory never takes it. Their names are open (today `decision` is the first). Owner: "Q8. b but we can rename existing ones". Rejected: two labels; a label for each reason.
+- Agents suggest, the owner gives the go: only on the owner's word does an issue get `factory`, and that is a yes to what it says. The agent that files an issue shows its suggestion in the chat, in bold and in a small table about the issue. Owner: "we have to make it clear when the agent is suggesting this, bc i may skip it through the chat". Rejected: agents add `factory` themselves.
 
 ## Assumptions
+- The factory judges the issue again once it has read the code and planned, and stops with a question if it finds an open choice.
+- An issue with none of the three labels, judged by an agent, waits for the owner's go.
 
 ## Surfaces
 
