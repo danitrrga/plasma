@@ -26,6 +26,9 @@ The owner's words, in short:
 - Agents suggest, the owner gives the go: only on the owner's word does an issue get `factory`, and that is a yes to what it says. The agent that files an issue shows its suggestion in the chat, in bold and in a small table about the issue, with a column for the suggested labels. Owner: "we have to make it clear when the agent is suggesting this, bc i may skip it through the chat". Rejected: agents add `factory` themselves.
 - Issues go in one pull request when they share a cause or the same part of the code: it can be described in one sentence without "and also". One commit for each issue. A soft limit of about 500 changed lines or 20 files, and above it the work is split. Owner: "Q11. a." Rejected: group by the `area:` label.
 - Merging follows Apex's review gate (low, medium and high by themselves, critical by the owner), but the automatic merge starts switched off: the owner merges the factory's first pull requests and turns it on with one setting. Owner: "Q13. b." Rejected: automatic from the first day.
+- It starts soon after the label: it looks every few minutes and waits about 10 minutes after the last label, so issues sent together can be grouped. Owner: "Q14. a." Rejected: at a set time; only on "start".
+- Two jobs at the same time, as a number in the settings, and never two that touch the same code. Owner: "Q15. b." Rejected: one; as many as it needs.
+- Each job is one chat in Orca with a workspace of its own, which the owner can open and steer; its questions also go on the issue. A web page like Marshal's comes later and must stay easy to add. Owner: "a for now but dont discard that i build c in the future". Rejected for now: the page; only GitHub.
 
 ## Assumptions
 - It runs on the owner's PC first, so it stops when the PC sleeps.
