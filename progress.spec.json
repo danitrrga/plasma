@@ -1,6 +1,6 @@
 {
  "title": "Plasma + Apex · where we stand and where we go",
- "sub": "2026-12-30, 01:05",
+ "sub": "2026-12-30, 01:20",
  "legend": {
   "done": "done",
   "doing": "in work",
@@ -77,7 +77,7 @@
      "id": "c2"
     },
     {
-     "t": "The memory leak is gone: a\nprogram start leaves\nnothing behind",
+     "t": "The memory leak is gone.\nThe PC is restarted",
      "at": [
       524,
       80
@@ -86,7 +86,7 @@
      "fs": 13
     },
     {
-     "t": "Restart",
+     "t": "Proof in real use",
      "at": [
       786,
       0
@@ -95,11 +95,11 @@
      "w": 205,
      "h": 66,
      "fs": 15,
-     "shape": "ellipse",
+     "shape": "rect",
      "id": "c3"
     },
     {
-     "t": "20 GB of memory free\nafterwards",
+     "t": "Closed by your word: Plasma\nand Apex were built with\nApex",
      "at": [
       786,
       80
@@ -130,7 +130,7 @@
      "fs": 13
     },
     {
-     "t": "04 Proof in\nreal use",
+     "t": "07 The factory",
      "at": [
       1310,
       0
@@ -143,7 +143,7 @@
      "id": "c5"
     },
     {
-     "t": "NEXT. One phase of a real\nproject. You choose which\none",
+     "t": "NEXT, in TypeScript. It\nstarts with your discuss.\nEverything for it is\nprepared",
      "at": [
       1310,
       80
@@ -174,8 +174,8 @@
      "fs": 20
     },
     {
-     "id": "proof",
-     "t": "Proof in real use",
+     "id": "factory",
+     "t": "The factory",
      "role": "decision",
      "parent": "root",
      "side": "right",
@@ -184,25 +184,59 @@
      "fs": 17
     },
     {
-     "id": "proof0",
-     "t": "One phase of a real project, start\nto end (04)",
+     "id": "factory0",
+     "t": "Your discuss: what it does alone,\nwhat waits for you (07)",
+     "role": "decision",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "factory1",
+     "t": "A small first version in\nTypeScript",
      "role": "todo",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "factory2",
+     "t": "It uses Apex as it is, by its\ncommands",
+     "role": "todo",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "factory3",
+     "t": "Later: a weekly look at what to\nimprove (08)",
+     "role": "tertiary",
+     "parent": "factory",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "proof",
+     "t": "Proof in real use",
+     "role": "done",
+     "parent": "root",
+     "side": "left",
+     "w": 210,
+     "h": 56,
+     "fs": 17
+    },
+    {
+     "id": "proof0",
+     "t": "176 runs of Apex on Plasma since 8\nDecember",
+     "role": "done",
      "parent": "proof",
      "w": 275,
      "fs": 13
     },
     {
      "id": "proof1",
-     "t": "Measure cost, your time and faults",
-     "role": "todo",
-     "parent": "proof",
-     "w": 275,
-     "fs": 13
-    },
-    {
-     "id": "proof2",
-     "t": "What breaks goes into a repair",
-     "role": "todo",
+     "t": "Finished without help: 44 % before\n20 December, 85 % since",
+     "role": "done",
      "parent": "proof",
      "w": 275,
      "fs": 13
@@ -392,40 +426,6 @@
      "parent": "every",
      "w": 275,
      "fs": 13
-    },
-    {
-     "id": "factory",
-     "t": "The factory",
-     "role": "tertiary",
-     "parent": "root",
-     "side": "left",
-     "w": 210,
-     "h": 56,
-     "fs": 17
-    },
-    {
-     "id": "factory0",
-     "t": "Work without anybody watching (07)",
-     "role": "tertiary",
-     "parent": "factory",
-     "w": 275,
-     "fs": 13
-    },
-    {
-     "id": "factory1",
-     "t": "It starts only after the proof",
-     "role": "tertiary",
-     "parent": "factory",
-     "w": 275,
-     "fs": 13
-    },
-    {
-     "id": "factory2",
-     "t": "A weekly look at what to improve\n(08)",
-     "role": "tertiary",
-     "parent": "factory",
-     "w": 275,
-     "fs": 13
     }
    ]
   },
@@ -436,7 +436,7 @@
    "sub": "my proposal. The order is yours",
    "nodes": [
     {
-     "t": "1  Proof",
+     "t": "1  The factory: discuss",
      "at": [
       0,
       0
@@ -448,7 +448,7 @@
      "id": "o0"
     },
     {
-     "t": "It shows with a real project what is really\nmissing. Every other choice gets easier after it",
+     "t": "You say what it should do. Then the plan, then\nthe first small version",
      "at": [
       280,
       6
@@ -457,7 +457,7 @@
      "fs": 13
     },
     {
-     "t": "2  Speed",
+     "t": "2  Runs that do not break",
      "at": [
       0,
       74
@@ -469,7 +469,7 @@
      "id": "o1"
     },
     {
-     "t": "Agents wait for these programs all day. No new\nlanguage is needed for it",
+     "t": "Beside it: nobody is there to help a run in the\nfactory (apex 132, 117, 118)",
      "at": [
       280,
       80
@@ -478,7 +478,7 @@
      "fs": 13
     },
     {
-     "t": "3  Runs that do not break",
+     "t": "3  Speed",
      "at": [
       0,
       148
@@ -490,7 +490,7 @@
      "id": "o2"
     },
     {
-     "t": "Each broken run costs an hour and tokens",
+     "t": "What agents wait for all day. Small and by the\nway",
      "at": [
       280,
       154
@@ -511,31 +511,10 @@
      "id": "o3"
     },
     {
-     "t": "Easier to decide once the proof shows what you\nreally use",
+     "t": "The ideas from the clean-up, together",
      "at": [
       280,
       228
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "5  The factory",
-     "at": [
-      0,
-      296
-     ],
-     "role": "tertiary",
-     "w": 250,
-     "h": 48,
-     "fs": 15,
-     "id": "o4"
-    },
-    {
-     "t": "Runs alone, so everything below it has to hold\nfirst",
-     "at": [
-      280,
-      302
      ],
      "shape": "text",
      "fs": 13
@@ -550,7 +529,7 @@
    "sub": "nothing of it is urgent",
    "nodes": [
     {
-     "t": "Which real project for the\nproof?",
+     "t": "The discuss about the factory",
      "at": [
       0,
       0
@@ -561,7 +540,7 @@
      "fs": 14
     },
     {
-     "t": "the next big step starts with this\nanswer",
+     "t": "in a fresh chat, whenever you like. The\nquestions are prepared",
      "at": [
       305,
       8
@@ -967,10 +946,6 @@
   [
    "o2",
    "o3"
-  ],
-  [
-   "o3",
-   "o4"
   ]
  ]
 }

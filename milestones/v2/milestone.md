@@ -12,7 +12,8 @@ executed on its own, every piece reviewed, and iterated on his review until his 
 In: 01 documents and agent context, 02 simplifying the commands, 03 UI walk on Orca, 04 proof in real use (what it finds is repaired in
 a heal), 06 identity (fwx's look in Orca, after fwx works).
 
-Out, paused with their research only, until fwx proves itself: 07 factory, 08 weekly improvement, 09 teams.
+Out, paused with their research only, until fwx proves itself: 07 factory, 08 weekly improvement, 09 teams. (2026-12-30: 04 is closed
+and 07 is next, see the end of this file.)
 
 Reopened by the owner on 2026-12-02, before fwx's first real session: 10 Windows and macOS for forge and fwx ("i dont want wsl now and not fwx only"), and 11 the features 10 leaves Linux-only.
 
@@ -25,3 +26,4 @@ The folder numbers no longer give the order. Agreed: 09 teams → 14 one-package
 2026-12-16: phase 14 is one phase with parts (owner: "i think 1 phase makes sense, with subphases"). Proof with Project-T's team (04) is not a requisite now: the team moves once the product is finished for its public launch. Owner: "we dont need team proof now. That should not be a requisite right now [...] Ill move the entire team once we have fully finished improving the product for final public launch."
 2026-12-19: after phase 14 closes, 20 (GitHub issues instead of Linear) comes first, then a docs phase (forge's and fwx's doc bases, diagrams and media, each project on its own; research in `.apex/research/docs-audit.md` and `.apex/research/architecture/`), so the docs describe GitHub issues from the start. Owner: "no, 1" (to "Phase 20 first, then the docs phase").
 2026-12-29: phase 05 is cancelled; what phase 04 finds is repaired in a heal, so the orders above go from 04 to 02. Owner: "no need for it, we already have heals".
+2026-12-30: 04 is closed at the owner's word (Plasma and Apex were built with Apex), so the factory's pause is over: 07 is next, written in TypeScript. Nothing is started, only prepared (`phases/07-factory/research/start-here.md`); its discuss comes first.
