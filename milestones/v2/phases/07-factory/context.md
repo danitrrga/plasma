@@ -29,8 +29,13 @@ The owner's words, in short:
 - It starts soon after the label: it looks every few minutes and waits about 10 minutes after the last label, so issues sent together can be grouped. Owner: "Q14. a." Rejected: at a set time; only on "start".
 - Two jobs at the same time, as a number in the settings, and never two that touch the same code. Owner: "Q15. b." Rejected: one; as many as it needs.
 - Each job is one chat in Orca with a workspace of its own, which the owner can open and steer; its questions also go on the issue. A web page like Marshal's comes later and must stay easy to add. Owner: "a for now but dont discard that i build c in the future". Rejected for now: the page; only GitHub.
+- It keeps a reserve of the owner's Claude limits: below it, no new job starts. Owner: "Q17. c." Rejected: stop while 5 of its pull requests wait; a number of jobs a day.
+- It works on Plasma first; other projects are added with a setting. Owner: "Q18. a." Rejected: Plasma and Apex; any project turned on.
+- Its code is a part of Apex, in a folder of its own, and it uses Apex through its commands. Owner: "its part of apex". Rejected: a repository of its own.
 
 ## Assumptions
+- Each job keeps a list of what happened, in order and outside the project's folders, in the form Marshal Factory uses, so that a page can be built on it later.
+- A job that gets stuck stops after Apex's usual fix rounds, keeps its work and says on the issue what it tried.
 - It runs on the owner's PC first, so it stops when the PC sleeps.
 - A technical choice is the owner's when it would be worth a decision record (hard to turn back, surprising, a real trade-off); smaller ones the factory decides, and says so in the pull request.
 - The factory judges the issue again once it has read the code and planned, and stops with a question if it finds an open choice.
