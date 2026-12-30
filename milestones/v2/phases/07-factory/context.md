@@ -1,6 +1,6 @@
 # Context: 07-factory
 
-**Status: the discuss is open since 2026-12-30.** Prepared for it: `research/start-here.md`.
+**Status: every question of the discuss is answered (2026-12-30); it waits for the owner's `premortem`.** `research/start-here.md` was written before the decisions.
 
 ## Intent
 The owner's words, in short:
@@ -26,13 +26,16 @@ Five real threads in Plasma end well: at least one with several issues together,
 - Agents suggest, the owner gives the go: only on their word does an issue get `factory`, and that is a yes to what it says. The agent that files an issue shows it in the chat in bold and in a small table: the issue, what it is, its labels with the suggested ones, and why. Owner: "i may skip it through the chat". Rejected: agents add `factory` themselves.
 - The goal of large work is measurable and agreed with the owner before it starts, not written by the agent alone; the same for the discuss of Apex. Owner: "this should be discussed with the user in discussion (a change for our general setup aswell)". Rejected: the agent sets the measure; it stops when it finds nothing more.
 - A daemon in TypeScript stays on and controls every step: it decides which step comes next, and the agent decides how to do it. A command such as `apex wave run` only asks the daemon, so no run opens a terminal tab in a workspace. Normal Apex moves to it in the next phase, right after the factory works. Owner: "apex wave run is just a command that triggers a command that is runned by that daemon", "Q34. a." Rejected: a small program with a lead agent that drives each thread; Orca's automations; moving normal Apex in this phase.
-- The part of Apex that builds is written again in TypeScript inside the daemon, only as far as threads need it; the rules Python already learned about Orca and Windows are carried over with their tests. The small commands that answer one question (tags, plan, review record) stay in Python for now. Normal Apex keeps the Python loop until it moves, and then that loop is deleted. Owner: "b if its better overall", "we will rewrite to typescript in the future 90% sure". Rejected: the daemon runs `apex wave run` as it is, which needs a phase folder and would be thrown away.
-- Each thread has one chat and one workspace of its own in Orca, like a phase or a heal, and the owner can open and steer it. The plan is checked by a second agent as the pre-mortem is, by size. Owner: "shouldnt it be the same way our agents work in apex?" Rejected: a container for each. A web page like Marshal's comes later and must stay easy to add: "dont discard that i build c in the future".
+- One build loop for everything, written in TypeScript inside the daemon: it takes a plan from a temporary folder (a thread) or from a phase folder. The rules Python already learned about Orca and Windows are carried over with their tests; the small commands that answer one question (tags, plan, review record) stay in Python for now. Normal Apex keeps the Python loop until it moves, and then that loop is deleted. Owner: "having a unified build loop would be better right?", "we will rewrite to typescript in the future 90% sure". Rejected: the daemon runs `apex wave run` as it is, which needs a phase folder and would be thrown away.
+- Each thread has one chat and one workspace of its own in Orca, like a phase or a heal, and the owner can open it. Writing in the chat, or to the bot that looks after the factory, steers the thread; taking `factory` off stops it with its work kept; one switch stops everything at once. The plan is checked by a second agent as the pre-mortem is, by size. Owner: "shouldnt it be the same way our agents work in apex?" Rejected: a container for each. A web page like Marshal's comes later and must stay easy to add: "dont discard that i build c in the future".
 - It must also run on servers (rented or the owner's own) with nobody at the screen. An Orca bot may take care of it there: the factory gives what a bot needs to follow it. Owner: "its important that we treat this like that". Rejected: a GitHub account of its own; a chat app.
-- It starts soon after the label: it looks every few minutes and waits about 10 minutes after the last label, to group. Two threads at once, as a setting, never two on the same code; one that waits for the owner gives its place away. A switch turns it on, and it comes back with the machine. A reserve of the Claude limits stays for the owner: with less than 30% left of the week or of the 5 hours no new thread starts, and the running ones finish; a setting. Owner: "Q14. a. Q15. b.", "Q17. c." Rejected: a set time; as many as it needs; a number a day.
+- It starts soon after the label: it looks every few minutes and waits about 10 minutes after the last label, to group. Two threads at once, as a setting, never two on the same code; one that waits for the owner gives its place away. A switch turns it on, and it comes back with the machine. A reserve of the Claude limits stays for the owner: with less than 30% left of the week or of the 5 hours no new thread starts, and the running ones finish their pull request and wait; a setting. Owner: "Q14. a. Q15. b.", "Q17. c." Rejected: a set time; as many as it needs; a number a day.
 - Merging follows the review gate, but the automatic merge starts switched off: the owner merges the first pull requests and turns it on with one setting. It never changes what judges its own work (the checks, the gate, the tags). Owner: "Q13. b.", "Q23. a." Rejected: automatic from the first day; nothing critical at all.
 - What one sees: it repairs what is clearly broken, with pictures of before and after in the pull request; taste is `needs-steering`. Owner: "Q25. a." Rejected: everything visible stays with the owner.
 - Plasma first, other projects with a setting. Its 24 open issues are left as they are for now. Owner: "not now, lets leave them like this". Rejected: Plasma and Apex; one pass over the open issues.
+- One factory for each project, on one machine, however many people work on it. Owner: "there should only be 1 factory per project". Rejected: one for each person or machine.
+- An update never touches the version that is running: the new one is installed beside it, a thread ends with the version it began with, and a version nobody uses is removed. Owner: "when it finishes it automatically switches and cleans everything". Rejected: the update waits for the threads.
+- A later part of this phase, after the first version works: pictures of before and after, the factory on a server with the bot, and several open pull requests in one thread. Until then a large thread opens the next one when the last is merged. Owner: "a future subphase of this phase should take care of those, they are important". Rejected: all in the first version.
 
 ## Assumptions
 - A technical choice is the owner's when it would be worth a decision record (hard to turn back, surprising, a real trade-off); smaller ones the factory decides, and says so in the pull request.
@@ -45,19 +48,22 @@ Five real threads in Plasma end well: at least one with several issues together,
 - In a group, an issue that turns out to need the owner leaves the group, and the others go on.
 - What the factory writes on GitHub carries a hidden mark, as it writes with the owner's account; it reads only the owner's comments without that mark, and the text of an issue as it was when it got `factory`.
 - That only the owner's word adds `factory` is a rule for the agents, not something the factory can prove.
-- Two threads are compared once both have a plan and before they change code; the second waits when they touch the same files. The same with the files of a phase that is being built.
-- One machine runs the factory for a project, not two. An update of Plasma or Apex waits for the running threads, as it waits for runs today.
+- Two threads are compared once both have a plan and before they change code; the second waits only when they touch the same files, as waiting is avoided wherever it can be.
+- The agents live in Orca and the state of each thread on disk, so the daemon can start again between two steps, on a new version too, without touching a running agent. Apex already keeps each version in a folder of its own; Plasma has one folder, so its update waits for the running steps.
+- A thread may still meet the owner's own open work; that risk is accepted, and `catch-up` is there for it. Owner: "thats a risk we have to assume".
 - A pull request that no longer fits the default branch is brought up to date by its thread. The owner's comments there are taken together, some minutes after the last one.
 - What judges its own work is `.github/`, the tags, `.claude/apex.json` and `githooks/`. Everything else critical gives a pull request that the owner merges.
 - A question of a worker reaches the owner at once, not when its time is over.
 - What is left of the Claude limits is read from Orca: `orca account list --json` gives the used share of the 5 hours and of the week (seen on 2026-12-30).
-- The order is severity first, then the oldest issue. A large thread may have several pull requests open at once when they do not touch the same code.
+- The order is severity first, then the oldest issue.
 - The strongest model leads and plans, a faster one builds, and the reviews follow the tags, as in Apex.
 - A comment of the owner on the pull request, or a message in the thread's chat, wakes it. A merge closes its issues and removes its workspace and temporary files.
 
 ## Surfaces
+- `security`: it runs with nobody watching, with the owner's GitHub account, on issues of a public repository.
 
 ## Approved UI
+none: no screen in the first version: "a for now but dont discard that i build c in the future". The table that shows a filed issue was approved in the chat (its columns are in the Decisions).
 
 ## Research
 The files of `research/`. `how-developers-group-pull-requests.md`: what belongs in one pull request, and how big it may be.
