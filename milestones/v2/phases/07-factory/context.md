@@ -40,6 +40,10 @@ The owner's words, in short:
 - A technical choice is the owner's when it would be worth a decision record (hard to turn back, surprising, a real trade-off); smaller ones the factory decides, and says so in the pull request.
 - The factory judges the issue again once it has read the code and planned, and stops with a question if it finds an open choice.
 - An issue with none of the three labels, judged by an agent, waits for the owner's go.
+- What is left of the Claude limits is read from Orca: `orca account list --json` gives the used share of the 5 hours and of the week (seen on 2026-12-30).
+- The order is severity first, then the oldest issue. A large job may have several pull requests open at once when they do not touch the same code.
+- The strongest model leads and plans, a faster one builds, and the reviews follow the tags, as in Apex.
+- A comment of the owner on the pull request, or a message in the job's chat, wakes the job. A merge closes its issues and removes its workspace and temporary files. A pull request closed without a merge ends the job, and its issues stay open.
 
 ## Surfaces
 
