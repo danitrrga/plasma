@@ -1,6 +1,6 @@
 {
  "title": "Plasma + Apex · where we stand and where we go",
- "sub": "2026-12-29, 23:10",
+ "sub": "2026-12-30, 01:05",
  "legend": {
   "done": "done",
   "doing": "in work",
@@ -16,8 +16,8 @@
    "id": "now",
    "bare": true,
    "br": true,
-   "t": "1 · Now, and the steps right after it",
-   "sub": "the clean-up ends tonight: only real faults were still repaired, everything else is written down for later",
+   "t": "1 · What got done tonight, and what comes next",
+   "sub": "all agents have stopped, everything is saved and installed",
    "nodes": [
     {
      "t": "Clean-up of Plasma\nand Apex",
@@ -25,7 +25,7 @@
       0,
       0
      ],
-     "role": "doing",
+     "role": "done",
      "w": 205,
      "h": 66,
      "fs": 15,
@@ -33,7 +33,7 @@
      "id": "c0"
     },
     {
-     "t": "23 changes in Plasma for\nit. The last one of Apex is\nin repair",
+     "t": "23 changes in Plasma, 36 in\nApex. Both reports are\nonline",
      "at": [
       0,
       80
@@ -42,12 +42,12 @@
      "fs": 13
     },
     {
-     "t": "One last install",
+     "t": "Everything installed",
      "at": [
       262,
       0
      ],
-     "role": "doing",
+     "role": "done",
      "w": 205,
      "h": 66,
      "fs": 15,
@@ -55,7 +55,7 @@
      "id": "c1"
     },
     {
-     "t": "It waits for that last\nchange",
+     "t": "All of it runs on this PC",
      "at": [
       262,
       80
@@ -69,7 +69,7 @@
       524,
       0
      ],
-     "role": "doing",
+     "role": "done",
      "w": 205,
      "h": 66,
      "fs": 15,
@@ -77,7 +77,7 @@
      "id": "c2"
     },
     {
-     "t": "An agent prepares it. You\nconfirm it on the PC",
+     "t": "The memory leak is gone: a\nprogram start leaves\nnothing behind",
      "at": [
       524,
       80
@@ -91,7 +91,7 @@
       786,
       0
      ],
-     "role": "decision",
+     "role": "done",
      "w": 205,
      "h": 66,
      "fs": 15,
@@ -99,7 +99,7 @@
      "id": "c3"
     },
     {
-     "t": "Your click. Frees 7 GB of\nmemory",
+     "t": "20 GB of memory free\nafterwards",
      "at": [
       786,
       80
@@ -113,7 +113,7 @@
       1048,
       0
      ],
-     "role": "todo",
+     "role": "done",
      "w": 205,
      "h": 66,
      "fs": 15,
@@ -121,7 +121,7 @@
      "id": "c4"
     },
     {
-     "t": "By itself, 20 minutes: can\na new user install Plasma?",
+     "t": "A new user installs Plasma\nin 100 seconds. One fault:\napex is not found in a\nterminal",
      "at": [
       1048,
       80
@@ -135,7 +135,7 @@
       1310,
       0
      ],
-     "role": "todo",
+     "role": "decision",
      "w": 205,
      "h": 66,
      "fs": 15,
@@ -143,7 +143,7 @@
      "id": "c5"
     },
     {
-     "t": "The next real step: one\nphase of a real project",
+     "t": "NEXT. One phase of a real\nproject. You choose which\none",
      "at": [
       1310,
       80
@@ -210,7 +210,7 @@
     {
      "id": "speed",
      "t": "Speed",
-     "role": "doing",
+     "role": "todo",
      "parent": "root",
      "side": "right",
      "w": 210,
@@ -219,15 +219,15 @@
     },
     {
      "id": "speed0",
-     "t": "Which parts pay off in TypeScript?\nBeing studied",
-     "role": "doing",
+     "t": "TypeScript: studied, it does not\npay off now. Timed again on 6\nJanuary",
+     "role": "done",
      "parent": "speed",
      "w": 275,
      "fs": 13
     },
     {
      "id": "speed1",
-     "t": "Start fewer programs: each one\ncosts time and memory",
+     "t": "Health check side by side: 22 s to\nabout 11 (plasma 646)",
      "role": "todo",
      "parent": "speed",
      "w": 275,
@@ -235,7 +235,7 @@
     },
     {
      "id": "speed2",
-     "t": "Checks that run at every step of\nan agent",
+     "t": "Start fewer programs: each one\ncosts time",
      "role": "todo",
      "parent": "speed",
      "w": 275,
@@ -244,7 +244,7 @@
     {
      "id": "runs",
      "t": "Runs that do not break",
-     "role": "doing",
+     "role": "todo",
      "parent": "root",
      "side": "right",
      "w": 210,
@@ -253,8 +253,8 @@
     },
     {
      "id": "runs0",
-     "t": "A lost connection no longer ends a\nreview. In repair",
-     "role": "doing",
+     "t": "A short network drop and a dead\nagent no longer cost a run",
+     "role": "done",
      "parent": "runs",
      "w": 275,
      "fs": 13
@@ -346,7 +346,7 @@
     {
      "id": "every",
      "t": "On every computer",
-     "role": "doing",
+     "role": "todo",
      "parent": "root",
      "side": "left",
      "w": 210,
@@ -355,22 +355,30 @@
     },
     {
      "id": "every0",
-     "t": "This PC: up to date after tonight",
-     "role": "doing",
+     "t": "This PC: all is installed",
+     "role": "done",
      "parent": "every",
      "w": 275,
      "fs": 13
     },
     {
      "id": "every1",
-     "t": "A clean Windows: the test is ready",
-     "role": "doing",
+     "t": "A clean Windows: tested, it works",
+     "role": "done",
      "parent": "every",
      "w": 275,
      "fs": 13
     },
     {
      "id": "every2",
+     "t": "Typing apex in a terminal, for new\nusers (plasma 645)",
+     "role": "todo",
+     "parent": "every",
+     "w": 275,
+     "fs": 13
+    },
+    {
+     "id": "every3",
      "t": "Your Linux PC: when you have it",
      "role": "decision",
      "parent": "every",
@@ -378,7 +386,7 @@
      "fs": 13
     },
     {
-     "id": "every3",
+     "id": "every4",
      "t": "What works only on Linux today\n(11)",
      "role": "todo",
      "parent": "every",
@@ -454,14 +462,14 @@
       0,
       74
      ],
-     "role": "doing",
+     "role": "todo",
      "w": 250,
      "h": 48,
      "fs": 15,
      "id": "o1"
     },
     {
-     "t": "Agents wait for these programs all day. We move\nonly the parts that pay off",
+     "t": "Agents wait for these programs all day. No new\nlanguage is needed for it",
      "at": [
       280,
       80
@@ -475,7 +483,7 @@
       0,
       148
      ],
-     "role": "doing",
+     "role": "todo",
      "w": 250,
      "h": 48,
      "fs": 15,
@@ -539,10 +547,10 @@
    "id": "you",
    "role": "decision",
    "t": "4 · Yours to decide",
-   "sub": "only the first one is for today",
+   "sub": "nothing of it is urgent",
    "nodes": [
     {
-     "t": "The word \"restart\"",
+     "t": "Which real project for the\nproof?",
      "at": [
       0,
       0
@@ -553,7 +561,7 @@
      "fs": 14
     },
     {
-     "t": "when I write that all agents have\nstopped",
+     "t": "the next big step starts with this\nanswer",
      "at": [
       305,
       8
@@ -562,7 +570,7 @@
      "fs": 13
     },
     {
-     "t": "Which real project for the\nproof?",
+     "t": "The ideas from the clean-up",
      "at": [
       0,
       74
@@ -573,7 +581,7 @@
      "fs": 14
     },
     {
-     "t": "no hurry. It decides what we learn",
+     "t": "about 35: what to take out or join.\nThree short questions first",
      "at": [
       305,
       82
@@ -582,7 +590,7 @@
      "fs": 13
     },
     {
-     "t": "Which parts go to TypeScript?",
+     "t": "The Linux PC",
      "at": [
       0,
       148
@@ -593,50 +601,10 @@
      "fs": 14
     },
     {
-     "t": "after the study. One page, yes or no",
-     "at": [
-      305,
-      156
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "The ideas from the clean-up",
-     "at": [
-      0,
-      222
-     ],
-     "role": "decision",
-     "w": 280,
-     "h": 48,
-     "fs": 14
-    },
-    {
-     "t": "together, some other day. Three short\nquestions first",
-     "at": [
-      305,
-      230
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "The Linux PC",
-     "at": [
-      0,
-      296
-     ],
-     "role": "decision",
-     "w": 280,
-     "h": 48,
-     "fs": 14
-    },
-    {
      "t": "when you have it with you",
      "at": [
       305,
-      304
+      156
      ],
      "shape": "text",
      "fs": 13
@@ -648,7 +616,7 @@
    "id": "fast",
    "br": true,
    "t": "5 · What got faster",
-   "sub": "before (dashed) and now, measured on 28 and 29 December",
+   "sub": "before (dashed) and now, measured between 28 and 30 December",
    "wrap": 44,
    "nodes": [
     {
@@ -672,13 +640,13 @@
      "fs": 13
     },
     {
-     "t": "2.8 s",
+     "t": "3.6 s",
      "at": [
       225,
       42
      ],
      "role": "done",
-     "w": 120.0,
+     "w": 154.28571428571428,
      "h": 26,
      "fs": 13
     },
@@ -810,11 +778,11 @@
   },
   {
    "id": "fin",
-   "t": "6 · Finished in these two days",
+   "t": "6 · Finished since 28 December",
    "sub": "the points you notice",
    "nodes": [
     {
-     "t": "68 changes in two days",
+     "t": "69 changes in two days",
      "at": [
       0,
       0
@@ -825,7 +793,7 @@
      "fs": 14
     },
     {
-     "t": "32 in Plasma, 36 in Apex. The code is about\nas long as before, but more correct and\nfaster",
+     "t": "32 in Plasma, 37 in Apex. The code is about\nas long as before, but more correct and\nfaster",
      "at": [
       292,
       5
@@ -894,20 +862,40 @@
      "fs": 13
     },
     {
+     "t": "The memory of this PC stays\nfree",
+     "at": [
+      0,
+      264
+     ],
+     "role": "done",
+     "w": 270,
+     "h": 46,
+     "fs": 14
+    },
+    {
+     "t": "before, about 6 GB a day were lost to the\nold graphics driver",
+     "at": [
+      292,
+      269
+     ],
+     "shape": "text",
+     "fs": 13
+    },
+    {
      "t": "What still goes wrong",
      "at": [
       0,
-      272
+      338
      ],
      "shape": "text",
      "fs": 17,
      "role": "primary"
     },
     {
-     "t": "The memory of this PC fills up",
+     "t": "A cut run counts the lost\nhours",
      "at": [
       0,
-      306
+      372
      ],
      "role": "warning",
      "w": 270,
@@ -915,10 +903,10 @@
      "fs": 14
     },
     {
-     "t": "found: the AMD graphics driver keeps a\nlittle at every program start, about 6 GB a\nday",
+     "t": "after five hours without internet both\nbuilders were stopped (apex 132)",
      "at": [
       292,
-      312
+      378
      ],
      "shape": "text",
      "fs": 13
@@ -927,7 +915,7 @@
      "t": "Two things agents cannot save\nfrom their own copy",
      "at": [
       0,
-      378
+      444
      ],
      "role": "warning",
      "w": 270,
@@ -938,7 +926,7 @@
      "t": "notes for Claude and pages for the chat\n(plasma 644)",
      "at": [
       292,
-      384
+      450
      ],
      "shape": "text",
      "fs": 13
