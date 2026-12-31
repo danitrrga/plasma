@@ -230,7 +230,7 @@ All files of the daemon are in `~/.apex-daemon/`, outside every project: `reques
 - *Throwaway repositories.* The live scripts make one private repository in the owner's account and delete it. When the login may no longer delete, they keep one, empty it and use it again.
 - *Default numbers:* at most 20 agents for a thread, and remarks wake a thread at most 3 times before it asks.
 
-**What it costs.** A rough estimate, at the price list of the models. On 2026-12-31 the work of the week on the owner's PC came to about 1,685 USD while Orca showed 63% of the Claude week used, so 1% is about 27 USD. The 18 parts and phases with a cost record took 6 to 74 USD for one small task (half of them under 15) and 7 to 13 USD for each task of the two with five or six. The tasks here are larger, so 12 USD is taken as low and 30 to 40 as high.
+**What it costs.** A rough estimate, at the price list of the models. On 2026-12-31 the work of the week on the owner's PC came to about 1,685 USD while Orca showed 63% of the Claude week used, so 1% is about 27 USD. The 18 parts and phases with a cost record took 6 to 74 USD for one small task (half of them under 15) and 6 to 13 USD for each task of the two with five or six. The tasks here are larger, so 12 USD is taken as low and 30 to 40 as high.
 
 | Part | Tasks | Share of a Claude week | Days of work |
 |---|---|---|---|

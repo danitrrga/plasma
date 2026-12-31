@@ -159,6 +159,7 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 - `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
 - `src/live/github-answers.ts` makes each call on such a repository, with one small workflow as its check, and saves the answers. Names, numbers of accounts and addresses are replaced by neutral ones before the file is written, and `plasma lint` must pass on it.
 - `toys/github.ts` answers with that file. A call that is not in it fails the test, so no answer is guessed.
+- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. The check is one real agent in the live script, for each harness that takes a seat; one for which it does not hold gets the changes as files and takes no seat that runs commands. For a phase nothing changes.
 
 Done when the test passes, and the answers were recorded once from the real GitHub with the repository gone after it.
 
