@@ -9,3 +9,4 @@ date	kind	sha	detail	rc
 2026-12-31T05:54:31Z	evidence	d010d63e2f569b7af37c6224d983a4db5595421d	{"sha": "d010d63e2f569b7af37c6224d983a4db5595421d", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52911358674", "rc": 0}], "rc": 0}	0
 2026-12-31T05:55:01Z	stage	b5941113ca19b31abc1774f8fc0b6c34b7295e45	reviewing part 1; 16 findings repaired, green on three systems at d010d63e, Gemini: ready to build 07.3 on; the whole run of the planted faults waits for mains power	
 2026-12-31T05:55:02Z	stage	b5941113ca19b31abc1774f8fc0b6c34b7295e45	phase-review part 1; 16 findings repaired, green on three systems at d010d63e, Gemini: ready to build 07.3 on; the whole run of the planted faults waits for mains power	
+2026-12-31T13:46:29Z	stage	52d29792e88ce9954c5033071d39a594ed963e3c	executing part 1 correction: the built patterns of globs are kept (H1), so that apex tags judge answers for a large repository in time	
