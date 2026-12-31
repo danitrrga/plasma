@@ -19,8 +19,10 @@ call: `Review gate` (and `All checks` where a check run of that name reported on
 only from the GitHub Actions app (one already required with no source is bound in place, one bound to another app is the owner's choice). A
 second run finds nothing to change.
 
+The catalogue is judged by the provider's own code: by its `judge` command when its manifest has one (`apex tags judge`, whose form is in
+Apex's guide), else by importing its Python.
+
 `plan` reads only; its steps write. `gh` is a callable `(method, path, body=None) -> parsed JSON`, raising GhError."""
-import ast
 import base64
 import importlib
 import importlib.util
@@ -29,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 from urllib.parse import quote
 
@@ -127,43 +130,13 @@ def slug_of(path):
     return "%s/%s" % m.groups() if m else None
 
 
-def gate_files(home, gate):
-    """What the gate runs, relative to the plugin folder `home` whose `gate` section is `gate`: its workflow, its script, the default
-    catalogue, and the modules under the library folder that the script imports, transitively (a package's __init__ with each
-    package on the way to a module)."""
-    lib_dir = os.path.join(home, *gate["lib"].split("/"))
-    seen, todo = {gate["script"]}, [gate["script"]]
-    while todo:
-        rel = todo.pop()
-        with open(os.path.join(home, *rel.split("/")), encoding="utf-8") as f:
-            tree = ast.parse(f.read(), filename=rel)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                names = [node.module] + [node.module + "." + a.name for a in node.names]
-            else:
-                continue
-            for name in names:
-                parts = name.split(".")
-                for i in range(1, len(parts) + 1):
-                    base = os.path.join(lib_dir, *parts[:i])
-                    for cand in (base + ".py", os.path.join(base, "__init__.py")):
-                        found = os.path.relpath(cand, home).replace(os.sep, "/")
-                        if os.path.isfile(cand) and found not in seen:
-                            seen.add(found)
-                            todo.append(found)
-    return sorted(seen | {gate["workflow"], gate["catalogue"]})
-
-
 class Provider:
     """The installed plugin that provides the gate: its folder, its `gate` section, the owner/repo and the commit its recorded pin names
     (both None for a folder linked with --edit and never pinned: the slug then comes from the folder's own origin, when it has one),
-    and the files the gate runs (`files`)."""
+    and its `judge` command ([] without one)."""
 
-    def __init__(self, name, home, gate, slug, sha):
-        self.name, self.home, self.gate, self.slug, self.sha = name, home, gate, slug, sha
-        self.files = gate_files(home, gate)
+    def __init__(self, name, home, gate, slug, sha, judge):
+        self.name, self.home, self.gate, self.slug, self.sha, self.judge = name, home, gate, slug, sha, judge
 
     def path(self, key):
         return os.path.join(self.home, *self.gate[key].split("/"))
@@ -171,9 +144,9 @@ class Provider:
 
 def find_provider(plugins_root):
     """The one plugin of `plugins_root` whose plasma-plugin.json has a `gate` section, as a Provider; a GuardError saying what is wrong
-    otherwise: none, more than one, an invalid section, or a workflow that declares no workflow_call (a caller of it would fail every
-    run). It needs no recorded pin: reading the provider and its catalogue is the doctor's work, and only Engine.pin, which a caller
-    that is written needs, refuses a provider without one."""
+    otherwise: none, more than one, an invalid section, a `judge` that is no command of the plugin, or a workflow that declares no
+    workflow_call (a caller of it would fail every run). It needs no recorded pin: reading the provider and its catalogue is the doctor's
+    work, and only Engine.pin, which a caller that is written needs, refuses a provider without one."""
     try:
         names = sorted(os.listdir(plugins_root))
     except FileNotFoundError:
@@ -186,14 +159,17 @@ def find_provider(plugins_root):
         except (OSError, ValueError):
             continue
         if isinstance(doc, dict) and "gate" in doc:
-            found.append((n, doc["gate"]))
+            found.append((n, doc))
     if not found:
         raise NoProvider("no installed plugin provides the gate: none has a `gate` section in its plasma-plugin.json (`plasma plugin add OWNER/REPO` installs one)")
     if len(found) > 1:
         raise GuardError("more than one installed plugin has a `gate` section (%s): the guard cannot tell which one the callers run" % ", ".join(n for n, _ in found))
-    name, gate = found[0]
+    name, doc = found[0]
+    gate, judge = doc["gate"], doc.get("judge", [])
     home = os.path.realpath(os.path.join(plugins_root, name))
-    why = plugins.gate_error(gate, home)
+    why = plugins.gate_error(gate, home) or plugins.command_error("judge", judge)
+    if not why and judge:  # through a link too: what is started is a file of the plugin
+        why = plugins._path_error(home, judge[0], os.path.isfile, "judge: %r is not a file inside the plugin's folder")
     if why:
         raise GuardError("plugins/%s/%s: %s" % (name, plugins.FILE, why))
     pin = plugins.pins().get(name) or {}
@@ -203,10 +179,7 @@ def find_provider(plugins_root):
     with open(os.path.join(home, *gate["workflow"].split("/")), encoding="utf-8") as f:
         if "workflow_call" not in f.read():
             raise GuardError("the gate workflow of plugin %s (%s) does not declare workflow_call, so a caller of it would fail every run" % (name, gate["workflow"]))
-    try:
-        return Provider(name, home, gate, slug, sha)
-    except (OSError, SyntaxError) as e:  # a gate file that cannot be read or parsed, so its imports cannot be followed
-        raise GuardError("plugin %s: the gate's files cannot be read (%s)" % (name, e))
+    return Provider(name, home, gate, slug, sha, judge)
 
 
 class Engine:
@@ -526,43 +499,97 @@ def _ruleset_steps(repo, gh, base, default, eng, steps, notes):
                           lambda: gh("PUT", "%s/rulesets/%s" % (base, rs["id"]), want)))
 
 
-def _catalogue(repo, gh, base, default, eng):
-    """The catalogue the repository should have, as a dict: its own or the provider's default, plus the protected paths no tag holds at
-    critical, plus owner_merges medium for a production branch (a stricter one is kept). A catalogue the provider rejects is a GuardError."""
-    provider = eng.provider()
+def _python_judge(provider, label, question):
+    """What `apex tags judge` answers to `question`, by importing the provider's Python. A path is classified only where a pattern covers or
+    names it, which is all the guard reads: `judge` classifies every one."""
     tags, globs = _catalogue_code(provider)
     try:
-        return _build_catalogue(repo, gh, base, default, provider, tags, globs)
+        cat = tags.validate(question["catalogue"], label)
+        covered = {g: [p for p in question["paths"] if globs.matches(p, g, nocase=True)] for g in question["patterns"]}
+        read = set(question["patterns"]).intersection(question["paths"]).union(*covered.values())
+        return {"catalogue": cat, "paths": {p: {"severity": tags.classify([p], cat)["severity"]} for p in read}, "patterns": covered,
+                "owner_merges": tags.owner_merges(cat), "severities": tags.SEVERITIES}
     except tags.TagsError as e:
         raise GuardError(str(e))
 
 
-def _build_catalogue(repo, gh, base, default, provider, tags, globs):
+def _answer(text, question):
+    """The answer in `text`, when it holds all that the guard reads of it; else a ValueError, KeyError, TypeError or AttributeError."""
+    got = json.loads(text)
+    tags = got["catalogue"]["tags"].values()
+    severities = [got["owner_merges"], "medium", "critical"] + [t["floor"] for t in tags] + [got["paths"][p]["severity"] for p in question["paths"]]
+    lists = [got["severities"]] + [t["paths"] for t in tags] + [got["patterns"][g] for g in question["patterns"]]
+    if not (all(isinstance(x, list) for x in lists) and all(x in got["severities"] for x in severities)):
+        raise ValueError("not the form of an answer")
+    return got
+
+
+def _command_judge(provider, label, question):
+    """The answer of the provider's `judge` command, which reads the question from a file. No answer, or one in another form, is a GuardError
+    with the command's own words, never an empty catalogue."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "question.json")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(question, f)
+        text, lines = plugins._ask(provider.home, provider.judge + ["--ask", path], tmp)
+    if lines:
+        words = next((x for x in lines if re.match(r"^[a-z0-9._-]+ tags:", x)), lines[-1])  # its own line, not the usage under it
+    else:
+        try:
+            return _answer(text, question)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            words = "it answered something else: %s" % text.strip()[:200]
+    raise GuardError("plugin %s: no answer about %s: %s" % (provider.name, label, words))
+
+
+def _judged(provider, label, catalogue, paths=(), patterns=()):
+    """The catalogue checked, each path's severity and the paths each pattern covers, in the form of `apex tags judge`."""
+    question = {"paths": list(paths), "patterns": list(patterns), "catalogue": catalogue}
+    return (_command_judge if provider.judge else _python_judge)(provider, label, question)
+
+
+def _wild(pattern):
+    return any(c in pattern for c in "*?[")
+
+
+def _catalogue(repo, gh, base, default, eng):
+    """The catalogue the repository should have, as a dict: its own or the provider's default, plus the protected paths no tag holds at
+    critical, plus owner_merges medium for a production branch (a stricter one is kept). A catalogue the provider rejects is a GuardError.
+    The provider is asked once about everything, and once more to check the catalogue when that changed it."""
+    provider = eng.provider()
+    label = "the catalogue of %s" % repo.slug
     own = _text(gh, base, CATALOGUE, default)
     if own:
         cat = json.loads(own[0])
     else:
         with open(provider.path("catalogue"), encoding="utf-8") as f:
             cat = json.load(f)
-    cat = tags.validate(cat, "the catalogue of %s" % repo.slug)
-    held = {g for t in cat["tags"].values() if t["floor"] == "critical" for g in t["paths"]}
-    new = set()
+    checkouts = []  # (tracked files, protected patterns, settings)
     for path, prof in repo.checkouts:
         prefix = _git(path, "rev-parse", "--show-prefix")[1]  # the project's folder in its repository: the catalogue's paths start at the root
-        rc, listing = _git(path, "ls-files", "-z", "--full-name")  # -z: without it git quotes a name that is not plain ASCII
-        tracked = [p for p in listing.split("\0") if p] if rc == 0 else []
-        for g in (prefix + g for g in (prof.get("protected_paths") or []) if isinstance(g, str)):
-            # with no file yet: a path without a wildcard is judged as the file it names, and a pattern is written, so that what comes
-            # later is protected from its first file
-            files = [p for p in tracked if globs.matches(p, g, nocase=True)] or ([] if any(c in g for c in "*?[") else [g])
-            if g not in held and (not files or any(tags.rank(tags.classify([p], cat)["severity"]) < tags.rank("critical") for p in files)):
+        patterns = [prefix + g for g in (prof.get("protected_paths") or []) if isinstance(g, str)]
+        rc, listing = _git(path, "ls-files", "-z", "--full-name") if patterns else (0, "")  # -z: without it git quotes a name that is not plain ASCII
+        checkouts.append(({p for p in listing.split("\0") if p} if rc == 0 else set(), patterns, prof))
+    every = {g for _, patterns, _ in checkouts for g in patterns}
+    # a path without a wildcard that has no file yet is asked about as the file it names
+    paths = {p for tracked, _, _ in checkouts for p in tracked} | {g for g in every if not _wild(g)}
+    got = _judged(provider, label, cat, sorted(paths), sorted(every))
+    cat, rank = got["catalogue"], got["severities"].index
+    held = {g for t in cat["tags"].values() if t["floor"] == "critical" for g in t["paths"]}
+    new, tightened = set(), False
+    for tracked, patterns, prof in checkouts:
+        for g in patterns:
+            # what only the question holds is no file of this checkout; a pattern with no file is written, so that what comes later is
+            # protected from its first file
+            files = [p for p in got["patterns"][g] if p in tracked] or ([] if _wild(g) else [g])
+            if g not in held and (not files or any(rank(got["paths"][p]["severity"]) < rank("critical") for p in files)):
                 new.add(g)
-        if default in ((prof.get("production") or {}).get("branches") or []) and tags.rank(tags.owner_merges(cat)) > tags.rank("medium"):
-            cat["owner_merges"] = "medium"  # only tightened: a stricter threshold (low) is the repository's own
+        if default in ((prof.get("production") or {}).get("branches") or []) and rank(got["owner_merges"]) > rank("medium"):
+            cat["owner_merges"], tightened = "medium", True  # only tightened: a stricter threshold (low) is the repository's own
     if new:
         cat["tags"][PROTECTED_TAG] = {"floor": "critical", "paths": sorted(set(cat["tags"].get(PROTECTED_TAG, {}).get("paths", [])) | new),
                                       "description": "the project's protected_paths, which the gate cannot read from plasma's private project file"}
-    return tags.validate(cat, "the catalogue of %s" % repo.slug)
+    return _judged(provider, label, cat)["catalogue"] if new or tightened else cat
 
 
 def protected_paths(cat):
@@ -626,7 +653,7 @@ def _pr_steps(repo, gh, base, default, eng, steps):
         if not open_pr:
             gh("POST", base + "/pulls", {"title": "chore(guard): the PR guard", "head": BRANCH, "base": default,
                                          "body": "Written by `plasma guard`: the caller of the gate workflow, pinned to %s of %s "
-                                                "(the commit that holds the gate's %d files), and the catalogue.\n" % (pin, provider.slug, len(provider.files))})
+                                                "(the commit that holds the gate), and the catalogue.\n" % (pin, provider.slug)})
 
     # the patterns come from a private project file and the repository may be public: a person reads them before --apply
     held = protected_paths(json.loads(on_default[CATALOGUE][0])) if on_default[CATALOGUE] else set()

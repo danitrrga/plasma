@@ -359,6 +359,66 @@ def toy_gate(dst):
     return dst
 
 
+TOY_JUDGE = '''"""A toy `apex tags judge --ask FILE`, taking and printing what the real one does (Apex's guide, `apex tags judge`); each question it
+takes is kept in asked.jsonl beside it. Unlike the real one it needs the catalogue in the question: it has no repository to read one from."""
+import json
+import os
+import sys
+
+from gatelib.core import globs, tags
+
+
+def main(argv):
+    if len(argv) != 4 or argv[:3] != ["tags", "judge", "--ask"]:
+        sys.stderr.write("apex tags: unknown verb or argument\\n")
+        return 1
+    with open(argv[3], encoding="utf-8") as f:
+        ask = json.load(f)
+    lists = ("paths", "patterns")
+    if not (isinstance(ask, dict) and set(ask) <= set(lists + ("catalogue",)) and "catalogue" in ask
+            and all(isinstance(ask.get(k), list) and all(isinstance(x, str) for x in ask[k]) for k in lists)):
+        sys.stderr.write("apex tags: the question is an object with `paths` and `patterns`, lists of texts, and maybe `catalogue`\\n")
+        return 2
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asked.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(ask) + "\\n")
+    try:
+        catalogue = tags.validate(ask["catalogue"], "catalogue")
+    except tags.TagsError as e:
+        sys.stderr.write("apex tags: %s\\n" % e)
+        return 2
+    judged = {}
+    for p in ask["paths"]:
+        got = tags.classify([p], catalogue)
+        judged[p] = {"severity": got["severity"], "tags": got["tags"]}
+    covered = {g: [p for p in ask["paths"] if globs.matches(p, g, nocase=True)] for g in ask["patterns"]}
+    print(json.dumps({"catalogue": catalogue, "paths": judged, "patterns": covered,
+                      "owner_merges": tags.owner_merges(catalogue), "severities": tags.SEVERITIES}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+
+
+def toy_judge(home):
+    """Turns the toy gate at `home` into a plugin that is not Python: its `gate.lib` holds no package, and a `judge` command of its
+    manifest answers in place of an import (the toy code moves beside it)."""
+    os.makedirs(os.path.join(home, "judge"))
+    shutil.move(os.path.join(home, "lib", "gatelib"), os.path.join(home, "judge", "gatelib"))
+    os.makedirs(os.path.join(home, "src"))
+    for rel, text in (("judge/ask.py", TOY_JUDGE), ("src/main.ts", "export {};\n")):
+        with open(os.path.join(home, rel), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    path = os.path.join(home, "plasma-plugin.json")
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    doc["gate"] = dict(doc["gate"], lib="src")
+    doc["judge"] = ["judge/ask.py", "tags", "judge"]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(doc) + "\n")
+
+
 def seed(dst, stack=None):
     """Gives a copy a world to run in, from fixtures and never from this machine's data: examples/
     into dst/examples/ and tests/fixtures/config/ into the stack's config/ (`stack`, the toy HOME's; dst/config/ when none is
