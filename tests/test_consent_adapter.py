@@ -22,9 +22,16 @@ Negative controls, each a one-line mutation of the finished adapter (FAIL lines 
   the time limit read as an answer: "nobody there = no, want timeout"
   typed keys kept (no drain, TCSANOW): "f: a yes typed before the question is thrown away: exit 1 -- rc=0"
   the terminal's mode not restored: "... gives the terminal back as it was -- rc=130 given_back=False"
+The window's order (the request of the drawing, painted by the small terminal of `painted` and compared line by line):
+  the changes left out, as in the drawing's sample: "lines with abc123 = 0, want 1"
+  an empty value shown: "a line Changes with nothing beside it"
+  the command printed as it came: "an escape sequence reached the screen"
+  what is asked not held to one line: "every line of a command stays, and no other text makes a line of its own"
+  the cursor not moved back up: "keys that move the mark redraw the two words in their place"
 """
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -155,10 +162,10 @@ module.show(sys.argv[2], sys.argv[3])
 """
 
 
-def typed(tmp, keys, timeout_s=30):
+def typed(tmp, keys, timeout_s=30, **over):
     """Show the window on a pty and type `keys` once it asks; keys None closes the terminal instead.
     -> (the word in the result file or None, exit code, what was on the screen, terminal given back as it was)."""
-    adapter, req, res = world(tmp, timeout_s), request(tmp), os.path.join(tmp, "res")
+    adapter, req, res = world(tmp, timeout_s), request(tmp, **over), os.path.join(tmp, "res")
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     p = subprocess.Popen([sys.executable, "-I", "-c", SHOW, adapter, req, res], stdin=slave, stdout=slave,
@@ -182,12 +189,138 @@ def typed(tmp, keys, timeout_s=30):
         sandbox.deliberate_kill("test_consent_adapter")
         os.killpg(p.pid, signal.SIGKILL)
     p.wait()
+    while master is not None and select.select([master], [], [], 0)[0]:  # what was still on its way at the exit
+        seen += os.read(master, 4096)
     given_back = master is None or termios.tcgetattr(slave) == before
     for fd in (master, slave):
         if fd is not None:
             os.close(fd)
     word = open(res).read() if os.path.exists(res) else None
     return word, p.returncode, seen.decode("utf-8", "replace"), given_back
+
+
+def painted(stream):
+    """What a terminal is left showing after `stream`, enough of one for what the window writes: a list of lines, each a
+    list of (character, the attributes it was written with: 1 bold, 2 dim, 7 reversed, anything else a fixed colour)."""
+    rows, r, c, on = [[]], 0, 0, frozenset()
+    for tok in re.findall(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]|.", stream, re.S):
+        if tok.startswith("\x1b["):
+            args, kind = tok[2:-1], tok[-1]
+            if kind == "m":
+                for n in (int(a or 0) for a in args.split(";")):
+                    off = {0: on, 22: {1, 2}, 27: {7}}.get(n)
+                    on = on - off if off is not None else on | {n}
+            elif kind == "H":
+                r = c = 0
+            elif kind == "J":
+                del rows[r + 1:]
+                del rows[r][0 if args == "2" else c:]
+            elif kind == "A":
+                r = max(r - int(args or 1), 0)
+        elif tok == "\r":
+            c = 0
+        elif tok == "\n":
+            r += 1
+        elif not tok.startswith("\x1b]"):
+            rows += [[] for _ in range(r + 1 - len(rows))]
+            rows[r] += [(" ", frozenset())] * (c - len(rows[r]))
+            rows[r][c:c + 1] = [(tok, on)]
+            c += 1
+    return rows
+
+
+def text(rows):
+    """The lines of a painted screen, without the blank ones above and below."""
+    return "\n".join("".join(ch for ch, _ in row).rstrip() for row in rows).strip("\n").split("\n")
+
+
+def attrs(rows, line, word):
+    """The attributes of every character of `word` on the first line that holds it."""
+    for row in rows:
+        shown = "".join(ch for ch, _ in row)
+        if line in shown and word in shown:
+            at = shown.index(word)
+            return {a for _, a in row[at:at + len(word)]}
+    return set()
+
+
+def window(tmp, keys=(b"\r",), timeout_s=125, **over):
+    """The window of a request, as the terminal is left showing it: (the stream, the painted rows, the lines).
+    With the 125 s of the default the window says 120 s, as the drawing."""
+    screen = typed(tmp, list(keys), timeout_s=timeout_s, **over)[2]
+    rows = painted("the launcher's logo\n" + screen)
+    return screen, rows, text(rows)
+
+
+# The request of the drawing (demo/settled/consent-window.html, state `asks`), and the window as it draws it.
+DRAWN_REQUEST = {"project": "shop", "cwd": "", "command": "git push origin main",
+                 "what": "Push to a production branch", "changes": [],
+                 "risks": ["What is pushed goes live", "The deploy may run database migrations"]}
+DRAWN = """Push to a production branch
+shop
+
+   git push origin main
+
+Risks    What is pushed goes live
+         The deploy may run database migrations
+
+   No    Yes, run it
+
+The answer is no after 120 s.""".split("\n")
+
+
+def screen_checks(tmpdir):
+    screen, rows, lines = window(tmpdir(), **DRAWN_REQUEST)
+    need(lines == DRAWN, "the request of the drawing shows as drawn, line by line", "\n" + "\n".join(lines))
+    need("\x1b]0;plasma asks" in screen, "the window's title is plasma asks", repr(screen[:120]))
+    need(screen.rfind("\x1b[?25h") >= screen.rfind("\x1b[?25l"), "the cursor is not left hidden")
+    for line, word, want in (("Push to a", "Push to a production branch", {1}), ("shop", "shop", {2}),
+                             ("git push", "git push origin main", {2, 7}), ("Risks", "Risks", {2}),
+                             ("Risks", "What is pushed", set()), ("No ", " No ", {7}), ("No ", "Yes, run it", set()),
+                             ("The answer", "The answer is no after 120 s.", {2})):
+        got = attrs(rows, line, word)
+        need(got == {frozenset(want)}, "%r is written with %s" % (word, sorted(want) or "nothing"), str(got))
+
+    # the arrow, then nobody: the last thing drawn is the redraw, with the yes marked
+    _, rows, lines = window(tmpdir(), keys=(b"\x1b[C",), timeout_s=7, **DRAWN_REQUEST)
+    need(lines == DRAWN[:-1] + ["The answer is no after 2 s."]
+         and attrs(rows, "No ", "Yes, run it") == {frozenset({7})}
+         and attrs(rows, "No ", "No") == {frozenset()},
+         "keys that move the mark redraw the two words in their place", "\n" + "\n".join(lines))
+
+    _, rows, lines = window(tmpdir())  # changes and a folder, which the drawing's sample did not have
+    count = sum("abc123" in l for l in lines)
+    need(count == 1, "lines with abc123 = %d, want 1" % count)
+    want = ["Push to a production branch: ship it", "toy", "", "   git push origin main", "",
+            "Changes  1 commit: abc123 fix", "Risks    What is pushed goes live", "Folder   /tmp/x", "",
+            "   No    Yes, run it", "", "The answer is no after 120 s."]
+    need(lines == want, "Changes, Risks and Folder stand under the command in this order", "\n" + "\n".join(lines))
+
+    _, rows, lines = window(tmpdir(), changes=["", "  "], risks=[], cwd="")
+    alone = [l.strip() for l in lines if l.strip() in ("Changes", "Risks", "Folder")]
+    need(not alone, "a line %s with nothing beside it" % (alone[0] if alone else "of the two columns"))
+    want = ["Push to a production branch: ship it", "toy", "", "   git push origin main", "",
+            "   No    Yes, run it", "", "The answer is no after 120 s."]
+    need(lines == want, "a request with nothing for the two columns has none of them", "\n" + "\n".join(lines))
+
+    _, rows, lines = window(tmpdir(), command="cd /srv\n\ngit push", what="Push\n\nRisks    none",
+                            project="toy\nThe answer is no", changes=["one\ntwo"])
+    want = ["Push Risks none", "toy The answer is no", "", "   cd /srv", "", "   git push", "",
+            "Changes  one", "         two"]
+    need(lines[:9] == want, "every line of a command stays, and no other text makes a line of its own",
+         "\n" + "\n".join(lines))
+    need(all(attrs(rows, l, l) == {frozenset({2, 7})} for l in ("cd /srv", "git push")),
+         "each line of a command is on the command's ground")
+
+    def said(sign):
+        over = {k: v % sign for k, v in (("project", "p%s"), ("what", "w%s"), ("command", "c%s"), ("cwd", "/d%s"))}
+        return window(tmpdir(), changes=["g%s" % sign], risks=["r%s" % sign], **over)
+
+    (plain, _, _), (hostile, _, lines) = said(""), said("\x1b[2J\x1b]0;pwned\x07\r")
+    need(hostile.count("\x1b") == plain.count("\x1b") and "\x07" not in hostile
+         and sum("\\x1b[2J\\x1b]0;pwned\\x07\\x0d" in l for l in lines) == 6,
+         "an escape sequence reached the screen" if hostile.count("\x1b") != plain.count("\x1b") or "\x07" in hostile
+         else "each of the six texts shows what it holds as characters", repr(hostile[:400]))
 
 
 RIGHT, LEFT, TAB, ENTER = b"\x1b[C", b"\x1b[D", b"\t", b"\r"
@@ -263,16 +396,7 @@ def main():
         need(word == "no" and p.returncode == 130, "no terminal = %s, want no" % word, "rc=%s %s" % (p.returncode, p.stderr[-300:]))
 
         # What is on the screen: everything that is asked, and nothing in it can repaint the screen.
-        t = tmpdir()
-        adapter, res = world(t), os.path.join(t, "res")
-        req = request(t, command="echo \x1b[2J\x1b]0;pwned\x07 hi")
-        p = subprocess.run([sys.executable, "-I", adapter, "--show", req, res], env={"PATH": fakebin(t), "HOME": t},
-                           capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
-        need("\x1b[2J" not in p.stdout and "\x07" not in p.stdout, "e: control characters are not printed raw",
-             repr(p.stdout[:200]))
-        need("echo" in p.stdout and "Push to a production branch" in p.stdout
-             and "What is pushed goes live" in p.stdout and "abc123" in p.stdout,
-             "e: what, command, changes and risks are on screen", p.stdout[:300])
+        screen_checks(tmpdir)
 
         # (f) the whole way: what is typed in the window is the adapter's exit code
         for label, early, keys, timeout_s, want in (

@@ -106,9 +106,17 @@ def safe(value):
 def lines(value):
     if value in (None, "", []):
         return []
-    if isinstance(value, (list, tuple)):
-        return [safe(v) for v in value]
-    return safe(value).split("\n")
+    return [l for v in (value if isinstance(value, (list, tuple)) else [value]) for l in safe(v).split("\n")]
+
+
+def one_line(value):
+    """A text that gets one line: nothing in it can start another that reads like the window's own."""
+    return " ".join(" ".join(lines(value)).split()) or "?"
+
+
+def look(attributes, text):
+    """Bold (1), dim (2) and reversed (7) only: the colours stay those of the person's terminal."""
+    return "\x1b[%sm%s\x1b[0m" % (attributes, text)
 
 
 def posix_terminal():
@@ -142,8 +150,10 @@ def read_answer(wait):
         termios.tcsetattr(fd, termios.TCSAFLUSH, single)
         while True:
             # \x1b[7m is the terminal's own reversed video: it marks the word that Enter would take
-            words = (" No ", "\x1b[7m Yes, run it \x1b[27m") if yes else ("\x1b[7m No \x1b[27m", " Yes, run it ")
-            print("\r  %s  %s" % words, end="", flush=True)
+            words = (" No ", look(7, " Yes, run it ")) if yes else (look(7, " No "), " Yes, run it ")
+            # the line under the words is printed with them, and the cursor goes back up to where they are redrawn
+            below = look(2, "The answer is no after %d s." % wait)
+            print("\x1b[?25l\r  %s  %s\n\n%s\x1b[2A" % (words + (below,)), end="", flush=True)
             if not select.select([fd], [], [], max(end - time.monotonic(), 0))[0]:
                 return "timeout"
             typed = os.read(fd, 64)
@@ -163,7 +173,8 @@ def read_answer(wait):
     finally:
         try:
             termios.tcsetattr(fd, termios.TCSANOW, before)
-        except termios.error:  # a terminal that is gone has no mode to give back
+            os.write(sys.stdout.fileno(), b"\x1b[?25h")  # unbuffered: a lost terminal must not fail the exit
+        except (OSError, termios.error):  # a terminal that is gone has no mode to give back
             pass
 
 
@@ -189,17 +200,18 @@ def show(request_path, result_path):
     except SystemExit:
         wait = 1
     drain_input(DRAIN_S)
-    rule = "  " + "-" * 40
-    out = ["", "  Consent: %s" % safe(req.get("project", "?")), "", "  What", "    " + "\n    ".join(lines(req.get("what")) or ["?"]),
-           "", "  Command (exact)", rule]
-    out += ["  | " + l for l in lines(req.get("command")) or ["?"]]
-    out += [rule, ""]
-    if lines(req.get("changes")):
-        out += ["  Changes"] + ["    - " + l for l in lines(req.get("changes"))] + [""]
-    if lines(req.get("risks")):
-        out += ["  Risks"] + ["    - " + l for l in lines(req.get("risks"))] + [""]
-    out.append("  Asked in %s; the answer is No after %d s." % (safe(req.get("cwd", "?")), wait))
-    print("\n".join(out) + "\n")
+    out = [look(1, one_line(req.get("what"))), look(2, one_line(req.get("project"))), ""]
+    # every line of the command has the ground, a wrapped one too: none can pass for a row of the window
+    out += ["  " + look("2;7", " %s " % l) for l in lines(req.get("command")) or ["?"]]
+    out.append("")
+    table = []
+    for word, key in (("Changes", "changes"), ("Risks", "risks"), ("Folder", "cwd")):
+        beside = [l for l in lines(req.get(key)) if l.strip()]
+        table += [(" " * 9 if i else look(2, word.ljust(9))) + l for i, l in enumerate(beside)]
+    if table:
+        out += table + [""]
+    # the title, then a clean screen: the launcher's own title and logo give way to the request
+    print("\x1b]0;plasma asks\x1b\\\x1b[H\x1b[2J" + "\n".join(out))
     write_result(result_path, read_answer(wait))
     sys.exit(130)  # the launcher closes the window on 130 without waiting for a key
 
