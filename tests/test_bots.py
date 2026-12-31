@@ -7,7 +7,8 @@
            repository), a link, a linked worktree and a folder with a project file of its own: which settings files are written, what
            they hold, which fields are refused, a folder that had the command guard, an empty bots folder, and that everything else in
            the folders is byte for byte the same; a plugin whose manifest asks a project for everything, of which a bot takes only the
-           plugin; what a failed `claude plugin install` says.
+           plugin; what a failed `claude plugin install` says. With a group of `plugin_settings.<plugin>.shows` in the stack: that only the
+           folder the group names gets the plugin's settings file, that it goes with the group, and that a file somebody edited stays.
   session  the SessionStart row that `plasma sync` wrote into the toy home's settings.json, run with its own program and arguments
            for a folder made after that sync; it prints the time from the start of the row to the settings file. Which chats and syncs
            run `claude plugin install`.
@@ -18,6 +19,9 @@
 
 The home is a toy (tests/sandbox.py) and `claude` a stand-in that knows two commands.
 
+Seen failing before `shows` was read, and without the taking out:
+  FAIL apex.json in bot-a = none, want shows [shop, till]
+  FAIL apex.json in bot-a after the group is gone = there, want none
 Seen failing without the bots type:
   FAIL settings files written = ['bots'], want ['bots/bot-a', 'bots/bot-b']
   FAIL settings file of the new folder = missing, want the plugin and the deny rules
@@ -403,6 +407,99 @@ def asks_everything():
     return ["%s = %r, want %r" % c for c in checks if c[1] != c[2]]
 
 
+def shows_a_folder():
+    """The failures of `plugin_settings.<plugin>.shows` of the stack over the bots: only the folder a group names gets the plugin's settings
+    file, which goes with the group, and one that somebody edited stays."""
+    bad = []
+
+    def want(what, got, wanted):
+        if got != wanted:
+            bad.append("%s = %r, want %r" % (what, got, wanted))
+    path, stack = os.path.join(PROJECTS, "bots.claude.json"), os.path.join(STACK, "config", "plasma.json")
+    with open(stack, encoding="utf-8") as fh:
+        saved = fh.read()
+    names = ("shop", "till")
+    for n in names:
+        os.makedirs(os.path.join(HOME, "code", n), exist_ok=True)
+        write(os.path.join(PROJECTS, n + ".claude.json"), {"project": n, "project_path": "~/code/" + n})
+    plugin("apex", settings=True)
+    write(path, bots_file(plugins=["apex"]))
+    bot = os.path.join(BOTS, "bot-a")
+    file, shows = os.path.join(bot, ".claude", "apex.json"), [os.path.realpath(os.path.join(HOME, "code", n)) for n in names]
+
+    def fresh():
+        if os.path.exists(owned.path()):
+            os.remove(owned.path())
+        bots_folder("bot-a", "bot-b")
+        sandbox.git(bot, "init", "-q")
+
+    def synced(grouped):
+        """(exit code, the '!' lines) of a sync with the group of shop, till and bot-a, or with none."""
+        groups = {"plugin_settings": {"apex": {"shows": [["shop", "till", "~/bots/bot-a"]]}}} if grouped else {}
+        write(stack, dict(json.loads(saved), **groups))
+        lib.settings.cache_clear()
+        code, out = run_sync("--apply")
+        return code, [l.strip() for l in out.splitlines() if lib.BANG.match(l)]
+
+    def held():
+        return "none" if load(file) is None else "there"
+    fresh()
+    before = files(bot)
+    want("exit code and ! lines with the group", synced(True), (0, []))
+    doc = load(file)
+    if doc != {"schema": 1, "shows": shows}:
+        bad.append("apex.json in bot-a = %s, want shows [shop, till]" % ("none" if doc is None else doc))
+    want("apex.json in bot-b", os.path.exists(os.path.join(BOTS, "bot-b", ".claude", "apex.json")), False)
+    want("files git shows as new in bot-a beside the agent's own", "apex.json" in sandbox.git(bot, "status", "--porcelain", "-uall"), False)
+    after = files(bot)
+    synced(True)
+    want("files of bot-a that a second sync changed", sorted(p for p, b in files(bot).items() if after.get(p) != b), [])
+    want("exit code and ! lines without the group", synced(False), (0, []))
+    if held() != "none":
+        bad.append("apex.json in bot-a after the group is gone = %s, want none" % held())
+
+    synced(True)
+    edited = {"schema": 1, "shows": ["/srv/toy/mine"]}
+    write(file, edited)
+    code, bangs = synced(False)
+    want("an edited apex.json after the group is gone", load(file), edited)
+    want("lines that name it", (code, len(bangs), "apex.json was edited by hand" in "".join(bangs)), (1, 1, True))
+
+    fresh()
+    sandbox.rmtree(os.path.join(bot, ".claude"))
+    write(os.path.join(OUTSIDE, "AGENTS.md"), "# outside\n")
+    sandbox.link_dir(OUTSIDE, os.path.join(bot, ".claude"))
+    outside = files(OUTSIDE)
+    _, bangs = synced(True)
+    want("files a .claude that links out leads to", files(OUTSIDE), outside)
+    want("a line says where apex.json resolves to", any("apex.json NOT written: it resolves to" in l for l in bangs), True)
+
+    fresh()
+    write(file, "mine\n")
+    sandbox.git(bot, "add", "-f", ".claude/apex.json")
+    _, bangs = synced(True)
+    want("an apex.json that git tracks", lib.read_text(file), "mine\n")
+    want("a line says that git tracks it", any("apex.json NOT written: git tracks it" in l for l in bangs), True)
+
+    from plasma import uninstall  # here, not at the top, as in uninstalled()
+    fresh()
+    before = files(bot)
+    synced(True)
+    os.remove(path)
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        uninstall.main(argparse.Namespace(project="bots", integration=None, apply=True))
+    want("files of bot-a that differ after the uninstall", sorted(p for p in set(before) | set(files(bot)) if before.get(p) != files(bot).get(p)), [])
+
+    write(stack, saved)
+    lib.settings.cache_clear()
+    write(path, bots_file())
+    for n in names:
+        os.remove(os.path.join(PROJECTS, n + ".claude.json"))
+        sandbox.rmtree(os.path.join(HOME, "code", n))
+    sandbox.rmtree(os.path.join(MACHINE, "plugins", "apex"))
+    return bad
+
+
 def install_fails():
     """The failures of what a failed `claude plugin install` says: no `!` line, which would fail the sync, but why and that the plugin loads
     later. What `claude` printed is read as UTF-8 whatever the system's code page, and it is given nothing to read."""
@@ -448,7 +545,7 @@ def _write():
     code, out = run_sync("--apply")
     if code or "no folder" not in out or files(BOTS):
         bad.append("an empty bots folder = exit %s, files %s, want exit 0, no file and a line that says so -- %s" % (code, sorted(files(BOTS)), out))
-    return bad + guarded_before() + one_bad_folder() + asks_everything() + install_fails() + refusals()
+    return bad + guarded_before() + one_bad_folder() + asks_everything() + shows_a_folder() + install_fails() + refusals()
 
 
 def start_row(env, folder):
