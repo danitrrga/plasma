@@ -159,7 +159,6 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 - `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
 - `src/live/github-answers.ts` makes each call on such a repository, with one small workflow as its check, and saves the answers. Names, numbers of accounts and addresses are replaced by neutral ones before the file is written, and `plasma lint` must pass on it.
 - `toys/github.ts` answers with that file. A call that is not in it fails the test, so no answer is guessed.
-- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. The check is one real agent in the live script, for each harness that takes a seat; one for which it does not hold gets the changes as files and takes no seat that runs commands. For a phase nothing changes.
 
 Done when the test passes, and the answers were recorded once from the real GitHub with the repository gone after it.
 
@@ -169,6 +168,7 @@ Done when the test passes, and the answers were recorded once from the real GitH
 - The text says how a question is asked, for each role but the verifier, in place of `ASK` of `run.py`: write the question in `report.json`, end the turn with the reply line `question <path> commits=<n>`, and do not use the `ask` command of the Orca preamble. The answer comes as a message in the same session. It also says: never decide because nobody coordinates or nobody answers. End the turn with the question then too.
 - `guard.ts` compares the shared git setup before and after, and what a reading seat left behind.
 - Rules 33 to 39, 47 and 52.
+- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. The check is one real agent in the live script, for each harness that takes a seat; one for which it does not hold gets the changes as files and takes no seat that runs commands. For a phase nothing changes.
 
 Done when the tests pass on both systems.
 
