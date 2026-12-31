@@ -31,13 +31,13 @@ Sets up Antigravity (`agy`) with skills, the hook for sensitive files, secret-re
 
 In a new file: `false`.
 
-Opens a prompt asking for your confirmation before an agent pushes to a production branch or runs a production command. It works only on Linux with the Omarchy desktop and `gum`.
+Opens a prompt asking for your confirmation before an agent pushes to a production branch or runs a production command. It works only on Linux with the Omarchy desktop.
 
-On Windows and macOS it stays off even when set to `true`, so a stack shared across computers can leave the switch enabled. On a Linux computer without Omarchy or `gum`, leave it off: the prompt cannot open there, so every matching push and command is refused with `CONSENT_ERROR:`, and `plasma doctor` reports `FAIL` on the `consent` check.
+On Windows and macOS it stays off even when set to `true`, so a stack shared across computers can leave the switch enabled. On a Linux computer without Omarchy, leave it off: the prompt cannot open there, so every matching push and command is refused with `CONSENT_ERROR:`, and `plasma doctor` reports `FAIL` on the `consent` check.
 
 Each project defines what counts as production in the `production` field of its [project file](/docs/project-settings/#production). At least one project must set that field, or the `consent` check fails because the prompt would never open. After enabling this switch, run `plasma sync --all --apply`.
 
-The prompt displays the command, what it changes, and what can go wrong, with "No" selected by default. The call waits until you respond, and is refused if you do not answer in time.
+The prompt displays the command, what it changes, and what can go wrong, with "No" selected by default. Move to "Yes, run it" with the right arrow or Tab and press Enter; any letter, Escape, or Enter at once is a no. The call waits until you respond, and is refused if you do not answer in time.
 
 When a call is refused, the agent receives a line starting with one of these prefixes and is instructed not to retry or work around the refusal:
 

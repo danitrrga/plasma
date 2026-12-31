@@ -17,6 +17,11 @@ Seen failing before the adapter existed (the test run on the tree without script
 Negative controls, each a one-line mutation of the finished adapter (FAIL lines of this file):
   answer == "yes" -> always 0: "c: no: exit 1 -- rc=0 after 0.2 s"
   WAYLAND_DISPLAY check removed: "d: no WAYLAND_DISPLAY: exit 3 ... -- rc=4 after 2.05 s"
+  the letter y taken as a yes: "y = yes, want no", "right, y, Enter = yes, want no"
+  the marked word not looked at (Enter always says yes): "Enter at once = yes, want no"
+  the time limit read as an answer: "nobody there = no, want timeout"
+  typed keys kept (no drain, TCSANOW): "f: a yes typed before the question is thrown away: exit 1 -- rc=0"
+  the terminal's mode not restored: "... gives the terminal back as it was -- rc=130 given_back=False"
 """
 import json
 import os

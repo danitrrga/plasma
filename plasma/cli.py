@@ -1067,7 +1067,7 @@ def consent_row():
     """The `consent` row: SKIP (NOT RUN, NOT ARMED) while integrations.consent is off. On, the first problem found is
     a FAIL that names its fix, in this order: hooks/consent_guard.py that cannot be loaded (restore it); config/gateway.json
     missing or invalid (the guard's consent_config);
-    the adapter missing or not executable, or the built-in one without `gum` or the Omarchy launcher; no project
+    the adapter missing or not executable, or the built-in one without the Omarchy launcher; no project
     declares `production` (looking at zero is a failure: the window would never open); ~/.claude/settings.json
     without the `--consent` entry or with it lacking "onFailure": "block"; consent.timeout_s not below the entry's
     timeout; the smoke test, which runs the entry's exact command on `git status` (must exit 0) and on a push to
@@ -1094,9 +1094,9 @@ def consent_row():
         return fail("the adapter %s is %s -- restore it (git checkout scripts/consent/) and chmod +x it, or point consent.adapter in %s at one that is"
                     % (lib.short(adapter), "not executable" if os.path.isfile(adapter) else "not there", lib.short(gateway)))
     if sysutil.same(adapter, os.path.join(lib.ROOT, "scripts", "consent", "omarchy")):
-        for tool, fix in (("gum", "install gum (pacman -S gum)"), ("omarchy-launch-floating-terminal-with-presentation", "this is not an Omarchy session: use another adapter")):
-            if not shutil.which(tool):
-                return fail("the omarchy adapter needs `%s` on PATH and it is not there -- %s" % (tool, fix))
+        launcher = "omarchy-launch-floating-terminal-with-presentation"
+        if not shutil.which(launcher):
+            return fail("the omarchy adapter needs `%s` on PATH and it is not there -- this is not an Omarchy session: use another adapter" % launcher)
     declared = [p for p in cfg["projects"] if "production" in p]
     if not declared:
         return fail("no project in config/projects declares `production`, so no call would ever match and the window would never open -- "
