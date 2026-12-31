@@ -2,21 +2,21 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, about 05:15, while 07.1 was being built.
+**Last renewed:** 2026-12-31, about 05:20: the last task of 07.1 is being built.
 
 ## Done
 - Discuss, pre-mortem, plan, post-mortem and the Gemini council on 07.1. The owner said `execute` and answered the six choices (`context.md`, end of Decisions).
-- 07.1: T1, T2, T4, T5 and T6 are merged into the branch `apex/v2-07-factory` of the repository danitrrga/apex. Nothing is pushed.
+- 07.1: T1 to T6 are merged into the branch `apex/v2-07-factory` of the repository danitrrga/apex. Nothing is pushed.
 
 ## Running
-- 07.1, wave 3: T3, the lock that Python and Node share, in the workspace `07.1-T3`. Its first two commits are there.
+- 07.1, wave 4, the last: T7, the list of planted faults and the program that plants them, in the workspace `07.1-T7`.
 - The run is `07.1-foundation-37f874b-1`. It was resumed once after an update of Orca.
 
 ## The next step
 1. Look first: `git status` in the workspace of the phase (`v2-07-factory` of the repository apex), `apex wave list`, and `orca orchestration inbox --run <Orca run> --full` for "No one coordinates Run" (the Orca run is in the `state.json` of the run).
 2. If the run is not alive, from that workspace, in the background:
    `apex wave run --resume 07.1-foundation-37f874b-1 --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"`
-3. After T3 comes wave 4, T7: the list of planted faults. Its file list lacks `src/test/source.test.ts`, which it needs for one row: that is allowed.
+3. T7: its file list lacks `src/test/source.test.ts`, which it needs for one row: that is allowed.
 4. When the run says `done`: stage `reviewing` on the folder of 07.1, the reviews of Claude with ponytail, the repairs, one or two Gemini seats over every changed file, then the lead's whole run of the planted faults (one to two hours, it writes each result down at once), the checks on three systems, and the measured cost in `plan.md`.
 
 ## Then
