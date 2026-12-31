@@ -2,7 +2,7 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 16:25: the build of 07.2 runs. The council on 07.3 has agreed and its plan is changed.
+**Last renewed:** 2026-12-31, 14:59: the build of 07.2 runs. The council on 07.3 has agreed and its plan is changed.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
