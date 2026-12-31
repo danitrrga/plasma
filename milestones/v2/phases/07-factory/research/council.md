@@ -75,3 +75,5 @@ Two seats of Gemini 4 Neon on 2026-12-31, blind to each other: one on the approa
 - Not taken: a process group for each call to Orca (a driver has no terminal), and safer writing of the step files in Python (one that cannot be read is asked again).
 
 The second seat also read the last three repairs of 07.1: right on every system. It would have kept a test of the wording of the checks for macOS. That test was taken out on purpose, because it read a text and not a behaviour.
+
+Three corrections came after the council, from the study of T3 Code (danitrrga/apex issue 138), and hold: the words for finishing and asking come from the host, the names of Orca are one field that only the host reads, and `apex daemon start` asks the host whether it is there. No other host is built in this phase.
