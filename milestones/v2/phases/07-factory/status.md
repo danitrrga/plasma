@@ -2,17 +2,17 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 06:15: 07.1 is built, reviewed, repaired and green.
+**Last renewed:** 2026-12-31, 06:19: Gemini says that 07.3 can be built on 07.1; a last small run of corrections works.
 
 ## Done
 - 07.1: its seven tasks and 13 corrections (a Claude review with ponytail and a Gemini reading of all 46 files) are pushed on `apex/v2-07-factory` of danitrrga/apex, at `dc18c522`. The checks of GitHub are green there on Windows, Linux and macOS. Draft pull request 140 stays a draft until 07.4.
 - 07.2: its Gemini council has agreed (`research/council.md`) and its plan is changed.
 
 ## Running
-- One Gemini seat reads the difference `ffe754ad..dc18c522`, the repairs of 07.1.
+- A last run of corrections of 07.1, three findings: `.git/apex/notes/fix-07.1b.json` in the main checkout of Plasma, on the owner's PC only.
 
 ## The next step
-1. The answer of that seat: check each point in the code. What holds goes in with a small run of corrections (`--fix`), or, when it is not needed before 07.3, into the plan of 07.3. Then stage `phase-review` on the folder of 07.1 and on the phase folder.
+1. `apex wave list` in the workspace of the phase in apex. A run that was cut: `apex wave run --resume <R> --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"`. No such run: `apex wave run --part-dir <07.1-foundation> --branch apex/v2-07-factory --fix <that file> --orchestrator ...`. When it is done, stage `phase-review` on the folder of 07.1 and on the phase folder.
 2. On mains power only: the whole run of the planted faults, from the workspace of the phase in apex: `node src/faults/run.ts --side python` (one to two hours; it goes on where it was cut). Its numbers in `src/faults/baseline.json` are committed on the phase branch.
 3. The check of the changed plan before 07.2: stages `planning` and `postmortem` on the phase folder, then a post-mortem that looks at 07.2 and the lines of 07.3, 07.5, 07.6 and 07.7 that changed with it.
 4. 07.2: a branch `apex/v2-07-factory` in the repository of Plasma (the workspace `v2-07-factory` there has it already, with nothing on it: take in `origin/master` first), stage `executing`, `apex wave run --part-dir <07.2-plasma-side> --branch apex/v2-07-factory --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"`. It ends in a pull request that waits for the owner. No merge, no `plasma update`.

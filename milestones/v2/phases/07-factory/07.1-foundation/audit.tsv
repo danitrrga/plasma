@@ -5,3 +5,4 @@ date	kind	sha	detail	rc
 2026-12-31T04:48:45Z	stage	ddf47badb2d5d3a1774dcc8420ab9faab2152684	executing part 1 corrections: 13 findings of one Claude review with ponytail and one Gemini reading of all 46 files, each checked in the code; one more was left out	
 2026-12-31T05:12:51Z	evidence	dc18c522a712a637a736cc531faecab0dcc5f4d8	{"sha": "dc18c522a712a637a736cc531faecab0dcc5f4d8", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-52906329911", "rc": 0}], "rc": 0}	0
 2026-12-31T05:13:17Z	stage	7263c1abbfb755ae1bed64dafbe90956c3090f64	reviewing part 1; the 13 corrections are in, the gate passed on dc18c522 on three systems	
+2026-12-31T05:18:41Z	stage	ccaec07448d4ad7542def5df20f0383545de1d0b	executing part 1 corrections: two small faults that the repairs brought in, found by Gemini and checked, and two tests of a wording that go	
