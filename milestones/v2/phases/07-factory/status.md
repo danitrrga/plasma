@@ -2,20 +2,19 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 21:35: all nine tasks of 07.3 are merged on the phase branch (`69259770`), one part of the checks is red, its cause is found and proven. **Nothing new starts until the bot answers**: `plasma update` on this PC comes first.
+**Last renewed:** 2026-12-31, 21:55: Plasma and Apex are updated on this PC. 07.3 is green at `16cde170` with Apex's master in it. One builder has six corrections.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
 - 07.2: four tasks, reviewed by two Opus seats and Gemini, green at `e293a758`, record valid. **Pull request 648 of Plasma waits for the owner's merge**, then `plasma update` on every machine. No fault to repair before the merge; the small ones are Plasma issues 650, 651 and 652.
 
 ## Running
-Nothing. The run `07.3-daemon-and-build-loop-d16f244-1` has ended `needs-owner`, because a hanging test was cancelled on GitHub.
+The corrections of 07.3 (`fix-07.3.json`) in the workspace `v2-07-factory` of apex. If it was cut: `apex wave list --open` there names the run, `apex wave run --resume <run>` goes on.
 
-After the bot's word, in this order, in the workspace `v2-07-factory` of apex:
-1. The seven corrections: `apex wave run --part-dir <07.3-daemon-and-build-loop> --branch apex/v2-07-factory --fix <.git/apex/notes/fix-07.3.json of Plasma's main checkout> --orchestrator ...`. K5 is the red check: two threads that started at once wrote into one file.
-2. The live script by the lead, without `--restart`: `node src/live/hand-plan.ts` (a private throwaway repository, real agents).
-3. The closing review, with one Gemini seat that reads every changed file, and its repairs.
-4. Stop. The run with `--restart` needs the owner.
+After it, in this order:
+1. The live script by the lead, without `--restart`: `node src/live/hand-plan.ts` there (a private throwaway repository, real agents). What it finds is repaired before the review.
+2. The closing review, `apex wave close`, with one Gemini seat, and its repairs. Pull request 140 stays a draft, so no record is owed yet: the review is for us.
+3. Stop. The run with `--restart` needs the owner: they restart Orca once while it waits.
 
 ## The next step
 The files named here are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only.
