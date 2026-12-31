@@ -8,7 +8,7 @@ test: the entry's exact command, run with shell=True under the hook's own cap, o
 unattended push to a production branch (must exit 2 with CONSENT_UNATTENDED:). The PASS says what it looked at.
 
 A toy world per case: a toy plasma root (a copy of the guard, gateway.json, projects, scripts/consent/), a toy HOME with
-a settings.json, a PATH holding only a fake directory (python3 linked in, `gum` and the Omarchy launcher stubs), and
+a settings.json, a PATH holding only a fake directory (python3 linked in, the Omarchy launcher stub), and
 fake guards written here for the smoke test. The real guard of this branch still answers a match with `CONSENT_ERROR:
 not wired yet` (U1c builds the window flow), so the smoke test is driven against fakes that honour the contract
 (`CONSENT_UNATTENDED:`, exit 2). The one assertion that only holds end to end once U1c has landed: the real
@@ -21,7 +21,7 @@ raised KeyError: 'consent'. Then, against the finished row with one check remove
 with the mutation applied, this file run against it), each case below went red alone:
   gateway check removed (consent_config not called)            -> gateway missing / invalid: "FAIL, got PASS"
   adapter check removed                                        -> adapter not there / not executable: got PASS
-  gum / launcher check removed                                 -> built-in without gum / launcher: got PASS
+  launcher check removed                                       -> built-in without the launcher: got PASS
   production check removed (`declared` never empty)            -> no project declares production: got PASS
   entry check removed / onFailure check removed                -> no entry, onFailure absent / "allow": got PASS
   timeout comparison `limit >= cap` weakened to `limit > cap`  -> timeout_s == cap (the boundary): got PASS
@@ -126,7 +126,7 @@ DEFAULT_PROD = {"branches": ["main"], "commands": ["vercel deploy --prod"]}
 
 
 def world(consent=True, gateway="ok", adapter="omarchy", timeout_s=120, projects="prod", guard="good", entry="ok",
-          cap=300, on_failure="block", tools=("gum", "omarchy-launch-floating-terminal-with-presentation"),
+          cap=300, on_failure="block", tools=("omarchy-launch-floating-terminal-with-presentation",),
           adapter_mode=EXE, prod=DEFAULT_PROD, consent_guard="ok", shim=False):
     """A toy plasma root, HOME and PATH for one case; returns the fake guard's directory. `gateway`: "ok", "missing",
     "broken" or a path for the adapter; `projects`: "prod", "none" or "invalid"; `entry`: "ok", "missing",
@@ -193,7 +193,7 @@ def world(consent=True, gateway="ok", adapter="omarchy", timeout_s=120, projects
         os.symlink(sys.executable, os.path.join(bindir, "python3"))
     for tool in tools:
         write(os.path.join(bindir, tool), "#!/bin/sh\nexit 0\n", EXE)
-    os.environ["PATH"] = bindir  # only the fake directory (standing order 10): no real gum or launcher behind it
+    os.environ["PATH"] = bindir  # only the fake directory (standing order 10): no real launcher behind it
     lib.ROOT = root
     lib.SETTINGS = os.path.join(top, "plasma.json")
     integrations = {k: False for k in lib.INTEGRATIONS}
@@ -350,10 +350,10 @@ check("control: a toy HOME made as the probe makes it lands in the private temp 
 shutil.rmtree(_probe_tmp)
 tempfile.tempdir = None
 
-# an adapter of the user's own does not need gum or the launcher
+# an adapter of the user's own does not need the launcher
 world(adapter="scripts/consent/custom", tools=())
 r = row()
-check("custom adapter without gum or launcher: PASS", r.level == "PASS", r)
+check("custom adapter without the launcher: PASS", r.level == "PASS", r)
 # production with commands only: a command stands in for the push
 world(prod={"commands": ["vercel deploy --prod"]})
 r = row()
@@ -374,8 +374,7 @@ r = fails("consent_guard.py missing", dict(consent_guard="missing"), "restore ho
 check("consent_guard.py missing: does not send the user to gateway.json", "gateway.json" not in r.detail, r.detail)
 fails("adapter not there", dict(adapter="not-there"), "not there", "scripts/consent/absent")
 fails("adapter not executable", dict(adapter_mode=0o644), "not executable", "chmod +x")
-fails("built-in adapter without gum", dict(tools=("omarchy-launch-floating-terminal-with-presentation",)), "`gum`", "install gum")
-fails("built-in adapter without the Omarchy launcher", dict(tools=("gum",)), "omarchy-launch-floating-terminal-with-presentation", "another adapter")
+fails("built-in adapter without the Omarchy launcher", dict(tools=()), "omarchy-launch-floating-terminal-with-presentation", "another adapter")
 fails("no project declares production", dict(projects="none"), "no project", "production", "never open")
 fails("no project at all", dict(projects="absent"), "no project", "production")
 fails("a project's production is invalid", dict(projects="invalid"), "app.claude.json", "fix the project")

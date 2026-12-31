@@ -525,7 +525,7 @@ or switch the integration off.
 
 ### doctor: consent
 Linux only. While `integrations.consent` is off it is a SKIP. On, the first problem is a FAIL with its fix: `hooks/consent_guard.py` cannot be loaded, `config/gateway.json` is missing or invalid, the adapter is missing
-(it needs Omarchy and `gum`), no project declares `production` (the window would never open), `~/.claude/settings.json` lacks the `--consent` entry with `"onFailure": "block"`, or the smoke test (a push to a production branch
+(it needs Omarchy), no project declares `production` (the window would never open), `~/.claude/settings.json` lacks the `--consent` entry with `"onFailure": "block"`, or the smoke test (a push to a production branch
 with no one to ask must exit 2 with `CONSENT_UNATTENDED:`) fails. On Windows and macOS the row is a SKIP, since the window is Linux-only.
 
 ### doctor: powershell deny
