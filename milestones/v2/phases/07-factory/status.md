@@ -26,5 +26,12 @@ The files named here are in `.git/apex/notes/` of the main checkout of Plasma, o
 - From the sidebar (Apex pull request 141): a task may carry `title`, only once every Apex that checks the plan has it. `apex stage` notes the leading chat in `leads/`; the guide has the form.
 - For 07.3: a missing `orca` program is a fault that passes (`research/trials.md`, 10).
 
-## Rules
-No more than three builders at once, the sidebar phase included, a commit after each green step, nothing long that loses its result when it is cut. No new wave above 85% of the Claude week or 80% of the 5 hours.
+## Rules while the owner is away (from 2026-12-31, 16:25)
+The owner: "manage everything", "just don't ask anything that doesn't strictly need me", "targeted and realistic", "consistent throughout time and efficient".
+- Technical questions go to the bot. What is the owner's (vision, look, critical merges, logins, a restart of Orca) goes on one list with a recommendation, and the work goes on with the rest.
+- No critical merge, no `plasma update`, no restart of Orca.
+- No new wave above 85% of the Claude week or 80% of the 5 hours: save a resume point and rest until Monday 05:00. No more than three builders at once, the sidebar phase included.
+- Reviews: one round and one check of the repairs. One more only for a blocker. One Gemini seat for an approach and one at the end, two only for the build loop (07.3).
+- What comes up beside the plan becomes an issue. A resume point after each finished step. Commit after each green step.
+
+**The order:** 07.2 to the end (it then waits for the owner). The whole run of the planted faults. 07.3 on the phase branch, all but what needs the new Plasma installed, after a post-mortem of its changed plan. Then stop: its restart test needs the owner. 07.4 gets its council and a reading of its plan, no code.
