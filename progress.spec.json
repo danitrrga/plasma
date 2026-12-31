@@ -517,7 +517,7 @@
      "fs": 13
     },
     {
-     "t": "After part 4",
+     "t": "The Linux PC",
      "at": [
       0,
       228
@@ -528,30 +528,10 @@
      "fs": 14
     },
     {
-     "t": "One small setting on GitHub. I bring it to\nyou",
-     "at": [
-      294,
-      232
-     ],
-     "shape": "text",
-     "fs": 13
-    },
-    {
-     "t": "The Linux PC",
-     "at": [
-      0,
-      304
-     ],
-     "role": "decision",
-     "w": 270,
-     "h": 52,
-     "fs": 14
-    },
-    {
      "t": "When you sit at it. You tell me",
      "at": [
       294,
-      308
+      232
      ],
      "shape": "text",
      "fs": 13
