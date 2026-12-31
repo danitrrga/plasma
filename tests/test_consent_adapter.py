@@ -206,7 +206,7 @@ KEYS = (
     ("Escape", [b"\x1b"], "no"),
     ("Ctrl-C", [b"\x03"], "no"),
     ("Ctrl-D", [b"\x04"], "no"),
-    ("the terminal closes", None, "no"),
+    ("the input ends", None, "no"),  # the other side of the pty closes; the viewer has no controlling terminal here
 )
 
 
