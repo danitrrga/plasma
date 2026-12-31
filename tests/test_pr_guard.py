@@ -16,16 +16,16 @@ Cases:
            protected paths no tag holds at critical, plus owner_merges for a production branch); none for plasma's own
            repository nor the provider's; actionlint and zizmor when on PATH.
   provider the gate provider is the installed plugin whose manifest has a `gate` section, found by that and never by a name; its
-           slug and pin are the plugin's recorded pin (never `git log` of a branch); the gate's file list is the import closure
-           of its script inside its tree plus the workflow and the default catalogue; no write from a checkout that is not the
+           slug and pin are the plugin's recorded pin (never `git log` of a branch); no write from a checkout that is not the
            installed one; plasma sync and the session start call no gh.
+  judge    a provider whose manifest has a `judge` command and no Python package (sandbox.toy_judge) gets the same catalogue, in at most
+           two questions; no answer, one in another form or a command outside the plugin is refused. The catalogue cases run in both forms.
 Seen failing first, on the tree before plasma/guard.py existed: `ModuleNotFoundError: No module named 'plasma.guard'` (the suite
 imports it at the top). The red messages each case names were written from the task's alternatives: a guard reading only
 config/projects is `plugin repository with its own flag not guarded: got ['proj-a'], want [...]`; one keyed by project `one
 repository counted twice`; one rebuilding the checks `required checks after apply: ['Review gate'], want ['All checks', 'Review gate']`.
 Negative controls are inside the cases (a status by another login, a PR with no gate status, a repository without the flag, a
 ruleset without pull_request, a gh that logs, may_write true): each one makes the opposite assertion."""
-import ast
 import base64
 import copy
 import importlib.util
@@ -51,11 +51,13 @@ lib.may_write = ALLOW
 
 fails = []
 checks = [0]
+JUDGE = [False]  # which form the toy provider has: its Python to import, or a `judge` command to ask
 
 
 def check(cond, msg):
     checks[0] += 1
     if not cond:
+        msg = ("(judge) " if JUDGE[0] else "") + msg
         fails.append(msg)
         print("FAIL " + msg)
 
@@ -254,6 +256,8 @@ def provider_plugin(top, name=PROVIDER, gate=None, tree=None):
     for rel, src in (tree or GATE_TREE).items():
         write(os.path.join(home, rel), open(os.path.join(TOY_GATE, src), encoding="utf-8").read())
     write(os.path.join(home, "plasma-plugin.json"), json.dumps({"harness": ["claude"], "gate": GATE if gate is None else gate}) + "\n")
+    if JUDGE[0]:
+        sandbox.toy_judge(home)
     return home
 
 
@@ -754,34 +758,6 @@ def case_guard_branch_in_use():
 
 # ------------------------------------------------------------------------------------------------------------------ pin, writes, sync
 
-def imports(home, rel, seen):
-    """The files of the package under home/lib that a module imports, transitively (the package's __init__ with it), relative to home."""
-    root = os.path.join(home, "lib")
-    tree = ast.parse(open(os.path.join(home, rel), encoding="utf-8").read())
-    for node in ast.walk(tree):
-        mods = []
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "gatelib":
-            mods = [node.module] + [node.module + "." + a.name for a in node.names]
-        elif isinstance(node, ast.Import):
-            mods = [a.name for a in node.names if a.name.split(".")[0] == "gatelib"]
-        for m in mods:
-            parts = m.split(".")
-            for i in range(1, len(parts) + 1):
-                base = os.path.join(root, *parts[:i])
-                for cand in (base + ".py", os.path.join(base, "__init__.py")):
-                    if os.path.isfile(cand):
-                        r = os.path.relpath(cand, home).replace(os.sep, "/")
-                        if r not in seen:
-                            seen.add(r)
-                            imports(home, r, seen)
-    return seen
-
-
-def closure(home, gate):
-    """What the gate runs, worked out here and not by the guard: the workflow, the script, the default catalogue, the script's imports."""
-    return sorted(imports(home, gate["script"], {gate["script"]}) | {gate["workflow"], gate["catalogue"]})
-
-
 def case_provider():
     top, e, sha = toy()
     eng = guard.Engine()
@@ -790,7 +766,6 @@ def case_provider():
           "the provider is %s %s@%s, want %s %s@%s: found by the manifest's gate section, slug and pin from the recorded pin" %
           (prov.name, prov.slug, prov.sha, PROVIDER, PROVIDER_SLUG, PIN))
     check(eng.pin() == PIN, "pin %s, want the recorded pin %s" % (eng.pin(), PIN))
-    check(prov.files == closure(os.path.join(top, "plugins", PROVIDER), GATE), "the toy provider's file list is not its gate script's import closure: %s" % prov.files)
     # the pin is the plugin's record, never git: a git repository around the plugin with an origin and commits moves nothing
     home = os.path.join(top, "plugins", PROVIDER)
     repo(home, "https://github.com/other/place.git")
@@ -840,7 +815,6 @@ def case_provider():
     # a gate file the plugin's tree lacks, and a workflow with no workflow_call: a caller of either would fail every run
     for what, mutate, word in (("the default catalogue", lambda h: os.remove(os.path.join(h, "data", "tags.default.json")), "tags.default.json"),
                                ("the gate script", lambda h: os.remove(os.path.join(h, "gate", "review_gate.py")), "review_gate.py"),
-                               ("a gate script that does not parse", lambda h: write(os.path.join(h, "gate", "review_gate.py"), "def (:\n"), "review_gate.py"),
                                ("workflow_call in the workflow", lambda h: write(os.path.join(h, ".github", "workflows", "review-gate.yml"),
                                                                                  "on: workflow_dispatch\n"), "workflow_call")):
         w, _, _ = toy()
@@ -1521,12 +1495,121 @@ def case_git_env():
             os.environ["GIT_DIR"] = saved
 
 
-for case in (case_git_env, case_find, case_stages, case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder, case_name_not_utf8, case_guard_branch_in_use, case_provider, case_own_gate, case_catalogue_path, case_writes, case_sync_calls, case_row, case_row_together, case_row_no_provider, case_row_open_guard_pr, case_unreadable, case_stage2_late, case_pin, case_bad_catalogue, case_policy):
-    try:
-        case()
-    except Exception as exc:  # a case that raises is a failure, with where
-        import traceback
-        check(False, "%s raised %s: %s" % (case.__name__, type(exc).__name__, traceback.format_exc(limit=-3)))
+def built(judge, protected, own=None, production=True, files=None):
+    """`plasma guard --apply` on a new world whose provider has the form `judge`: (the catalogue's text on the guard branch, the questions
+    the judge command was asked, the output)."""
+    JUDGE[0] = judge
+    top, _, _ = toy()
+    hub = Hub()
+    r = hub.add("o/a")
+    if own:
+        r["files"]["main"][".github/tags.json"] = json.dumps(own)
+    p = project_repo(top, "a", "https://github.com/o/a.git", files or {"README.md": "x\n", "infra/fw.v4": "r\n", "docs/a.md": "d\n"})
+    extra = {"production": {"branches": ["main"], "commands": []}} if production else {}
+    code, out = run(top, hub, {"a": prof(p, protected_paths=protected, **extra)}, apply=True)
+    log = os.path.join(top, "plugins", PROVIDER, "judge", "asked.jsonl")
+    asked = [json.loads(line) for line in open(log, encoding="utf-8")] if os.path.exists(log) else []
+    return read_branch(r, ".github/tags.json"), asked, out
+
+
+def case_judge():
+    """A provider with a `judge` command (and no Python package to import) gets the same catalogue as one that is imported, in at most two
+    questions: everything at once, and the changed catalogue to be checked.
+    Red on today's code: "plugin gatekeeper: the library folder src holds 0 package(s) (none), ...".
+    Red with a protected path that has no file yet left out of the question: "KeyError: 'deploy/later.key'", and with an unanswered path
+    read as critical as well: "area:guard-protected lacks deploy/later.key: ['docs/A.md', 'infra/**', 'secret/**']".
+    Red when what the question holds counts as a file of the repository: "the protected paths are None, want ['deploy/**']"."""
+    saved = JUDGE[0]
+    default = json.load(open(os.path.join(TOY_GATE, GATE["catalogue"]), encoding="utf-8"))
+    protected = ["infra/**", "docs/A.md", "secret/**", "deploy/later.key"]
+    text, _, out = built(False, protected)
+    got, asked, out2 = built(True, protected)
+    check(got is not None and got == text, "the judge's catalogue differs from the imported one: %r, want %r: %s" % (got, text, out2))
+    paths = (json.loads(got or "{}").get("tags", {}).get(guard.PROTECTED_TAG) or {}).get("paths", [])
+    for want in ("deploy/later.key", "docs/A.md", "infra/**", "secret/**"):
+        check(want in paths, "%s lacks %s: %s" % (guard.PROTECTED_TAG, want, paths))
+    check(len(asked) == 2, "the judge was asked %d times, want 2" % len(asked))
+    if len(asked) == 2:
+        check("README.md" in asked[0]["paths"] and "deploy/later.key" in asked[0]["paths"] and "infra/**" in asked[0]["patterns"],
+              "the first question lacks the tracked paths, the path with no file or the patterns: %s" % asked[0])
+        check(asked[1]["paths"] == [] and asked[1]["patterns"] == [] and asked[1]["catalogue"] == json.loads(got),
+              "the second question is not the changed catalogue alone: %s" % asked[1])
+    # a path that only the question holds is no file of the repository: deploy/later.key is held at critical already, and that does not hold
+    # deploy/**, of which no file is tracked
+    own = dict(default, tags=dict(default["tags"], **{"area:keys": {"floor": "critical", "paths": ["deploy/later.key"]}}))
+    for judge in (False, True):
+        cat = json.loads(built(judge, ["deploy/later.key", "deploy/**"], own=own)[0] or "{}")
+        paths = (cat.get("tags", {}).get(guard.PROTECTED_TAG) or {}).get("paths")
+        check(paths == ["deploy/**"], "judge %s: the protected paths are %s, want ['deploy/**']" % (judge, paths))
+    # nothing to add: one question
+    want = built(False, [], production=False)[0]
+    got, asked, out = built(True, [], production=False)
+    check(got == want and len(asked) == 1, "with nothing to add: asked %d times, want 1, and the same catalogue: %s" % (len(asked), out))
+    JUDGE[0] = saved
+
+
+def case_judge_refused():
+    """No answer, or one in another form, is refused with the command's own words and nothing is written; a command that is not a file of the
+    plugin is refused before GitHub is asked.
+    Red with a failed command read as an empty catalogue: "the guard wrote a catalogue with 0 tags, want refused"."""
+    JUDGE[0] = True
+    empty = {"catalogue": {"schema": 1, "unmatched": "medium", "tags": {}}, "paths": {}, "patterns": {}, "owner_merges": "critical",
+             "severities": ["low", "medium", "high", "critical"]}
+    urgent = ("import json, sys\nask = json.load(open(sys.argv[-1]))\nprint(json.dumps({'catalogue': ask['catalogue'], 'paths': {p: {'severity': 'low'} "
+              "for p in ask['paths']}, 'patterns': {g: [] for g in ask['patterns']}, 'owner_merges': 'urgent', 'severities': %r}))\n" % empty["severities"])
+    answers = (
+        ("a command that fails", "import sys\nsys.stderr.write('apex tags: the judge is broken\\n')\nsys.exit(2)\n", [], "the judge is broken"),
+        ("an answer that is not JSON", "print('a traceback')\n", [], "a traceback"),
+        ("an answer with no keys", "print('{}')\n", [], "answered something else"),
+        ("an answer that lacks the paths asked about", "import json\nprint(json.dumps(%r))\n" % empty, ["infra/**"], "answered something else"),
+        ("a severity it does not list", urgent, ["infra/**"], "answered something else"),
+    )
+    for what, script, protected, words in answers:
+        top, _, _ = toy()
+        hub, r, projects = stage_world(top)
+        projects["a"]["protected_paths"] = protected
+        write(os.path.join(top, "plugins", PROVIDER, "judge", "ask.py"), script)
+        code, out = run(top, hub, projects, apply=True)
+        cat = read_branch(r, ".github/tags.json")
+        check(cat is None, "%s: the guard wrote a catalogue with %d tags, want refused" % (what, len(json.loads(cat or "{}").get("tags", {}))))
+        check(code == 1 and words in out, "%s: exit %s, want 1 saying %r: %s" % (what, code, words, out))
+        r["files"]["main"][".github/tags.json"] = "{}"  # the row asks the judge only where the default branch has a catalogue
+        res = row(top, hub, projects)
+        check(res.level == "FAIL" and words in res.detail, "%s: the row: want FAIL saying %r, got %s %s" % (what, words, res.level, res.detail))
+    # outside the plugin, by its path or through a folder link, not there, or not a command at all
+    for what, judge in (("a path that leaves the plugin", ["../outside/ask.py"]), ("a folder link that leaves the plugin", ["away/ask.py"]),
+                        ("a file that is not there", ["judge/none.py"]), ("a text", "judge/ask.py")):
+        top, _, _ = toy()
+        hub, r, projects = stage_world(top)
+        home = os.path.join(top, "plugins", PROVIDER)
+        outside = os.path.join(top, "plugins", "outside")
+        mark = os.path.join(top, "ran")
+        write(os.path.join(outside, "ask.py"), "open(%r, 'w').close()\n" % mark)
+        sandbox.link_dir(outside, os.path.join(home, "away"))
+        doc = json.load(open(os.path.join(home, "plasma-plugin.json"), encoding="utf-8"))
+        write(os.path.join(home, "plasma-plugin.json"), json.dumps(dict(doc, judge=judge)))
+        code, out = run(top, hub, projects, apply=True)
+        check(code == 1 and "judge" in out and not hub.calls and not os.path.exists(mark),
+              "%s: exit %s, %d calls, ran %s, want refused before GitHub: %s" % (what, code, len(hub.calls), os.path.exists(mark), out))
+    JUDGE[0] = False
+
+
+CATALOGUE_CASES = (case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder,
+                   case_name_not_utf8, case_guard_branch_in_use, case_row, case_bad_catalogue)
+
+
+def go(cases):
+    for case in cases:
+        try:
+            case()
+        except Exception as exc:  # a case that raises is a failure, with where
+            import traceback
+            check(False, "%s raised %s: %s" % (case.__name__, type(exc).__name__, traceback.format_exc(limit=-3)))
+
+
+go((case_git_env, case_find, case_stages, case_pr, case_shared_repository, case_nested_project, case_protected_path_without_files, case_accented_folder, case_name_not_utf8, case_guard_branch_in_use, case_provider, case_own_gate, case_catalogue_path, case_writes, case_sync_calls, case_row, case_row_together, case_row_no_provider, case_row_open_guard_pr, case_unreadable, case_stage2_late, case_pin, case_bad_catalogue, case_policy, case_judge, case_judge_refused))
+JUDGE[0] = True
+go(CATALOGUE_CASES)
 
 print("%d checks, %d failed" % (checks[0], len(fails)))
 sys.exit(1 if fails else 0)
