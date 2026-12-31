@@ -2,10 +2,10 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 14:59: the build of 07.2 runs. The council on 07.3 has agreed and its plan is changed.
+**Last renewed:** 2026-12-31, 16:15: 07.2 is in its second wave (T1 and T3 done, T2 in its third try). Apex's master with the first part of the sidebar is in the phase branch.
 
 ## Done
-- 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
+- 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
 - 07.2: its council has agreed, its plan is changed, checked by a post-mortem (no blocker) and corrected. It can be built.
 
 ## Running
@@ -21,6 +21,9 @@ The files named here are in `.git/apex/notes/` of the main checkout of Plasma, o
 4. **07.3:** its council has agreed and its plan is changed (`research/council.md`). Before its first wave: 07.2 merged and on every machine, the master of Apex taken in, a post-mortem of the changed plan, and `src/test/toys/github-answers.json` recorded by the lead on a private throwaway repository.
 
 ## To file or to repair
+- A lead's answer must not let a task change a file of the task beside it: `apex wave report` refuses it each time (cost two tries in 07.2, T2). Say it in the report of the part.
+- 07.2, T2 keeps the 30 seconds of `_ask`; the plan says 120. Correct the plan when the run has ended.
+- From the sidebar (Apex pull request 141): a task may carry `title`, only once every Apex that checks the plan has it. `apex stage` notes the leading chat in `leads/`; the guide has the form.
 - For 07.3: a missing `orca` program is a fault that passes (`research/trials.md`, 10).
 
 ## Rules
