@@ -58,11 +58,9 @@ behind every "built".
   execution in git worktrees, review, a report and the close. The orchestrator is
   the only agent that talks to you. Every other agent gets, by path in its brief, what its job needs and returns a short answer
   with a path. Built and merged from discuss to close, the premortem and execute commands included.
-- **The factory.** It takes a GitHub issue labelled `factory` and runs the same steps with nobody watching, each job in
-  its own container. Only work on a closed list of mechanical changes is offered to it, every change gets three
-  attempts, and in the trial mode it never merges. Afterwards it merges into an integration branch, never into your
-  main branch, and you pass that on when you choose. Planned; the pieces around it are built (the stage machine,
-  the skill that offers it work).
+- **The factory.** It takes a GitHub issue labelled `factory` (the label is your yes to what the issue says) and builds
+  it into a pull request with nobody watching, under the same tags and review gate as a session with you. It asks you
+  where the choice is yours, and its automatic merge starts switched off. Planned: it is being built.
 - **The weekly improvement.** Once a week an agent reads the transcripts of the week and proposes changes to the
   system. It applies Musk's algorithm in series, one agent per step: question the requirement, delete, simplify,
   accelerate, automate, in that order and never faster before the earlier steps are done. Each proposal names the layer
@@ -128,7 +126,7 @@ source in a `referent:` line.
 
 ### What exists today
 
-- **Built, on the default branch:** Apex's skills (`discuss`, `premortem`, `execute`, `heal`, `wayfinder`, `gather-context`, `recap`, `catch-up` and `factory-issue`) and the agents of the pre-mortem, plan and post-mortem; `apex wave run`
+- **Built, on the default branch:** Apex's skills (`discuss`, `premortem`, `execute`, `heal`, `wayfinder`, `gather-context`, `recap` and `catch-up`) and the agents of the pre-mortem, plan and post-mortem; `apex wave run`
   (a part's waves of executors in worktrees, each agent an Orca worker, up to three fix rounds per job, the gate, reviewers, the verifier, the
   security reviewer; the gate is GitHub CI when it can answer and the project's `checks` here when not, and a check CI cannot run goes in `checks_quick`); the project's state under `.apex/`; the stage table;
   the `premortem` and `execute` skills that carry a work item from the close of the discuss to the close of the phase; and Plasma's
@@ -136,7 +134,7 @@ source in a `referent:` line.
 - **Memory:** a project's `memory` backend is claude-mem-lite (a plugin in its `plugins_keep`) or Hindsight (a `memory` field holding its server's `https://` URL and bank,
   wired by Plasma where Hindsight's client is staged); the doctor's `memory` row checks whichever the project has.
 - **Retired:** MemPalace, a memory store that was tried and removed.
-- **Planned, not built:** the factory's unattended runner and the weekly improvement.
+- **Planned, not built:** the factory and the weekly improvement.
 
 ```sh
 apex --help                                     # every command, one line each

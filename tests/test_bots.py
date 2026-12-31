@@ -287,7 +287,7 @@ def refusals():
             continue
         looked += 1
         kind = kind[0] if isinstance(kind, tuple) else bool if kind == frozenset({bool, dict}) else str if isinstance(kind, frozenset) else kind
-        why = lib.project_error(bots_file(**{field: "off" if field == "factory" else sample[kind]}))
+        why = lib.project_error(bots_file(**{field: sample[kind]}))
         if not (why and field in why and "a bots file may not set it" in why):
             bad.append("a bots file with %s = %r, want it refused with 'a bots file may not set it'" % (field, why))
     if looked < 20:

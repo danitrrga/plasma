@@ -567,6 +567,31 @@ for other_session in (False, True):
         check("one run: each project is printed once", all(out.count("claude key: " + sync.mcp.project_key(d)) == 1 for d in dirs.values()), out[-900:])
 del os.environ["TOY_CLAUDE_JSON"]
 
+# ---------------------------------------------------------------------------------------------------------- 8. factory
+# The table `factory` of `plugin_settings.apex`, of the stack or of the project, reaches apex.json as it stands, and nothing is written without
+# it: neither the table nor `project.factory_branch`, also for a project file that still holds the old fields `factory` and `factory_ui_bugs`.
+# Red before: "factory of the written file = {'ui_bugs': False}, want {'threads': 1}".
+bare = {k: v for k, v in RICH.items() if k not in ("factory", "factory_ui_bugs")}
+of_stack = plasma_json(agy=False)
+with open(of_stack, "w", encoding="utf-8") as fh:
+    json.dump({"integrations": {k: False for k in lib.INTEGRATIONS}, "framework": dict(FW, factory={"threads": 2})}, fh)
+own = {"plugin_settings": {"apex": {"factory": {"threads": 1}}}}
+for i, (label, settings, prof, want) in enumerate((
+        ("the project sets it", fjson, dict(bare, **own), {"threads": 1}),
+        ("the stack sets it", of_stack, bare, {"threads": 2}),
+        ("only the old fields", fjson, RICH, None),
+        ("nobody sets it", fjson, bare, None))):
+    project = make_project(os.path.join(TOY, "toyproj-factory-%d" % i))
+    cfg = make_world(os.path.join(TOY, "world-factory-%d" % i), settings, {"toyapp": dict(prof, project_path=project, plugins=["apex"])})
+    code, out = run_head(cfg, ["toyapp"], settings)
+    path = os.path.join(project, ".claude", "apex.json")
+    doc = json.load(open(path)) if os.path.exists(path) else {}
+    check("factory, %s: the sync exits 0 without a `!`" % label, code == 0 and bool(doc) and not bangs(out), (code, out[-400:]))
+    check("factory, %s: factory of the written file = %r, want %r" % (label, doc.get("factory"), want), doc.get("factory") == want)
+    check("factory, %s: project.factory_branch is not written" % label, "factory_branch" not in doc.get("project", {}), doc.get("project"))
+    held = [l.split("its settings hold ")[1].split(", which")[0] for l in out.splitlines() if "its settings hold " in l]  # `linear` is there
+    check("factory, %s: no line says that the table is not passed on" % label, not any("factory" in h for h in held), held)
+
 sandbox.cleanup(bool(failures))
 for f in failures:
     print("FAIL", f)

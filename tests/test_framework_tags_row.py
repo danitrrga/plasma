@@ -18,6 +18,7 @@ DTC-382 (the strict exit-1 rule of make() with no `claude` on PATH, GitHub's Lin
   AssertionError: plasma project add demo --plugin apex --apply: exit 1, and not the one tolerated (a failed row that is not apex's setup: sync   plasma sync --apply demo exited 1: == plasma: agent config ==)
 Controls (one line of plasma/plugins.py tags_row changed in the world), seen when written, not run since the purge of inline mutants: the
 FAIL branch taken out is caught by c; a row that PASSes with nothing looked at is caught by e."""
+import json
 import os
 import re
 import shutil
@@ -25,6 +26,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import fakebin  # noqa: E402
 import sandbox  # noqa: E402
 import test_new as tn  # noqa: E402
 
@@ -237,6 +239,34 @@ def case_e(w):
     return []
 
 
+def case_node(w):
+    """A toy plugin of the new form: its `catalogue` is a .mjs file and it names a Node. With one (a fake that runs what it is given) the row
+    PASSes with what the command printed; without any it is SKIP, NOT RUN, NOT ARMED, naming Node."""
+    doc = {"source": "default", "catalogue": {"tags": {"area:toy": {"paths": ["a/**", "b/**"]}}}}
+    bins = os.path.join(w.top, "node-bin")
+    fakebin.script(bins, "node", 'import json, os, re, sys\n'
+                   'a = sys.argv[1:]\n'
+                   'if a == ["--version"]:\n    print("v24.12.0")\n'
+                   'elif not a or not a[0].endswith(".mjs") or not os.path.isfile(a[0]):\n    sys.exit("fake node: unexpected argv %r" % (a,))\n'
+                   'else:\n    print(json.loads(re.search(r\'^console\\.log\\((".*")\\);$\', open(a[0]).read(), re.M).group(1)))\n')
+    tn.write(os.path.join(w.plugin, "plasma-plugin.json"), '{"harness": ["claude"], "node": "24.0.0", "catalogue": ["catalogue.mjs"]}\n')
+    tn.write(os.path.join(w.plugin, "catalogue.mjs"), "const who = () => 1;\nconsole.log(%s);\n" % json.dumps(json.dumps(doc)))
+    path = w.env["PATH"]
+    w.env["PATH"] = bins + os.pathsep + path
+    make(w)
+    looked[0] += 1
+    r, _ = row(w, "demo")
+    bad = []
+    if not r or not r.startswith("PASS") or "1 tag(s), 2 glob(s)" not in r:
+        bad.append("node: a .mjs catalogue: want a PASS with its counts: %s" % r)
+    w.env["PATH"] = os.path.join(w.top, "fake-bin") + os.pathsep + fakebin.path_with(os.path.join(w.top, "bare-bin"))  # no Node
+    looked[0] += 1
+    r, _ = row(w, "demo")
+    if not r or not r.startswith("SKIP") or "demo (NOT RUN" not in r or "Node" not in r:
+        bad.append("node: no Node: want SKIP, NOT RUN naming Node, demo not looked at: %s" % r)
+    return bad
+
+
 def case_unit():
     """The process apex runs in: NoDefaultCurrentDirectoryInExePath=1 in its environment (a git.exe planted in a project's root is not run
     from there on Windows), and the reason shown is apex's own `apex tags:` line, not the usage tail under it."""
@@ -340,7 +370,8 @@ def run_case(tag, fn, **kw):
 
 def main():
     failures = ["real: " + f for f in case_unit() + case_settings_fix() + case_exit_1() + case_doctor_fails()]
-    for tag, fn, kw in (("tgabc", case_abc, {}), ("tgd", case_d, {}), ("tgr", case_repos, {}), ("tgs", case_repos_review, {}), ("tge", case_e, {"real": False})):
+    for tag, fn, kw in (("tgabc", case_abc, {}), ("tgd", case_d, {}), ("tgr", case_repos, {}), ("tgs", case_repos_review, {}), ("tge", case_e, {"real": False}),
+                        ("tgn", case_node, {"real": False})):
         failures += ["real: " + f for f in run_case(tag, fn, **kw)]
     if looked[0] < 20:
         failures.append("looked at %d cases, want at least 20" % looked[0])

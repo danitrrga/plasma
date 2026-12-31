@@ -1339,6 +1339,193 @@ try:
     row = plugins_row(a={"plugins": ["secretplug"]})
     check("plugins row: FAIL naming the repository and the two key classes", row.level == "FAIL" and "owner/secretplug" in row.detail
           and "gh" in row.detail and "classic" in row.detail and "repo" in row.detail, row)
+
+    # 14. `node`: a plugin whose commands are not Python, and the Node it needs. The Node is a fake that rejects what it is not asked for.
+    os.remove(os.path.join(TOY, "private"))
+    FAKE_NODE = r'''import json, os, re, sys
+a = sys.argv[1:]
+if a == ["--version"]:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "node.version")) as fh:
+        print(fh.read())
+    sys.exit(0)
+if not a or a[0].startswith("-") or not os.path.isfile(a[0]):
+    sys.exit("fake node: unexpected argv %r" % (a,))
+with open(a[0], encoding="utf-8") as fh:
+    for said in re.findall(r'^console\.log\((".*")\);$', fh.read(), re.M):
+        print(json.loads(said))
+'''
+    NODE_BIN, BARE = os.path.join(TOY, "node-bin"), os.environ["PATH"]  # BARE holds no Node
+    fakebin.script(NODE_BIN, "node", FAKE_NODE)
+
+    def node(found):
+        """The Node that is on PATH from here: one that says it is `found`, or with None no Node at all."""
+        write(os.path.join(NODE_BIN, "node.version"), found or "")
+        os.environ["PATH"] = NODE_BIN + os.pathsep + BARE if found else BARE
+
+    def clean():
+        projects_of()
+        sysutil.rmtree(os.path.join(lib.MACHINE, "plugins"), ignore_errors=True)
+        sysutil.rmtree(os.path.join(lib.MACHINE, "data", "plugins"), ignore_errors=True)
+        if os.path.exists(toolchain.MANIFEST):
+            os.remove(toolchain.MANIFEST)
+
+    clean()
+    for doc in ({"node": "24.12.0"}, {"node": "24.12"}, {"judge": ["judge.ts"]}, {"in_use": ["bin/apex", "in-use"]}):
+        plugin_file("formed", doc)
+        spec, why = plugins.load("formed")
+        check("node: the manifest %s loads" % json.dumps(doc), spec is not None and all(spec.get(k) == v for k, v in doc.items()), why)
+    for bad in (24, "24", "v24.1.0", "24.12.0\n", "", ">=24.1", ["24.12"]):
+        plugin_file("formed", {"node": bad})
+        why = plugins.load("formed")[1]
+        check("node %r is refused" % (bad,), why is not None and "node is not a version" in why, why)
+    for key in ("judge", "in_use"):
+        for bad in (["../x.ts"], ["/x.ts"], "x.ts", [1]):
+            plugin_file("formed", {key: bad})
+            why = plugins.load("formed")[1]
+            check("%s %r is refused" % (key, bad), why is not None and "%s is not a command whose first word is a relative path" % key in why, why)
+
+    # the program is picked by the ending of the file
+    clean()
+    COMMANDS = (("nts", "busy.ts", 'const who: string = "x";\nconsole.log("run ts");\n', "run ts"),
+                ("nmjs", "busy.mjs", 'const who = () => 1;\nconsole.log("run mjs");\n', "run mjs"),
+                ("njs", "busy.js", 'const who = () => 1;\nconsole.log("run js");\n', "run js"),
+                ("npy", "busy.py", 'print("run py")\n', "run py"), ("nbin", "bin/apex", 'print("run bin")\n', "run bin"))
+    for name, rel, text, _ in COMMANDS:
+        plugin_file(name, {"busy": [rel]})
+        write(os.path.join(plugins.folder(name), rel), text)
+
+    def asked():
+        projects_of(**{name: {"plugins": [name]} for name, _, _, _ in COMMANDS})
+        running, unanswered, _ = plugins.busy()
+        return {p: line for p, _, line in running}, {p: why for p, _, why in unanswered}
+
+    node("v24.12.0")
+    said, broke = asked()
+    for name, rel, _, line in COMMANDS:
+        got = "SyntaxError from Python" if "SyntaxError" in broke.get(name, "") else said.get(name, broke.get(name))
+        check("busy of a %s plugin = %s, want its lines" % (os.path.splitext(rel)[1] or rel, got), said.get(name) == line, broke)
+    node(None)
+    said, broke = asked()
+    check("busy without Node: a .ts, .mjs and .js command is NOT RUN, naming Node", all(
+        broke.get(n, "").startswith("NOT RUN") and "Node" in broke.get(n, "") for n in ("nts", "nmjs", "njs")), broke)
+    check("busy without Node: Python commands answer as before", (said.get("npy"), said.get("nbin")) == ("run py", "run bin"), (said, broke))
+
+    # the versions are compared as numbers
+    def node_row():
+        fn = ROWS.get("plugin node")
+        return fn() if fn else lib.Result("no row", "plugin node", "")
+
+    clean()
+    plugin_file("plain", {})
+    node("v24.12.0")
+    row = node_row()
+    check("plugin node: SKIP, NOT RUN, NOT ARMED, when no plugin has the key", row.level == "SKIP" and row.detail.startswith(lib.NOT_ARMED), row)
+    for want, found, level in (("24.12.0", "24.12.0", "PASS"), ("24.12.0", "24.12.1", "PASS"), ("24.12.0", "25.0.0", "PASS"),
+                               ("24.12.0", "100.0.0", "PASS"), ("24.12", "24.12.0", "PASS"), ("24.12.0", "24.9.0", "FAIL"),
+                               ("24.12.0", "22.99.99", "FAIL"), ("24.12.0", "nonsense", "FAIL")):
+        plugin_file("toy", {"node": want})
+        node("v" + found)
+        row = node_row()
+        words = {"PASS": "enough", "FAIL": "too old"}
+        check("%s for %s = %s, want %s" % (found, want, words.get(row.level, row.level), words[level]), row.level == level, row)
+    node("v24.9.0")
+    row = node_row()
+    check("plugin node: FAIL naming the plugin, both versions and the repair", all(
+        t in row.detail for t in ("toy", "24.12.0", "24.9.0", "install Node", "plasma update")), row)
+    node(None)
+    row = node_row()
+    check("plugin node: FAIL without any Node", row.level == "FAIL" and "no Node" in row.detail, row)
+    node("v24.12.0")
+    row = node_row()
+    check("plugin node: PASS says how many plugins it looked at", row.level == "PASS" and "1 plugin(s)" in row.detail, row)
+
+    # the pin and the link stay where Node is too old
+    clean()
+    A, B, C = "1" * 40, "2" * 40, "3" * 40
+    needs = {"plasma-plugin.json": json.dumps({"node": "24.12.0"})}
+    for name in ("toy", "fresh"):
+        for sha, files in ((A, {"plasma-plugin.json": "{}"}), (B, needs), (C, needs)):
+            ARCHIVES["https://github.com/owner/%s/archive/%s.tar.gz" % (name, sha)] = archive("%s-%s" % (name, sha), files)
+
+    def repin(name, sha):
+        doc = lib.read_json(toolchain.MANIFEST)
+        write(toolchain.MANIFEST, json.dumps(dict(doc, tools=[dict(t, version=sha) if t.get("plugin") == name else t for t in doc["tools"]])))
+
+    def at(name):
+        """(the commit the pin names, the commit the link leads to)"""
+        link = plugins.folder(name)
+        return (plugins.pins().get(name, {}).get("version"), os.path.basename(os.path.realpath(link)) if os.path.lexists(link) else None)
+
+    def stored(name, sha):
+        return os.path.isdir(os.path.join(lib.MACHINE, "data", "plugins", name, sha))
+
+    def move(name, sha):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = plugins.move_pin(name, True, sha)
+        return code, out.getvalue()
+
+    def named(out, name):
+        return any(l.startswith("!") and name in l and "24.12.0" in l and "20.1.0" in l for l in out.splitlines())
+
+    STAYS = getattr(plugins, "STAYS", "no STAYS")
+    check("STAYS is neither of move_pin's exit codes", STAYS not in (0, 1, "no STAYS"), STAYS)
+    node("v20.1.0")
+    run_cli("plugin", "add", "owner/toy@" + A)
+    repin("toy", B)  # a pin that came with the stack
+    why = plugins.ensure(plugins.pins()["toy"])
+    check("plugins/toy points at the %s version, want the old one" % ("old" if at("toy")[1] == A else "new"), at("toy") == (B, A), at("toy"))
+    check("ensure says which Node the pin needs and what was found, and keeps the new version on disk",  # its caller names the plugin
+          isinstance(why, str) and "24.12.0" in why and "20.1.0" in why and stored("toy", B), (why, stored("toy", B)))
+    real_status, plugins.archive_status = plugins.archive_status, lambda url, token: 200
+    try:
+        lib.unlink(plugins.folder("toy"))  # a pin that came with the stack to a machine that had no version of it
+        row = plugins_row(a={"plugins": ["toy"]})
+    finally:
+        plugins.archive_status = real_status
+    check("plugins row: a pin that only waits for its Node says which, not `toolchain --fix`",
+          row.level == "FAIL" and "24.12.0" in row.detail and "toolchain --fix" not in row.detail, row)
+    lib.replace_symlink(os.path.join(lib.MACHINE, "data", "plugins", "toy", A), plugins.folder("toy"))
+    projects_of()
+    row = node_row()
+    check("plugin node of a pinned version = %s, want FAIL" % row.level, row.level == "FAIL" and "toy" in row.detail and "not linked" in row.detail, row)
+    code, out = move("toy", B)
+    check("move_pin, a pin that came with the stack: STAYS, the link on the older version", code == STAYS and at("toy") == (B, A) and named(out, "toy"),
+          (code, at("toy"), out))
+    code, out = move("toy", C)
+    check("move_pin to a new version: STAYS, pin and link stay", code == STAYS and at("toy") == (B, A) and named(out, "toy"), (code, at("toy"), out))
+    check("move_pin to a new version: what it unpacked is removed again", not stored("toy", C), os.listdir(os.path.join(lib.MACHINE, "data", "plugins", "toy")))
+    repin("toy", A)
+    code, out = move("toy", B)
+    check("move_pin keeps a version that was unpacked before this call", code == STAYS and at("toy") == (A, A) and stored("toy", B), (code, at("toy"), out))
+
+    code, out = run_cli("plugin", "add", "owner/fresh@" + B)
+    check("plugin add with a too old Node: exit 1 with the line, no pin, no link, nothing unpacked left",
+          code == 1 and named(out, "fresh") and at("fresh") == (None, None) and not stored("fresh", B), (code, at("fresh"), stored("fresh", B), out))
+    code, out = run_cli("plugin", "add", "owner/toy@" + C)
+    check("plugin add with a too old Node over an earlier pin: the pin and the link stay",
+          code == 1 and named(out, "toy") and at("toy") == (A, A) and not stored("toy", C), (code, at("toy"), out))
+    node("v24.12.0")
+    code, out = run_cli("plugin", "add", "owner/fresh@" + B)
+    check("plugin add with a new enough Node links it (control)", code == 0 and at("fresh") == (B, B), (code, at("fresh"), out))
+    node(None)
+    code, out = move("fresh", B)
+    check("move_pin with nothing to move asks no Node and is 0", code == 0 and at("fresh") == (B, B), (code, out))
+
+    # a version whose manifest cannot be read moves as before
+    node("v20.1.0")
+    D = "4" * 40
+    ARCHIVES["https://github.com/owner/toy/archive/%s.tar.gz" % D] = archive("toy-" + D, {"plasma-plugin.json": json.dumps({"node": "24.12.0", "later": 1})})
+    code, out = move("toy", D)
+    check("a new version whose manifest is refused moves as before", code == 0 and at("toy") == (D, D), (code, at("toy"), out))
+
+    # a folder of the person's own is linked, and told
+    mine = os.path.join(TOY, "node-mine")
+    write(os.path.join(mine, "plasma-plugin.json"), needs["plasma-plugin.json"])
+    code, out = run_cli("plugin", "add", "toy", "--edit", mine)
+    check("plugin add --edit with a too old Node: linked, exit 0, and the line says it",
+          code == 0 and os.path.realpath(plugins.folder("toy")) == os.path.realpath(mine) and named(out, "toy"), (code, out))
+    clean()
 finally:
     os.environ["PATH"] = OLD_PATH
 

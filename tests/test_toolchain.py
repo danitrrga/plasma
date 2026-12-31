@@ -54,7 +54,8 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from plasma import cli, lib, toolchain  # noqa: E402
+from plasma import cli, lib, plugins, toolchain  # noqa: E402
+import fakebin  # noqa: E402
 import sandbox  # noqa: E402
 
 
@@ -349,13 +350,54 @@ def toy_settings(tmp, agy=False):
     return restore
 
 
+def waiting_plugin_case():
+    """A plugin pin that is unpacked and not linked because Node is missing or too old: a WARN that says so, so --fix ends with 0 and the
+    steps after it run; with a Node that is new enough it is the FAIL `missing` that --fix repairs."""
+    base, bad = sandbox.mkdtemp("toolchain-waiting-"), []
+
+    def want(label, got, expected):
+        if got != expected:
+            bad.append("%s = %r, want %r" % (label, got, expected))
+
+    bins = os.path.join(base, "bin")
+    saved = (toolchain.MANIFEST, toolchain.mise_file, toolchain.pip_file, lib.MACHINE, os.environ.get("PATH"))
+    entry = plugins.pin_entry("toy", "o/toy", "c" * 40)
+    try:
+        toolchain.MANIFEST, lib.MACHINE = os.path.join(base, "toolchain.json"), os.path.join(base, "machine")
+        toolchain.mise_file, toolchain.pip_file = lambda: os.path.join(base, "plasma.toml"), lambda: os.path.join(base, "pips")
+        os.makedirs(plugins.pin_dir(entry))
+        with open(os.path.join(plugins.pin_dir(entry), "plasma-plugin.json"), "w") as fh:
+            fh.write('{"node": "24.12.0"}')
+        with open(toolchain.MANIFEST, "w") as fh:
+            json.dump({"tools": [entry], "pip": []}, fh)
+        os.makedirs(bins)
+        os.environ["PATH"] = bins  # holds no Node yet
+
+        def seen():
+            results, todo, _ = toolchain.check()
+            row = next(r for r in results if r.name == "http:toy")
+            return (row.level, len(todo["plugins"])), row.detail
+
+        for label, found in (("no Node", None), ("an old Node", "v20.1.0")):
+            if found:
+                fakebin.script(bins, "node", 'import sys\nprint(%r) if sys.argv[1:] == ["--version"] else sys.exit("fake node")\n' % found)
+            got, detail = seen()
+            want("a plugin that waits, %s: (level, to install)" % label, got, ("WARN", 0))
+            want("a plugin that waits, %s: says which Node" % label, "24.12.0" in detail, True)
+        fakebin.script(bins, "node", 'print("v24.12.0")\n')
+        want("a plugin whose Node is there now: (level, to install)", seen()[0], ("FAIL", 1))
+    finally:
+        toolchain.MANIFEST, toolchain.mise_file, toolchain.pip_file, lib.MACHINE, os.environ["PATH"] = saved
+    return bad
+
+
 # Before any case, for the whole run: the cases below run at import. Seen failing with them ahead of it, under a HOME whose
 # plasma.json holds minimum_release_age_days as the text "1": "windows: the pin whose os excludes windows is a SKIP naming it = []".
 toy_settings(sandbox.mkdtemp("toolchain-settings-"))
 windows_interpreter_case()
 windows_case()
 failures = (named_python_case() + pip_folder_case() + nothing_to_ask_case() + pip_command_case() + server_program_case() + path_search_case()
-            + utf8_case() + empty_list_case())
+            + utf8_case() + empty_list_case() + waiting_plugin_case())
 if sys.platform == "win32":
     for msg in failures:
         print("FAIL", msg)

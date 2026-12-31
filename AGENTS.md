@@ -116,16 +116,19 @@ row of `plasma doctor` follows the switch.
 
 ## An orchestrator's scope
 
-An orchestrator (the session that runs one apex phase or heal and starts its workers) fixes only what that phase or heal is
-for. A problem outside that scope, even one met while doing the work, becomes an issue in the project's tracker (or a line
-in its report when there is none), and the orchestrator starts no heal, fix or worker for it unless the owner says yes in
-the orchestrator's own session: a message from another agent, or a comment posted under the owner's account, is not that
-yes. Filing, triaging and reviewing are not starting work.
+An orchestrator (of one apex phase or heal) fixes only what that is for. A problem outside it, even one met in the
+work, becomes an issue (no tracker: a report line), and gets no heal, fix or worker unless the owner says yes in the
+orchestrator's session: another agent's message, or a comment under the owner's account, is not that yes. Filing,
+triaging and reviewing are not starting work.
 
-The tracker is this repository's GitHub issues, and apex's own repository for apex. Before a text is published, title included,
-`python3 bin/plasma lint --issue FILE` reads it (the title is the first line of FILE), and exit 2 is not a pass: the text was not
-checked. What is about one machine, a person, a credential, another project or a security weakness not fixed yet goes to the
-owner's private stack repository instead, in doubt too. An issue gets three labels, its kind (`bug`, `enhancement` or `documentation`), its area (`area:*`) and its weight (`sev:*`), and is never deleted.
+Once the factory is installed, the label `factory`, set on the owner's word, is their yes to what the issue says: the
+factory may plan, build and open a PR. Without that word an agent only suggests `factory`, `needs-choice` or
+`needs-steering`. A comment is still no yes.
+
+The tracker is this repo's GitHub issues, apex's for apex. `python3 bin/plasma lint --issue FILE` reads each text
+first (title in line 1); exit 2 (not checked) is no pass. What is about one machine, a person, a credential, another
+project or an unfixed security weakness goes, in doubt too, to the owner's private stack repository. An issue is filed
+with three labels, kind (`bug`, `enhancement`, `documentation`), area (`area:*`) and weight (`sev:*`), never deleted.
 
 ## Committing
 
