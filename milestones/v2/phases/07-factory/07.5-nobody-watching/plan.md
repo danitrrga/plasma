@@ -169,7 +169,7 @@ Done when the test passes on both systems, and the entry was made, seen to bring
 - A thread writes down the real folder of the Apex that it began with. Its driver is always started from there, and with it every step and every text for an agent.
 - The daemon looks at the link between two rounds. When it points to a new version, the daemon starts the new one and ends. Living drivers are not touched.
 - A thread that waits for the owner for weeks keeps its version too. That is the rule the owner chose. When its folder is gone all the same, the thread asks the owner and does not end silently.
-- `versions.ts` says which folders are in use: by an open thread, a living driver or the daemon itself. T6 makes it the command `apex daemon versions` and names it in the manifest as `in_use`, both in one change, and Plasma's cleaning asks it (07.2, task 4). When it cannot read a thread it prints nothing and exits 1, so nothing is removed.
+- `versions.ts` says which folders are in use: by an open thread, a living driver or the daemon itself. T6 makes it the command `apex daemon versions` and names it in the manifest as `in_use`, both in one change. It prints the commit of each (40 letters and digits), one on each line, and works in the home folder, outside every project. When it cannot read a thread it prints nothing and exits 1, so nothing is removed. The cleaning that asks it is in Plasma, in a pull request of its own (below T8).
 - `apex base` and `apex scratch new` are typed by agents of older versions through the link. The test holds their words from now on.
 - A development checkout has one folder, so this holds only for an installed Apex. The guide says so.
 
@@ -207,6 +207,16 @@ Done when the test passes, and the script, run before any thread exists, exits 1
 The agent of this task wrote no other code of 07.3 to 07.5. For each fault of `src/faults/faults.json` about lost work, a wrong merge or damage to files it finds the place in the new loop and factory, plants it, and runs the tests. A fault that no test catches gets its case in `caught.test.ts`. A fault that cannot happen there is written down with the reason.
 
 Done when the runner ends well with at least 20 faults tried, and the report names those that no test had caught.
+
+### In Plasma's repository: removing old versions
+A pull request of its own in Plasma, and no task of this plan, because the run of this part works in Apex's repository. The lead has it built beside this part. It is high and not critical (`plasma/plugins.py`, `plasma/update.py`). The two pull requests may be merged in any order: without an answer nothing is removed.
+- Plasma asks the plugin with the key `in_use`, which it accepts since 07.2, run in the home folder. A command and not a file beside the version: a file that a dead program left behind would keep a folder for ever.
+- Of the folders in `data/plugins/<plugin>/` these stay: the linked one, the pinned one, each that `in_use` prints, and the newest other one by its time on disk (going back needs it, and open chats may still read from it). The rest is removed.
+- A plugin that does not answer, answers in another form or has no `in_use` keeps everything.
+- Only a folder whose name is a commit (`plugins.SHA`) is ever touched. Links are passed over. One that cannot be removed, because a file is open on Windows, is named and left for the next time.
+- It runs only at the very end of an update that went well, never in `move_pin`. It says how many it looked at, removed and kept.
+
+Done when the cases `old versions` of Plasma's `tests/test_plugins.py` pass on Windows and Linux. Seen failing first: with no answer read as nobody, `version b (the plugin did not answer) = removed, want kept`; with every folder taken, `the folder notes = removed, want kept`.
 
 ## Size
 Big, eight tasks, the whole band. If it grows, the first cut is the Linux entry: the first version is proven on the owner's PC, and a server gets `apex daemon run` under a service made by hand until the later part.

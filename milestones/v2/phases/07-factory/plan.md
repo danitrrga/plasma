@@ -112,10 +112,10 @@ Ten subphases in the order the owner set, and a later part after them.
 | Part | What it gives | Decisions of `context.md` |
 |---|---|---|
 | 07.1 foundation | The TypeScript folder with its checks, one lock on the branch of a run for both languages, the door that passes a command to the side that has it, the list of planted faults | "All of Apex moves", "The order of the subphases", "Apex's Python tests move" |
-| 07.2 Plasma's small change | Plasma can start a plugin that is not Python, asks by command, passes on the settings, cleans old versions | "An update never touches the version that is running", "Plasma first", "Labels open the door" |
+| 07.2 Plasma's small change | Plasma can start a plugin that is not Python, asks by command, passes on the settings | "Plasma first", "Labels open the door" |
 | 07.3 daemon and build loop | A plan made by hand becomes a reviewed pull request | "A daemon in TypeScript", "One build loop for everything", "Orca runs the agents first" |
 | 07.4 from an issue to a pull request | Labels, grouping, planning, asking, remarks, the merge | what the factory takes, the grouping, "When the owner decides first", "Agents suggest", "Merging follows the review gate", "What one sees" |
-| 07.5 nobody watching | The reserve, the switch, coming back, updates, the proof. Then the five threads | "It must also run on servers", "It starts soon after the label" |
+| 07.5 nobody watching | The reserve, the switch, coming back, updates, the proof, and Plasma removes old versions. Then the five threads | "An update never touches the version that is running", "It must also run on servers", "It starts soon after the label" |
 | 07.6 the owner's phases on the daemon | `apex wave run` and `close` only ask the daemon | "A daemon in TypeScript" (its last step) |
 | 07.7 the rest of the code | State, settings, plans, documents, the judging steps, the reader of the sidebar's data. From 07.1: the two other locks, ending a program with all it started, Git's bash | "All of Apex moves" |
 | 07.8 the review gate | The rules that decide a merge | "All of Apex moves", the third measure |
@@ -124,7 +124,7 @@ Ten subphases in the order the owner set, and a later part after them.
 
 07.1 to 07.5 are planned in full. 07.6 to 07.10 are outlines: goal, pieces, order, what proves each one and what can go wrong. Their tasks are written in detail at the stop after 07.5, and no run is started on an outline.
 
-**Which repository.** 07.2 is Plasma's own repository. All others are Apex's. The plan files stay here. The plans carry no `repo` key, because Apex has its own `.claude/apex.json` and Plasma's `project.repos` does not name it. The lead makes a branch for the phase in each repository, and starts the runs for Apex from a worktree of Apex with the full path of the part's folder here, as phase 20 did. File names in those plans are paths of Apex's repository.
+**Which repository.** 07.2 is Plasma's own repository, and so is one small pull request beside 07.5. All others are Apex's. The plan files stay here. The plans carry no `repo` key, because Apex has its own `.claude/apex.json` and Plasma's `project.repos` does not name it. The lead makes a branch for the phase in each repository, and starts the runs for Apex from a worktree of Apex with the full path of the part's folder here, as phase 20 did. File names in those plans are paths of Apex's repository.
 
 **Which loop builds what.** The Python loop builds 07.1 to 07.6. The new loop builds 07.7 to 07.10, its first real proof on a phase. The Python loop is deleted at the start of 07.8, in a pull request of its own, when 07.7 has ended well. If the new loop fails in 07.7, the installed older version is still there to build with.
 
@@ -134,6 +134,7 @@ Ten subphases in the order the owner set, and a later part after them.
 |---|---|---|---|---|
 | 07.2 | Plasma | 07.2 | 07.2 | none |
 | 07.4 | Apex | 07.1, 07.3 and 07.4 | 07.4 | Before the close the lead starts one fresh `apex:reviewer` at the last commit. It answers the criteria of 07.1 and 07.3, one line of evidence for each. A `no` is repaired with `apex wave run --part-dir <07.4> --fix` and asked again |
+| 07.5, beside it | Plasma | the removing of old versions alone (07.5, below T8). It is high, so GitHub merges it when the gate and the checks are green | not used, it is no part | none |
 | 07.5, 07.6, 07.7 and 07.10 | Apex | that part alone | that part | none |
 | each step of 07.8 and 07.9 | Apex | that step alone. Each of the two parts has three steps, and at the stop each step gets a plan of its own, because the owner's merge stands only between two plans | the plan of that step | none |
 
@@ -141,7 +142,7 @@ After each merge the branch starts again from the new default branch. Between me
 
 **The owner's steps, each on a part boundary**
 - *Before the first part:* nothing.
-- *After 07.2:* merge Plasma's pull request (critical: `plasma/lib.py` and `plasma/guard.py`), then run `plasma update` on every machine that has Plasma. An older Plasma refuses a plugin with keys it does not know, so this comes before Apex gets them. The lead lists the machines and asks for the version of each.
+- *After 07.2:* merge Plasma's pull request (critical: `plasma/lib.py` and `plasma/guard.py`), then run `plasma update` on every machine that has Plasma. An older Plasma refuses a plugin with keys it does not know, so this comes before Apex gets them. The lead lists the machines and asks for the version of each. The text of the pull request says what changes and how it is taken back: by a revert until the merge after 07.4, and after that only when Apex is first put back to a commit before the new keys.
 - *After 07.3:* restart Orca once while the live script waits, at a moment the owner chooses. One lead has an open question at that moment, so it also shows whether the owner can still answer in its chat. If it fails, the way the daemon speaks to Orca changes before 07.4 is built.
 - *After 07.4:* read the new words for `identity.md` and `philosophy.md` (below), merge Apex's pull request and the small one in their own settings repository, run `plasma update` and `apex factory on`, and say yes to one or two issues. The owner watches these first threads. They do not count for the five. If the owner chose so, they also take the right to delete repositories from the GitHub login, when the live scripts of 07.4 have run.
 - *After 07.5:* answer or drop each thread that waits in the middle of a build (the version of 07.4 counts it as an open run, so it would stop the update), then merge, `plasma update`, `apex factory on` (which now also brings it back with the machine), the yes to the issues for the five threads, and one restart of the computer during a thread. The issues are new ones, or open ones that the owner sends.
@@ -196,6 +197,7 @@ All files of the daemon are in `~/.apex-daemon/`, outside every project: `reques
 - The two live scripts, `src/live/hand-plan.ts` after 07.3 and `src/live/real-thread.ts` after 07.4, before the part's report is judged. A builder has 90 minutes, and a whole thread with its review may need more. A fault that shows goes back with `apex wave run --part-dir <part> --fix`.
 - Two trials during 07.1, written into `research/trials.md`: the Orca plugin that starts a `.ts` file with Node, and the results of trials 2 and 4 on macOS and Linux, which the checks print at the end of the part.
 - After 07.2: the pull request in the owner's settings repository with `plugin_settings.apex.factory` for Plasma, which names the text check `python3 bin/plasma lint --issue {file}`.
+- During 07.5: the pull request in Plasma that removes old versions (07.5, below T8).
 - When the Apex pull request after 07.4 is merged, in the same hour: the two durable pages, and ADR 0002, 0004, 0007, 0008, 0025, 0029 and 0032, each with one sentence for the factory where it says otherwise. They are on the branch of the documents, so they cannot be in the pull request.
 - A decision record for the lock through SQLite, and one for the daemon with its drivers.
 - The README of Plasma says "works" for the factory only after the five threads.
@@ -237,11 +239,11 @@ All files of the daemon are in `~/.apex-daemon/`, outside every project: `reques
 | Part | Tasks | Share of a Claude week | Days of work |
 |---|---|---|---|
 | 07.1 | 7 | 3 to 8% | 1 to 2 |
-| 07.2 | 5 | 2 to 6% | half to 1 |
+| 07.2 | 4 | 2 to 4% | half to 1 |
 | 07.3 | 7 | 4 to 11% | 1 to 3 |
 | 07.4 | 8 | 4 to 12% | 1 to 3 |
-| 07.5 | 8 | 4 to 11% | 1 to 2 |
-| Together | 35 | 17 to 48% | 5 to 11, without the time a step waits for the owner |
+| 07.5 | 8, and the one in Plasma | 4 to 12% | 1 to 2 |
+| Together | 35 | 17 to 47% | 5 to 11, without the time a step waits for the owner |
 
 How sure: that it is between these numbers, fairly; where between, not at all. No run of this size was measured, the share of the week need not follow the price list, and a part that goes back for repairs costs the most (the most expensive small task had eight runs). The table holds the tasks and their reviews only. The councils, the closes, the live scripts and the real threads come on top. After 07.1 the lead replaces the table with what was measured. **The lead starts no new wave and no close above 85% of the week or 80% of the 5 hours;** what runs is finished. Subphases 6 to 10 get their estimate at the stop.
 

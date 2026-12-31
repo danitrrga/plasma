@@ -202,7 +202,7 @@ Done when the group `cut` passes with a cut after every step, for both entries.
 - A driver ends when its thread waits for somebody or has ended. `stop` reaches it as a request that it looks for between two looks at its workers, since Windows has no signals for this.
 - Commands, all in TypeScript: `apex daemon start` (in the background), `run` (in front, for a server's own service), `stop`, `status`, and `apex factory build <folder>` (a thread from a plan made by hand). `build` starts the daemon when it is off.
 - `start` looks for `git`, `gh` with its login, `orca`, `gitleaks` and says which one is missing.
-- The manifest gets `needs` and `judge`. This needs 07.2 on every machine first.
+- The manifest gets `node` and `judge`. This needs 07.2 on every machine first.
 - The guide gets `### apex daemon` and `### apex factory`, and the Layout of `AGENTS.md` a line for `src/`.
 - `src/live/hand-plan.ts`: a throwaway repository on the real GitHub, a plan with two tasks, real Orca and real agents, until the record is posted. With `--restart` it leads two threads: one has a builder at work, and the other a lead whose turn ended with a question. It asks for a restart of Orca, then for an answer in that chat, goes on, and says whether both threads ended, whether the chat was opened again or is a new one, and whether Orca told any agent that nobody coordinates. An agent that chose by itself fails it. It also has one agent of each harness that may take a seat try the GitHub login in its workspace, and tells what it reached. It removes what it made, also when it fails.
 

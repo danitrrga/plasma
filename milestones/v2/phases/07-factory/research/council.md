@@ -49,3 +49,13 @@ Two seats of Gemini 4 Neon on 2026-12-31, before the first wave, each with one a
 - **The cost.** Councils, closes, live scripts and real threads are named as not included. No new wave above 85% of the week or 80% of the 5 hours, and no close either.
 
 Not taken: `faults/` and `live/` outside `src/` (one folder, one check, one tag), and a lower stop for the week. Left open for the owner: whether Gemini reviews inside a thread, since the login cannot be kept from it as from a Claude agent.
+
+## The council on 07.2
+
+One seat of Gemini 4 Neon on 2026-12-31, with one answer of the lead and one reply. Verdict: the approach is right, with these changes. It agreed at the end.
+
+- **Smaller and safer.** The removal of old versions leaves this critical pull request and goes to 07.5, in one of its own: it is the only step that cannot be taken back, and nothing answers `in_use` before. The key is accepted now and does nothing.
+- **One key `node`** with the lowest version, in place of a table of programs: no name of a program comes from a manifest.
+- **A missing Node never sends the update back.** The seat found the case that would have: the new row of the doctor goes from SKIP to FAIL, and the update takes any new FAIL for a broken version. It joins the rows that do not count for that.
+- **Asked before it is linked.** The manifest is read from the unpacked folder. A pinned version that is not linked is a FAIL of the doctor, not a SKIP.
+- **The update is run twice in a row** in a toy world, the second time with the new code: the update itself never tries that.

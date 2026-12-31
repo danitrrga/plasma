@@ -78,5 +78,7 @@ These are the first commands that move from Python. So T3 also brings `APEX_IMPL
 
 T5 is blocking, because the owner's step follows: merge, update, and start 07.7 with the new loop. For a phase the merge is armed as today, because the factory's `auto_merge` does not hold it.
 
+**Without Node.** When `wave list` moves here, the line that `bin/apex` prints without Node (`in_node`) starts with `NOT RUN`, because Plasma asks it whether a run is open and reads that word.
+
 ## Size
 Big, five pieces now. The detailed plan may have up to eight.

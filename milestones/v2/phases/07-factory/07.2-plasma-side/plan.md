@@ -2,11 +2,10 @@
 {
   "size": {"tag": "normal", "parts": 1, "agents": 2},
   "criteria": [
-    {"id": "C1", "text": "Plasma works with a plugin whose commands are not Python, and with today's Apex as before.", "measure": "`python3 tests/test_plugins.py`, `python3 tests/test_pr_guard.py` and `python3 tests/test_framework_tags_row.py` exit 0, each with a toy plugin of the new form and one of the old. The dry-run of `plasma guard` against the installed Apex is the same before and after, but for the count of files in the text of the pull request."},
-    {"id": "C2", "text": "A machine that lacks a program which a plugin needs keeps the plugin's older version, and the person reads which program and version is missing.", "measure": "The case `needs` of `tests/test_plugins.py`: without Node the pin and the link stay, one line names Node and the version, and the rest of the update goes on. `plasma doctor` has a row for it that fails with the way to repair it."},
+    {"id": "C1", "text": "Plasma works with a plugin whose commands are not Python, and with today's Apex as before.", "measure": "`python3 tests/test_plugins.py`, `python3 tests/test_pr_guard.py` and `python3 tests/test_framework_tags_row.py` exit 0, each with a toy plugin of the new form and one of the old. `python3 tests/test_update_move.py` exits 0: its toy machine runs the whole update twice in a row with the new code, the second with nothing to move. A failure there blocks the merge. The dry-run of `plasma guard` against the installed Apex is the same before and after, but for the count of files in the text of the pull request."},
+    {"id": "C2", "text": "A machine whose Node is missing or too old for a plugin keeps the plugin's older version, and the person reads which Node it needs.", "measure": "The case `node` of `tests/test_plugins.py`: the pin and the link stay, and one line names the lowest version and what was found. In `tests/test_update_move.py` the rest of the update goes on, nothing goes back, and it ends with 1. `plasma doctor` has a row `plugin node` that fails with the way to repair it, also for a version that is pinned and not linked."},
     {"id": "C3", "text": "What a project sets for the factory reaches Apex, and the switches that nothing reads are gone.", "measure": "`python3 tests/test_framework_sync.py` exits 0. The dry-run of `plasma sync` before and after differs in each project's `.claude/apex.json` only: the lines `factory_branch` and `ui_bugs` go, and the table `factory` is there only where the project sets it."},
-    {"id": "C4", "text": "An update removes a plugin's old versions only when the plugin says that nobody uses them.", "measure": "The cases `old versions` of `tests/test_plugins.py`: of five versions the one in use, the one before it and each that the plugin names stay. A plugin that does not answer, or cannot say it, loses nothing."},
-    {"id": "C5", "text": "An agent that works on Plasma reads one rule about who may start work, with the factory in it, and a new user reads nothing about the factory that is not true.", "measure": "`wc -c < AGENTS.md` is at most 18996, so that with the owner's local file it stays under the limit of `plasma doctor`. The reviewer reads `AGENTS.md` and the README and looks for a sentence that says the opposite of `context.md`. One found fails this."}
+    {"id": "C5", "text": "An agent that works on Plasma reads one rule about who may start work, with the factory in it, and a new user reads nothing about the factory that is not true.", "measure": "`AGENTS.md` has at most 18996 bytes and LF (the command of T5), so that with the owner's local file it stays under the limit of `plasma doctor`. The reviewer reads `AGENTS.md` and the README and looks for a sentence that says the opposite of `context.md`. One found fails this."}
   ],
   "tasks": [
     {
@@ -17,7 +16,8 @@
       "files": ["plasma/plugins.py", "plasma/update.py", "plasma/cli.py", "tests/test_plugins.py", "tests/test_framework_tags_row.py", "tests/test_update_move.py", "docs/agent-guide.md"],
       "depends_on": [],
       "tests": [
-        {"run": "python3 tests/test_plugins.py", "measures": "with which program a plugin's command is started, the three new keys of the manifest, and a plugin whose need is not met", "red": "on today's code: `busy of a .ts plugin = SyntaxError from Python, want its lines`, and `unknown manifest key needs`; with the need asked after the link moved: `plugins/toy points at the new version, want the old one`; with the refusal treated as a failure, as today: `the whole update went back, want the other plugin moved`"}
+        {"run": "python3 tests/test_plugins.py", "measures": "with which program a plugin's command is started, the three new keys of the manifest, and a plugin whose Node is missing or too old: at an update, at `plugin add`, with a pin that came with the stack, and in the doctor", "red": "on today's code: `busy of a .ts plugin = SyntaxError from Python, want its lines`, and `unknown manifest key node`; with Node asked after the link moved: `plugins/toy points at the new version, want the old one`; with the versions compared as text: `24.9.0 for 24.12.0 = enough, want too old`; with only the linked version looked at: `plugin node of a pinned version = SKIP, want FAIL`"},
+        {"run": "python3 tests/test_update_move.py", "measures": "the whole update of a toy machine with a plugin of the new form: twice in a row, the second with nothing to move, and once without Node", "red": "with a plugin that stays taken as one that failed, as today: `without Node: engine HEAD = <old>, want <new>`; with a plugin that has nothing to move taken as one that stays: `second update: exit code = 1, want 0`"}
       ],
       "size": "normal",
       "ui": false
@@ -27,10 +27,10 @@
       "part": 2,
       "type": "feature",
       "wave": 2,
-      "files": ["plasma/guard.py", "tests/test_pr_guard.py", "tests/test_tags_catalogue.py", "tests/sandbox.py"],
+      "files": ["plasma/guard.py", "tests/test_pr_guard.py", "tests/sandbox.py"],
       "depends_on": ["T1"],
       "tests": [
-        {"run": "python3 tests/test_pr_guard.py", "measures": "that the guard gets the same catalogue, tags and covered paths from the plugin's command as from its Python, and refuses when the command gives no answer", "red": "on today's code: `GuardError: the library folder src holds 0 package(s)`; with a failed command read as an empty catalogue: `the guard wrote a catalogue with 0 tags, want refused`"}
+        {"run": "python3 tests/test_pr_guard.py", "measures": "that the guard gets the same catalogue, tags and covered paths from the plugin's command as from its Python, asks at most twice, and refuses when the command gives no answer or its file lies outside the plugin", "red": "on today's code: `GuardError: the library folder src holds 0 package(s)`; with a failed command read as an empty catalogue: `the guard wrote a catalogue with 0 tags, want refused`; with a protected path that has no file yet left out of the question: `area:guard-protected lacks deploy/later.key`"}
       ],
       "size": "normal",
       "ui": false
@@ -50,40 +50,29 @@
       "ui": false
     },
     {
-      "id": "T4",
-      "part": 2,
-      "type": "feature",
-      "wave": 3,
-      "files": ["plasma/plugins.py", "plasma/update.py", "tests/test_plugins.py", "docs/agent-guide.md"],
-      "depends_on": ["T3"],
-      "tests": [
-        {"run": "python3 tests/test_plugins.py", "measures": "which versions of a plugin an update removes: the one in use, the one before, one that the plugin names, a plugin without an answer, and a folder that is no version", "red": "with no answer read as nobody: `version b (the plugin did not answer) = removed, want kept`; with every folder taken: `the folder notes = removed, want kept`"}
-      ],
-      "size": "normal",
-      "ui": false,
-      "review": "blocking"
-    },
-    {
       "id": "T5",
       "part": 2,
       "type": "feature",
-      "wave": 1,
+      "wave": 3,
       "files": ["AGENTS.md", "README.md"],
-      "depends_on": [],
+      "depends_on": ["T2", "T3"],
       "tests": [
-        {"run": "git grep -q 'needs-choice' -- AGENTS.md && ! git grep -q 'factory-issue' -- README.md && test $(wc -c < AGENTS.md) -le 18996", "measures": "that the rule names the labels, that the README no longer lists a skill which is gone, and that `AGENTS.md` did not grow", "red": "today: exit 1, `AGENTS.md` does not name `needs-choice` and the README lists `factory-issue`. With the exception added and nothing taken out: exit 1 at the size"}
+        {"run": "python3 -c \"import sys; a=open('AGENTS.md','rb').read(); r=open('README.md','rb').read(); sys.exit('; '.join(m for bad,m in [(b'needs-choice' not in a,'AGENTS.md does not name needs-choice'),(b'factory-issue' in r,'README.md lists factory-issue'),(len(a)>18996,'AGENTS.md is too large'),(b'\\r' in a,'AGENTS.md has CRLF')] if bad) or 0)\"", "measures": "that the rule names the labels, that the README no longer lists a skill which is gone, and that `AGENTS.md` did not grow and has LF", "red": "today: `AGENTS.md does not name needs-choice; README.md lists factory-issue`. With the exception added and nothing taken out: `AGENTS.md is too large`"}
       ],
       "size": "small",
-      "ui": false
+      "ui": false,
+      "review": "blocking"
     }
   ],
   "not_built": [
     {"what": "Installing Node", "why": "Plasma does not need it. The message says what is missing, and the person installs it as they like."},
+    {"what": "A need for another program than Node", "why": "No plugin has one, and a manifest could then name any program that Plasma starts. A plugin with such a need would bring it."},
     {"what": "A doctor row for the factory", "why": "Plasma names no plugin (ADR 0023). `apex factory status` says how it is."},
     {"what": "A way for a plugin to say which Plasma it needs", "why": "It is needed once, after this part, and the owner's step covers it. A second case would bring it."},
     {"what": "Taking the old field out of the projects' files", "why": "They are the owner's own settings, and the old field is passed over. The lead can take it out in the change that sets the text check."}
   ],
   "later": [
+    {"what": "Removing a plugin's old versions", "why": "It is the only step that cannot be taken back, and nothing answers `in_use` before 07.5. It is a pull request of its own there."},
     {"what": "Removing the way that imports a provider's Python", "why": "Every machine and pin must have an Apex that answers by command first. See `later` of the phase's plan."}
   ]
 }
@@ -101,25 +90,39 @@ Plasma's own repository, on the phase's branch there. Read `AGENTS.md` first: on
 
 | Key | What it is | Without it |
 |---|---|---|
-| `needs` | a table of a program to its lowest version, such as `{"node": "24.12.0"}` | nothing is asked |
+| `node` | the lowest version of Node that the plugin needs, one text such as `"24.12.0"` (`^\d+\.\d+(\.\d+)?$`) | nothing is asked |
 | `judge` | the command that answers about a tag catalogue and paths | the guard imports the provider's Python, as today |
-| `in_use` | the command that prints the version folders somebody uses, one on each line | no old version is removed |
+| `in_use` | the command that prints the versions somebody uses. It is accepted and checked now, and does nothing before 07.5 | the same |
 
-**Two shapes for a version in use:** a file that the plugin leaves beside the version's folder, or a command that Plasma asks. The command, as for `busy`. The plugin decides by its own state, and a file that a dead program left behind cannot keep a folder for ever.
+**Two shapes for what a plugin needs:** a table of programs with their versions, or one key for Node. The key. With a table a manifest could name any program, and Plasma would start it.
 
-### T1: starting a plugin's command, and what a plugin needs
-- `_ask` picks the program by the ending of the file: Node for `.ts`, `.mjs` and `.js`, else Python as today. Node is found by its full path. When it is missing the answer starts with `NOT RUN` and names it.
-- The three keys are read and checked in `_load`, commands as `catalogue` and `busy` are.
-- `needs` is asked after a version is unpacked and before the pin or the link move. When it is not met, the pin and the link stay, a line with `!` says which program and version is missing and what was found, and the rest of the update goes on. `plasma plugin add` refuses in the same words.
-- Today a plugin that does not move sends the whole update back (`everything` in `plasma/update.py`). So "stays, because a need is not met" gets an answer of its own there: nothing goes back, and the update ends with 1 and the line.
-- A pin can also arrive with the stack from another machine. Then `ensure` installs it. It asks the same question, and leaves the link on the older version.
-- A doctor row `plugin needs`: PASS with the number of plugins looked at, FAIL with the way to repair it, SKIP when no installed plugin has a need. It gets its section in the guide.
-- The guide explains the three keys, those that T2 and T4 use included.
+Removing old versions is not here. It is a pull request of its own beside 07.5.
+
+### T1: starting a plugin's command, and the Node it needs
+- `_ask` takes the plugin's folder in place of its name, and picks the program by the ending of the file: Node for `.ts`, `.mjs` and `.js`, Python for every other one, also one without an ending such as `bin/apex`. When Node is missing the answer starts with `NOT RUN` and names it.
+- `_load` takes the folder that it reads, so that an unpacked version can be read before it is pinned or linked. `_script_error` and `_permission_rules`, which it calls, look in the linked folder today and take the folder too. `load(name)` stays as it is for all others.
+- The three keys are read and checked in `_load`. The check of a command, a loop over `catalogue` and `busy` there today, becomes one function for all four commands. T2 uses it too.
+- Node is found with `sysutil.which` and asked `--version`. The numbers are compared, not the texts.
+- It is asked after a version is unpacked and before the pin or the link moves. When Node is missing or too old, a line with `!` says which plugin, which version it needs and what was found:
+
+| Where | What stays |
+|---|---|
+| `move_pin`, to a new version | the pin and the link. The version that was just unpacked is removed again |
+| `plasma plugin add` | the same, and the command refuses with exit 1 |
+| `ensure`, and a pin that came with the stack | the link stays on the older version. The new one is pinned already, so it stays on disk, unlinked |
+
+- Today a plugin that does not move sends the whole update back (`everything` in `plasma/update.py`). So `move_pin` keeps its codes 0 and 1 and gives a named constant of `plugins.py`, `STAYS`, when Node is missing. Its two callers turn that into 1 themselves, by name and never by joining bits, so no other exit code can come out. Nothing goes back, the rest of the update goes on, and it ends with 1.
+- An unpacked version whose manifest cannot be read is treated as today: this task asks about Node only when it can read the key. `plugin add --edit` links a person's own checkout as today and prints the line with `!`, without refusing. Only what this same call unpacked is removed again.
+- A doctor row `plugin node` (`CHECKS` in `plasma/cli.py`). It looks at the linked version and at a pinned one that is not linked: PASS with the number of plugins looked at, FAIL with the way to repair it, SKIP when none of them has the key. It joins `APART` in `plasma/update.py`, or its change from SKIP to FAIL would send the whole update back.
+- The guide gets the section of that row, and explains the three keys and which file runs with which program.
+- `everything_moves` in `tests/test_update_move.py` already updates twice, with a plugin of today's form. The same is done with one of the new form, whose `busy` is a `.ts` file. This test blocks the merge: the update checks a new version with `skills`, `sync` and `doctor` and never runs its own next update, so a fault there would reach the machines.
 
 Done when the three test files pass on Windows and Linux.
 
 ### T2: the guard asks instead of importing
-- With a `judge` key, `plasma guard` writes its question to a file and runs `<judge> --ask FILE`. The guide of Apex has the form (07.1, task 5). It gets everything in one or two calls, not one for each file.
+- With a `judge` key, `plasma guard` writes its question to a file and runs `<judge> --ask FILE` through `_ask`, with the provider's folder. The guide of Apex has the form (07.1, task 5).
+- `find_provider` reads the raw manifest and checks only `gate`. It now checks `judge` too, with the function that `catalogue` and `busy` go through (T1).
+- It asks at most twice for a repository. Once for everything: the catalogue, which is always sent, the tracked paths, the patterns of `protected_paths`, and as a path each of those without a wildcard that has no file yet. Once more to check the catalogue, when it changed it.
 - No answer, or one in another form, is a `GuardError` with the command's own words. It is never an empty catalogue.
 - `gate_files` goes: its result is used only for a number in a text, and it cannot read TypeScript. That the script, the workflow and the catalogue are files is checked by `gate_error` already.
 - Without the key the import stays as it is.
@@ -136,20 +139,18 @@ Done when the tests pass with both forms, and the dry-run on one real repository
 
 Done when the tests pass, and the dry-run before and after was compared.
 
-### T4: cleaning old versions, and the owner's step after this part
-- At the end of an update that went well, and of `plasma plugin update`, the folders under `data/plugins/<plugin>/` are looked at. The version in use, the one before it (going back needs it, and open chats may still read from it) and each that the plugin's `in_use` command prints stay. The rest is removed.
-- Only a folder whose name is a commit of 40 letters and digits is ever touched. One that cannot be removed, because a file is open on Windows, is named and left for the next time.
-- It says how many it looked at, removed and kept. An update that went back removes nothing.
-- This task is blocking, because the owner's step follows: they merge this part and run `plasma update` on every machine before 07.3 changes Apex's manifest. The report of the part shows it.
-
-Done when the test passes on Windows and Linux.
-
-### T5: the rule and the README
+### T5: the rule, the README, and what the owner reads before the merge
 - `AGENTS.md`, "An orchestrator's scope": the label `factory`, set on the owner's word, is their yes to what the issue says, and the factory may then plan, build and open a pull request for it. An agent only suggests `factory`, `needs-choice` or `needs-steering`. A comment is still no yes.
-- **Room.** `AGENTS.md` and the owner's local file together have 23,928 of the 24,000 bytes that `plasma doctor` allows. So the exception must take the place of other words. Say the same rule in fewer words in that section. Do not cut a rule.
+- **Room.** `AGENTS.md` and the owner's local file together have 23,928 of the 24,000 bytes that `plasma doctor` allows. So the exception must take the place of other words. Say the same rule in fewer words in that section. Do not cut a rule. The file keeps LF, since CRLF alone would take it over the limit.
 - `README.md`: the paragraph on the factory drops the container, the list of mechanical changes and the branch of its own, and says that it is being built. `factory-issue` goes from the list of what exists. "Planned, not built" keeps the factory and the weekly improvement.
+- **The text of the pull request,** in the report of this task. It says:
+  1. what changes on the owner's machines;
+  2. which machines need the update: every one that has Plasma, before Apex's pull request after 07.4 is merged;
+  3. how it is taken back: by a revert, until Apex's manifest gets a new key (the merge after 07.4). After that first `plasma plugin add <owner>/apex@<commit before the keys>`, then the revert.
+
+This task is last and blocking, because it leaves the pull request ready and the owner's step follows: they merge it and run `plasma update` on every machine.
 
 Done when the command passes, and `tests/test_readme_homes.py`, `tests/test_instruction_doctor.py` and `python3 bin/plasma lint --all` pass.
 
 ## Size
-Normal, five tasks. It is more than the three functions that the maps counted, because the settings, the cleaning and the rule are here too: one critical pull request for the owner in place of two.
+Normal, four tasks. It is more than the three functions that the maps counted, because the settings and the rule are here too: one critical pull request for the owner in place of two.

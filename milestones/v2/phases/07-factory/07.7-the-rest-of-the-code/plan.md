@@ -102,7 +102,7 @@ T4 and T5 bring the first places that push, merge or rebase, so each adds its ro
 - *A wrong input that JavaScript lets through.* Python stops at a wrong type, JavaScript often goes on. Every reader of a file checks its form first and names the field. The table in map `ts-2` has the known differences.
 - *Two writers of one file.* The rows of the audit and the numbers of folders are written by both languages for a while. The lock and the whole write of 07.1 hold them apart. A piece that writes moves whole, never half.
 - *Lost documents.* `docs commit` rebases and pushes. It is moved alone, with real repositories and two people in its tests.
-- *Texts that a program reads.* Plasma looks for some error texts word for word (map `ts-3`, section 3). They are rows of the test.
+- *Texts that a program reads.* Plasma looks for some error texts word for word (map `ts-3`, section 3). They are rows of the test. Once `wave list` (07.6) or `tags list` (07.8) runs in TypeScript, the line that `bin/apex` prints without Node (`in_node`) starts with `NOT RUN`: Plasma's doctor reads that word as "could not be asked", and a message without it as a fault of the project's catalogue.
 - *Seven test files* call the commands inside their own process and would not see the new side. They are changed to a real start first.
 - *Slower commands.* Behind the Python door a command takes longer. One that agents call all the time stays there until 07.9.
 
