@@ -41,7 +41,7 @@
       "id": "T3",
       "part": 3,
       "type": "feature",
-      "wave": 1,
+      "wave": 3,
       "files": ["src/github/github.ts", "src/test/github.test.ts", "src/test/toys/github.ts", "src/live/repository.ts"],
       "depends_on": [],
       "tests": [
@@ -151,7 +151,9 @@ A plan in a temporary folder becomes a reviewed pull request, led by a program t
 ## Approach
 Read `## Rules for every task` and `**Shapes weighed**` in the phase's `plan.md` first, then map `ts-1`. Its table "Rules learnt about Orca and Windows" has 52 numbered rules with their place in Python and their test. Each task below names the numbers it owes.
 
-First the three pieces that do not know each other: Orca, the files on disk, GitHub. Then the worktrees, beside the search for secrets. Then the life of a worker, the loop, the daemon with its commands, and last the live script. The council asked for this order (`research/council.md`): each task finds what it needs already written.
+First the two pieces that do not know each other: Orca and the files on disk. Then the worktrees, beside the search for secrets. Then the life of a worker, beside the lookup on GitHub, the loop, the daemon with its commands, and last the live script. The council asked for this order (`research/council.md`): each task finds what it needs already written.
+
+No wave has more than two tasks, because another phase builds on the same computer at the same time.
 
 Rules of `ts-1` that no task below names: 40 and 43 are in `src/system/` since 07.1. 41, 42 and 49 to 51 are about the checks, which stay in Python until 07.7.
 
@@ -197,7 +199,7 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 - `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
 - The call is `gh pr list --head <branch> --state open --json number,url,state,isDraft,headRefName,headRefOid,baseRefName`. An empty list is the answer for no pull request.
 - `toys/github.ts` is a GitHub in memory that keeps what was written to it. The form of each answer comes from `github-answers.json`. A call that is not in it fails the test, so no answer is guessed.
-- The lead writes that file before the first wave from what the real GitHub answered, with names, numbers of accounts and addresses replaced, and `plasma lint` passes on it. No builder makes a repository.
+- The lead wrote that file before the first wave from what the real GitHub answered, with names, numbers of accounts and addresses replaced, and `plasma lint` passes on it. No builder makes a repository.
 
 Done when the test passes on both systems.
 

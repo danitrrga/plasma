@@ -15,7 +15,7 @@ Nothing of 07.2. See the next step.
 The files named here are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only.
 1. 07.2 is done (above).
 2. The small correction of 07.1 (built patterns are kept) is done.
-3. **The whole run of the planted faults**, when no builder works and the battery is above 30%: in the workspace of apex, `node src/faults/run.ts --side python`, one to two hours, it goes on where it was cut. Commit `src/faults/baseline.json` on the phase branch.
+3. **The whole run of the planted faults**, in the first gap when no builder of any phase works (nothing needs it before 07.5; take the commit `d16f2448` for it, before the code of 07.3) and the battery is above 30%: in the workspace of apex, `node src/faults/run.ts --side python`, one to two hours, it goes on where it was cut. Commit `src/faults/baseline.json` on the phase branch.
 4. **07.3:** its plan is through the council and the post-mortem (`07.3-daemon-and-build-loop/postmortem.md`: no blocker). `github-answers.json` is on the phase branch. Nothing in it waits for the merge of 07.2. Take the master of Apex in, stage `executing`, then `apex wave run` on its folder, in a terminal of its own: a background command is stopped after two hours (the run itself lived on when that happened to 07.2).
 5. **07.4:** its council has agreed. Before its code: 07.3 done, a post-mortem of its plan, the answers of GitHub recorded, the prompts tried by the lead before T8.
 
