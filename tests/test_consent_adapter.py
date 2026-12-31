@@ -1,24 +1,22 @@
 #!/usr/bin/env python3
 """Part 1.1 (consent window), unit U2: the `omarchy` adapter, scripts/consent/omarchy. The security part is the
 deadline (the hook's own timeout kills the call and fails closed, so an adapter that waits forever turns a
-forgotten window into a hung session) and "exit 0 only on yes"; the window (`omarchy --show`, UI) is not tested
-beyond the one mapping that decides yes.
+forgotten window into a hung session) and "exit 0 only on yes": the keys the window reads, typed here into a real
+terminal (a pty of the system).
 
-Nothing here opens a window: the launcher (`omarchy-launch-floating-terminal-with-presentation`) and `gum` are
-fakes on PATH, and the adapter is copied into a toy plasma root whose config/gateway.json has timeout_s 4.
+Nothing here opens a window: the launcher (`omarchy-launch-floating-terminal-with-presentation`) is a fake on PATH,
+and the adapter is copied into a toy plasma root with a toy stack's config/gateway.json.
 
   (b) the launcher writes yes: exit 0          (c) it writes no: exit 1; anything but yes (garbage) is not 0 either
-  (d) no WAYLAND_DISPLAY / no gum / no launcher / unreadable gateway.json: exit 3 at once (under 1 s), reason on stderr
-  (e) the viewer: gum confirm is asked with --default=false and a --timeout; gum 0 -> yes, gum 124 -> timeout,
-      gum 1 / anything else -> no, exit 130; control characters in the request are shown escaped, never raw
+  (d) no WAYLAND_DISPLAY / no launcher / unreadable gateway.json: exit 3 at once (under 1 s), reason on stderr
+  (e) the table of keys: the adapter is loaded as a module, DRAIN_S set to 0, and show() runs on a pty
+  (f) the whole way, launcher -> viewer on a pty -> the adapter's exit code, with the real DRAIN_S
 
 Seen failing before the adapter existed (the test run on the tree without scripts/consent/omarchy):
   FAIL adapter exists -- adapter missing: .../scripts/consent/omarchy   (1 FAIL, rc=1)
-Negative controls, each a one-line mutation of the finished adapter (FAIL counts of this file):
-  answer == "yes" -> always 0 (3): "c: no: exit 1 -- rc=0 after 0.2 s"
-  WAYLAND_DISPLAY check removed (2): "d: no WAYLAND_DISPLAY: exit 3 ... -- rc=4 after 2.05 s"
-  gum --default=false -> true (1): "confirm --default=true --timeout=1s Run it?"
-  viewer writes yes whatever gum said (4): "e: gum exit 1 writes no ... -- result='yes'"
+Negative controls, each a one-line mutation of the finished adapter (FAIL lines of this file):
+  answer == "yes" -> always 0: "c: no: exit 1 -- rc=0 after 0.2 s"
+  WAYLAND_DISPLAY check removed: "d: no WAYLAND_DISPLAY: exit 3 ... -- rc=4 after 2.05 s"
 """
 import json
 import os
@@ -29,14 +27,19 @@ import sys
 import time
 
 if sys.platform != "linux":  # Windows and macOS: SKIP (phase 10 context, decisions)
-    print("NOT RUN, NOT ARMED: the consent window is a Linux-only tool: its launcher and gum fakes are POSIX scripts")
+    print("NOT RUN, NOT ARMED: the consent window is a Linux-only tool: it reads its keys from a POSIX terminal")
     sys.exit(77)
+
+import pty  # noqa: E402  (POSIX only, after the gate above)
+import select  # noqa: E402
+import termios  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import sandbox  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ADAPTER = os.path.join(os.path.dirname(HERE), "scripts", "consent", "omarchy")
+ASKED = b"Yes, run it"  # on the screen once the window waits for a key
 BAD = []
 
 
@@ -48,28 +51,32 @@ def need(ok, what, detail=""):
 
 # The fake launcher: it gets what the real one gets, one string, the viewer command line. It checks the shape
 # (`... omarchy --show REQUEST RESULT`, the request readable), then answers as FAKE_ANSWER says: a word to write
-# to RESULT, or `never` to sleep (the pid is recorded so the test can clean up and check the adapter kills it).
+# to RESULT, `never` to sleep (the pid is recorded so the test can clean up and check the adapter kills it), or
+# `pty:EARLY:KEYS` (hex) to run the viewer on a real terminal, type EARLY before the question and KEYS after it.
 LAUNCHER = """#!/usr/bin/env python3
-import os, shlex, sys, time
+import os, pty, select, shlex, subprocess, sys, time
 argv = shlex.split(sys.argv[1])
 i = argv.index("--show")
 request, result = argv[i + 1], argv[i + 2]
 open(request).read()
 open(os.environ["FAKE_LOG"], "a").write("launched pid=%d\\n" % os.getpid())
 answer = os.environ["FAKE_ANSWER"]
-if answer == "viewer":
-    import subprocess
-    subprocess.call(argv)
+if answer.startswith("pty:"):
+    early, keys = (bytes.fromhex(part) for part in answer.split(":")[1:])
+    master, slave = pty.openpty()
+    viewer = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave)
+    os.write(master, early)
+    seen = b""
+    while viewer.poll() is None:
+        if select.select([master], [], [], 0.05)[0]:
+            seen += os.read(master, 1024)
+            if keys and b"Yes, run it" in seen:
+                os.write(master, keys)
+                keys = b""
 elif answer == "never":
     time.sleep(8)
 else:
     open(result, "w").write(answer)
-"""
-# The fake gum logs its arguments and exits FAKE_GUM_RC.
-GUM = """#!/usr/bin/env python3
-import os, sys
-open(os.environ["FAKE_LOG"], "a").write(" ".join(sys.argv[1:]) + "\\n")
-sys.exit(int(os.environ.get("FAKE_GUM_RC", "0")))
 """
 
 
@@ -86,20 +93,18 @@ def world(tmp, timeout_s=4, gateway=True):
     return adapter
 
 
-def fakebin(tmp, launcher=True, gum=True):
-    # PATH is this directory and nothing else (python3 is linked in for the fakes' shebang): the real gum and the
-    # real launcher live in /usr/bin, and a missing fake must mean "missing", never "the real window opens".
+def fakebin(tmp, launcher=True):
+    # PATH is this directory and nothing else (python3 is linked in for the fake's shebang): the real launcher lives
+    # in /usr/bin, and a missing fake must mean "missing", never "the real window opens".
     d = os.path.join(tmp, "bin")
     os.makedirs(d, exist_ok=True)
     if not os.path.exists(os.path.join(d, "python3")):
         os.symlink(sys.executable, os.path.join(d, "python3"))
-    for name, body, on in (("omarchy-launch-floating-terminal-with-presentation", LAUNCHER, launcher),
-                           ("gum", GUM, gum)):
-        if on:
-            p = os.path.join(d, name)
-            with open(p, "w") as f:
-                f.write(body)
-            os.chmod(p, 0o755)
+    if launcher:
+        p = os.path.join(d, "omarchy-launch-floating-terminal-with-presentation")
+        with open(p, "w") as f:
+            f.write(LAUNCHER)
+        os.chmod(p, 0o755)
     return d
 
 
@@ -115,11 +120,10 @@ def request(tmp, **over):
     return p
 
 
-def run(adapter, req, tmp, answer="never", wayland="wayland-0", launcher=True, gum=True, limit=12, extra=None):
+def run(adapter, req, tmp, answer="never", wayland="wayland-0", launcher=True, limit=12):
     """-> (rc, seconds, stderr); rc None when the harness had to kill it after `limit` seconds."""
-    env = {"PATH": fakebin(tmp, launcher, gum), "FAKE_ANSWER": answer,
+    env = {"PATH": fakebin(tmp, launcher), "FAKE_ANSWER": answer,
            "FAKE_LOG": os.path.join(tmp, "log"), "XDG_RUNTIME_DIR": tmp, "HOME": tmp}
-    env.update(extra or {})
     if wayland:
         env["WAYLAND_DISPLAY"] = wayland
     t0 = time.monotonic()
@@ -136,20 +140,69 @@ def run(adapter, req, tmp, answer="never", wayland="wayland-0", launcher=True, g
     return rc, time.monotonic() - t0, err
 
 
-def launcher_pids(tmp):
-    try:
-        return [int(l.split("pid=")[1]) for l in open(os.path.join(tmp, "log")) if l.startswith("launched")]
-    except OSError:
-        return []
+# Loads the adapter as a module, sets the time that typed keys are thrown away to 0 and calls the window.
+SHOW = """import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("adapter", sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader("adapter", loader))
+loader.exec_module(module)
+module.DRAIN_S = 0
+module.show(sys.argv[2], sys.argv[3])
+"""
 
 
-def reap(tmp):
-    for pid in launcher_pids(tmp):
-        try:
-            sandbox.deliberate_kill("test_consent_adapter")
-            os.kill(pid, signal.SIGKILL)
-        except OSError:
-            pass
+def typed(tmp, keys, timeout_s=30):
+    """Show the window on a pty and type `keys` once it asks; keys None closes the terminal instead.
+    -> (the word in the result file or None, exit code, what was on the screen, terminal given back as it was)."""
+    adapter, req, res = world(tmp, timeout_s), request(tmp), os.path.join(tmp, "res")
+    master, slave = pty.openpty()
+    before = termios.tcgetattr(slave)
+    p = subprocess.Popen([sys.executable, "-I", "-c", SHOW, adapter, req, res], stdin=slave, stdout=slave,
+                         stderr=slave, env={"PATH": fakebin(tmp), "HOME": tmp}, start_new_session=True)
+    seen, sent, end = b"", False, time.monotonic() + 10
+    while p.poll() is None and time.monotonic() < end:
+        if master is None:
+            time.sleep(0.02)
+            continue
+        if select.select([master], [], [], 0.02)[0]:
+            seen += os.read(master, 4096)
+        if not sent and ASKED in seen:
+            sent = True
+            if keys is None:
+                os.close(master)
+                master = None
+            else:
+                for key in keys:
+                    os.write(master, key)
+    if p.poll() is None:
+        sandbox.deliberate_kill("test_consent_adapter")
+        os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+    given_back = master is None or termios.tcgetattr(slave) == before
+    for fd in (master, slave):
+        if fd is not None:
+            os.close(fd)
+    word = open(res).read() if os.path.exists(res) else None
+    return word, p.returncode, seen.decode("utf-8", "replace"), given_back
+
+
+RIGHT, LEFT, TAB, ENTER = b"\x1b[C", b"\x1b[D", b"\t", b"\r"
+KEYS = (
+    ("Enter at once", [ENTER], "no"),
+    ("right, Enter", [RIGHT, ENTER], "yes"),
+    ("Tab, Enter", [TAB, ENTER], "yes"),
+    ("right in application mode, Enter", [b"\x1bOC", ENTER], "yes"),
+    ("right, left, Enter", [RIGHT, LEFT, ENTER], "no"),
+    ("Tab, Tab, Enter", [TAB, TAB, ENTER], "no"),
+    ("y", [b"y", ENTER], "no"),
+    ("Y", [b"Y", ENTER], "no"),
+    ("right, y, Enter", [RIGHT, b"y", ENTER], "no"),
+    ("another letter", [b"j", ENTER], "no"),
+    ("up arrow", [b"\x1b[A", ENTER], "no"),
+    ("Escape", [b"\x1b"], "no"),
+    ("Ctrl-C", [b"\x03"], "no"),
+    ("Ctrl-D", [b"\x04"], "no"),
+    ("the terminal closes", None, "no"),
+)
 
 
 def main():
@@ -176,7 +229,6 @@ def main():
 
         # (d) cannot ask: exit 3 at once
         for label, kw, mk in (("d: no WAYLAND_DISPLAY", {"wayland": ""}, {}),
-                              ("d: no gum", {"gum": False}, {}),
                               ("d: no launcher", {"launcher": False}, {}),
                               ("d: no gateway.json", {}, {"gateway": False})):
             t = tmpdir()
@@ -187,44 +239,72 @@ def main():
         t = tmpdir()
         rc, secs, err = run(world(t), os.path.join(t, "nope.json"), t, limit=6)
         need(rc == 3 and secs < 1, "d: a request file that is not there: exit 3", "rc=%s %r" % (rc, err[:200]))
-        # (e) the viewer, with a fake gum; stdin is not a tty here, so no input is drained
-        for gum_rc, want in ((0, "yes"), (1, "no"), (124, "timeout"), (130, "no"), (2, "no")):
+
+        # (e) the table of keys
+        for name, keys, want in KEYS:
+            word, rc, screen, given_back = typed(tmpdir(), keys)
+            need(word == want, "%s = %s, want %s" % (name, word, want), screen[-300:])
+            need(rc == 130 and given_back, "%s: the viewer exits 130 and gives the terminal back as it was" % name,
+                 "rc=%s given_back=%s" % (rc, given_back))
+        word, rc, screen, given_back = typed(tmpdir(), [], timeout_s=4)  # the window gives up after 1 s
+        need(word == "timeout", "nobody there = %s, want timeout" % word, screen[-300:])
+        need(rc == 130 and given_back, "nobody there: the viewer exits 130 and gives the terminal back as it was",
+             "rc=%s given_back=%s" % (rc, given_back))
+        t = tmpdir()
+        adapter, req, res = world(t), request(t), os.path.join(t, "res")
+        p = subprocess.run([sys.executable, "-I", "-c", SHOW, adapter, req, res], env={"PATH": fakebin(t), "HOME": t},
+                           capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+        word = open(res).read() if os.path.exists(res) else None
+        need(word == "no" and p.returncode == 130, "no terminal = %s, want no" % word, "rc=%s %s" % (p.returncode, p.stderr[-300:]))
+
+        # What is on the screen: everything that is asked, and nothing in it can repaint the screen.
+        t = tmpdir()
+        adapter, res = world(t), os.path.join(t, "res")
+        req = request(t, command="echo \x1b[2J\x1b]0;pwned\x07 hi")
+        p = subprocess.run([sys.executable, "-I", adapter, "--show", req, res], env={"PATH": fakebin(t), "HOME": t},
+                           capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+        need("\x1b[2J" not in p.stdout and "\x07" not in p.stdout, "e: control characters are not printed raw",
+             repr(p.stdout[:200]))
+        need("echo" in p.stdout and "Push to a production branch" in p.stdout
+             and "What is pushed goes live" in p.stdout and "abc123" in p.stdout,
+             "e: what, command, changes and risks are on screen", p.stdout[:300])
+
+        # (f) the whole way: what is typed in the window is the adapter's exit code
+        for label, early, keys, timeout_s, want in (
+                ("f: right, Enter in the window", b"", RIGHT + ENTER, 30, 0),
+                ("f: y, Enter in the window", b"", b"y" + ENTER, 30, 1),
+                ("f: a yes typed before the question is thrown away", TAB + ENTER, ENTER, 30, 1),
+                ("f: nobody types", b"", b"", 8, 4)):
             t = tmpdir()
-            adapter = world(t)
-            req, res = request(t, command="echo \x1b[2J\x1b]0;pwned\x07 hi"), os.path.join(t, "res")
-            env = {"PATH": fakebin(t), "FAKE_LOG": os.path.join(t, "log"), "FAKE_GUM_RC": str(gum_rc)}
-            p = subprocess.run([sys.executable, "-I", adapter, "--show", req, res], env=env, capture_output=True,
-                               text=True, timeout=10, stdin=subprocess.DEVNULL)
-            got = open(res).read() if os.path.exists(res) else None
-            need(got == want and p.returncode == 130, "e: gum exit %d writes %s and the viewer exits 130" % (gum_rc, want),
-                 "result=%r rc=%s" % (got, p.returncode))
-            if gum_rc == 0:
-                args = open(os.path.join(t, "log")).read()
-                need("confirm" in args and "--default=false" in args and "--timeout=" in args,
-                     "e: gum confirm --default=false --timeout=...", args.strip())
-                need("\x1b" not in p.stdout and "\x07" not in p.stdout, "e: control characters are not printed raw",
-                     repr(p.stdout[:200]))
-                need("echo" in p.stdout and "Push to a production branch" in p.stdout
-                     and "What is pushed goes live" in p.stdout and "abc123" in p.stdout,
-                     "e: what, command, changes and risks are on screen", p.stdout[:300])
-        # (f) the answers a viewer or launcher writes map to the exit codes
+            answer = "pty:%s:%s" % (early.hex(), keys.hex())
+            rc, secs, err = run(world(t, timeout_s), request(t), t, answer=answer, limit=10)
+            need(rc == want, label + ": exit %d" % want, "rc=%s after %.1f s, stderr=%r" % (rc, secs, err[:200]))
+            if want == 4:
+                need("gave up" in err, label + ": the window itself gave up", err[:200])
+            reap(t)
         t = tmpdir()
         rc, secs, err = run(world(t), request(t), t, answer="timeout", limit=6)
         need(rc == 4 and secs < 3, "f: a timeout answer in the result file: exit 4", "rc=%s after %.1f s" % (rc, secs))
-        reap(t)
-        t = tmpdir()
-        rc, secs, err = run(world(t), request(t), t, answer="viewer", limit=6, extra={"FAKE_GUM_RC": "1"})
-        need(rc == 1 and secs < 3, "f: a real No (gum exits 1 at once) through the viewer stays exit 1",
-             "rc=%s after %.1f s" % (rc, secs))
-        reap(t)
-        t = tmpdir()
-        rc, secs, err = run(world(t), request(t), t, answer="viewer", limit=6, extra={"FAKE_GUM_RC": "0"})
-        need(rc == 0 and secs < 3, "f: a yes (gum exits 0) through the viewer stays exit 0", "rc=%s after %.1f s" % (rc, secs))
-        reap(t)
     finally:
         for d in tmps:
             reap(d)
             shutil.rmtree(d, ignore_errors=True)
+
+
+def launcher_pids(tmp):
+    try:
+        return [int(l.split("pid=")[1]) for l in open(os.path.join(tmp, "log")) if l.startswith("launched")]
+    except OSError:
+        return []
+
+
+def reap(tmp):
+    for pid in launcher_pids(tmp):
+        try:
+            sandbox.deliberate_kill("test_consent_adapter")
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 main()
