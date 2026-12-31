@@ -2,17 +2,21 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2027-01-01, 00:25: **the live test of 07.3 passed** (`research/trials.md`, 12). The code is at `0f84bbb6`. Its closing review runs.
+**Last renewed:** 2027-01-01, 00:40: the live test of 07.3 passed, its review is in (both readers: repair first, then 07.4), and 25 repairs run in three rounds.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
 - 07.2: four tasks, reviewed by two Opus seats and Gemini, green at `e293a758`, record valid. **Pull request 648 of Plasma waits for the owner's merge**, then `plasma update` on every machine. No fault to repair before the merge; the small ones are Plasma issues 650, 651 and 652.
 
 ## Running
-Two reviewers of 07.3, both only read: "Review of 07.3: Claude" (Opus, with ponytail) and "Review of 07.3: Gemini". Their answers come as mail to the lead (`orca orchestration inbox --full`).
+The repairs of 07.3 after its review, one round after the other, in the workspace `v2-07-factory` of apex. The files are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only, with both reviews:
+1. `fix-07.3d1.json` (the loop and its steps, ten) runs since 00:35.
+2. `fix-07.3d2.json` (the daemon and its threads, seven).
+3. `fix-07.3d3.json` (the agents, Orca and the live script, eight).
+Each with `apex wave run --part-dir <07.3-daemon-and-build-loop> --branch apex/v2-07-factory --fix FILE --orchestrator ...`. If one was cut: `apex wave list --open` names it, `--resume` goes on. Not while the bot updates Apex on this PC.
 
-After it:
-1. The lead checks each finding in the code. The repairs go as `apex wave run --part-dir <07.3-daemon-and-build-loop> --branch apex/v2-07-factory --fix FILE --orchestrator ...`, and one reader looks at them again. Not while the bot updates Apex on this PC.
+After them:
+1. The Claude reviewer looks at the repairs again (its session is still there: `orca orchestration send --to dispatch:ctx_16f322ddc701`), and the live script runs once more, since the core of the loop changed.
 2. Write to the bot. The planted faults when nobody builds.
 3. Stop. The run with `--restart` needs the owner: they restart Orca once while it waits. Outside Orca: `node src/live/hand-plan.ts --restart`.
 
