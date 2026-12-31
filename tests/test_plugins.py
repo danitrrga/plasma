@@ -4,7 +4,8 @@
 `scripts` (each a file of the plugin's folder: plasma writes `Bash(python3 <script>:*)` and `Bash(python <script>:*)` itself and
 adds the folder to additionalDirectories) land in the project's lists, so the settings document, a profile session and every other
 reader see the same ones. A file that lists a script it does not ship, or grants permissions any other way, or cannot be read, adds
-nothing and the project still syncs.
+nothing and the project still syncs. A group of `plugin_settings.<plugin>.shows` in the stack gives each of its projects `shows` in its
+settings file, the group's main checkouts; a wrong member is one `!` line.
 
 In-process, in a toy world: lib.ROOT and lib.PROJECTS point at a toy checkout, the toy HOME holds the skills `toy-skill` and
 `other-skill`.
@@ -741,6 +742,74 @@ d = built.doc if built else {}
 check("settings.local.json of an untrimmed project: the plugin on, its marketplace declared, worktree.baseRef head",
       d.get("enabledPlugins", {}).get("wt@wt") is True and d.get("extraKnownMarketplaces", {}).get("wt", {}).get("source", {}).get("source") == "directory"
       and d.get("worktree") == {"baseRef": "head"}, d)
+
+# 12c. `plugin_settings.<plugin>.shows` of the stack: each project of a group has, in its settings file, the main checkouts of the group's
+# projects in the order of the list; a wrong member is one `!` line for the whole run, and the rest of the group is written.
+# Seen failing before the key was read: "FAIL shows of shop = None, want [shop, till]"; with a member that is no project passed over:
+# "FAIL lines that name the unknown member = 0, want 1".
+def shows_sync(groups, **files):
+    """(the settings files of one `plasma sync --apply` of the projects `files` with `shows` set to `groups` ({name: its dict, {} when none
+    was written}), the lines about the groups)."""
+    write(lib.SETTINGS, json.dumps({"integrations": {}, "plugin_settings": {"rich": {"shows": groups}} if groups is not None else {}}))
+    lib.settings.cache_clear()
+    common = {"skills_keep": ["mine"], "plugins": ["rich"], "plugins_keep": [], "servers": []}
+    projects_of(bots={"type": "bots", "project_path": "~/bots"}, **{n: dict(common, **f) for n, f in files.items()})
+    paths = {n: os.path.join(TOY, "proj-" + n, ".claude", "rich.json") for n in files}
+    for f in paths.values():
+        if os.path.exists(f):
+            os.remove(f)
+    lib.context = lambda argv: lib.Ctx(True, set(files), False)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            sync.agent_config(["--apply"])
+    finally:
+        lib.context = real_context
+    return ({n: lib.read_json(f, quiet=True) or {} for n, f in paths.items()},
+            [l.strip() for l in buf.getvalue().splitlines() if "shows" in l])
+
+
+def checkouts(*names):
+    return [os.path.realpath(os.path.join(TOY, "proj-" + n)) for n in names]
+
+
+def shows_are(docs, name, *names):
+    got = docs[name].get("shows")
+    shown = None if got is None else "[%s]" % ", ".join(os.path.basename(p).replace("proj-", "") for p in got)
+    check("shows of %s = %s, want [%s]" % (name, shown, ", ".join(names)), got == checkouts(*names), got)
+
+
+docs, said = shows_sync([["shop", "till", "nope"]], shop={}, till={}, solo={})
+shows_are(docs, "shop", "shop", "till")
+shows_are(docs, "till", "shop", "till")
+named = [l for l in said if l.startswith("!") and "nope" in l]
+check("lines that name the unknown member = %d, want 1" % len(named), len(named) == 1, said)
+check("a project in no group has no shows", "shows" not in docs["solo"], docs["solo"])
+check("shows is not named as a key that is passed on to nobody", not any("does not pass on" in l for l in said), said)
+with_group = docs["solo"]
+docs, _ = shows_sync(None, shop={}, till={}, solo={})
+check("who sets nothing gets the same settings file", docs["solo"] == with_group and "shows" not in docs["shop"], (docs["solo"], with_group))
+
+# Everything else that can be wrong or away: a folder that is no bot's, a member of two groups, a value of another shape; a project and a
+# bot's folder that are not on this computer are passed over without a line, and a frozen project is shown but not written.
+os.makedirs(os.path.join(HOME, "bots", "helper"), exist_ok=True)
+docs, said = shows_sync([["till", "shop", "away", "cold", "~/bots/helper", "~/bots/absent", "~/elsewhere/helper", 5], ["solo", "shop"], "lonely"],
+                        shop={}, till={}, solo={}, cold={"frozen": True}, away={"project_path": os.path.join(TOY, "not-here")})
+shows_are(docs, "shop", "till", "shop", "cold")
+shows_are(docs, "solo", "solo")
+check("a frozen project is not written", docs["cold"] == {}, docs["cold"])
+faults = [l for l in said if l.startswith("!")]
+for word in ("~/elsewhere/helper", "5", "shop", "lonely"):
+    named = [l for l in faults if l.split("shows: ", 1)[-1].startswith(word)]
+    check("lines that name the wrong member %s = %d, want 1" % (word, len(named)), len(named) == 1, faults)
+check("no line for what is only not on this computer", len(faults) == 4, faults)
+_, said = shows_sync({"shop": "till"}, shop={})
+check("a shows that is no list of groups is one line", len([l for l in said if l.startswith("!")]) == 1, said)
+
+# A project's own file cannot set it: the same thing would be said in two places. Seen failing: "FAIL a project's own shows is refused ... -- None".
+why = lib.project_error({"plugin_settings": {"rich": {"shows": [["shop"]]}}})
+check("a project's own shows is refused, naming the stack's table", why is not None and "plugin_settings.rich.shows" in why and "config/plasma.json" in why, why)
+write(lib.SETTINGS, json.dumps({"integrations": {}}))
+lib.settings.cache_clear()
 
 # 13. `plasma plugin add|list|remove`, against a fake git and a fake download (plugins._get): plasma downloads and unpacks a pin itself, so
 # no mise runs (Windows' Smart App Control blocks an unsigned mise.exe: #454). A fake mise stays on PATH only to prove it is never called.
