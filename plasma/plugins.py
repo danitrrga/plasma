@@ -423,7 +423,13 @@ def _table(plugin):
 
 def overlay_error(own, base=None, at="plugin_settings"):
     """None when a project's `plugin_settings` holds a table wherever the stack's tables hold one, else why not: document() drops a plain
-    value there, and every role would go to the plugin's defaults without a word. A `_` key is a note."""
+    value there, and every role would go to the plugin's defaults without a word. A `_` key is a note. `shows` is refused: it says
+    which projects belong together, which the stack's table alone says (links)."""
+    if base is None:
+        for plugin, table in own.items():
+            if not plugin.startswith("_") and isinstance(table, dict) and "shows" in table:
+                return ("%s.%s.shows may not be set in a project file: say which folders belong together once, in plugin_settings.%s.shows of "
+                        "config/plasma.json" % (at, plugin, plugin))
     base = {plugin: _table(plugin) for plugin in own} if base is None else base
     for key, value in own.items():
         if isinstance(base.get(key), dict) and not key.startswith("_"):
@@ -441,7 +447,7 @@ def _over(base, own):
 
 
 # The keys of a plugin's table that document() passes on; `_unread` names any other.
-PASSED_ON = ("models", "limits", "rounds", "critique_rounds_unattended", "agents", "paths", "factory")
+PASSED_ON = ("models", "limits", "rounds", "critique_rounds_unattended", "agents", "paths", "factory", "shows")
 
 
 def _section(prof, plugin):
@@ -456,11 +462,75 @@ def _unread(prof, plugin):
     return ["   plugin %s -> its settings hold %s, which plasma does not pass on (it passes on %s)" % (plugin, ", ".join(odd), ", ".join(PASSED_ON))] if odd else []
 
 
+def links(plugin):
+    """({project name: what it shows}, {bot folder: what it shows}, [a line for each wrong member]) of `plugin_settings.<plugin>.shows` in
+    the stack, a list of groups of members: names of projects, and folders directly below a bots file's project_path. What a member shows is
+    the main checkouts of its group's projects, in the order of the list. A project or a folder that is not on this computer is no fault,
+    since the stack goes to several: the project is left out of the paths."""
+    return kept(("shows", plugin), lambda: _links(plugin))
+
+
+def _links(plugin):
+    groups = _table(plugin).get("shows")
+    if groups is None:
+        return {}, {}, []
+    bad = []
+
+    def wrong(word, why):
+        bad.append("   ! plugin_settings.%s.shows: %s %s (config/plasma.json)" % (plugin, word, why))
+    if not isinstance(groups, list):
+        wrong(groups, "is not a list of groups")
+        return {}, {}, bad
+    skipped = []
+    projects = lib.projects(skipped)
+    unread = {f[:-len(".claude.json")] for f, _ in skipped}  # the sync names each of these itself
+    bases = {os.path.normcase(os.path.normpath(p["project_path"])) for p in projects.values() if lib.is_bots(p) and p.get("project_path")}
+    named, folders, taken = {}, {}, {}
+    for i, group in enumerate(groups):
+        if not isinstance(group, list):
+            wrong(group, "is not a list of members")
+            continue
+        names, dirs = [], []
+        for member in group:
+            if not isinstance(member, str):
+                wrong(member, "is not a project's name or a bot's folder")
+                continue
+            if member in projects and not lib.is_bots(projects[member]):
+                into, key = names, member
+            elif member in unread:
+                continue
+            else:
+                path = lib.expand(member)
+                if not os.path.isabs(path):
+                    wrong(member, "is no project of that name")
+                    continue
+                into, key = dirs, os.path.normcase(os.path.normpath(path))
+                if os.path.dirname(key) not in bases:
+                    wrong(member, "does not lie directly below a bots file's project_path")
+                    continue
+            if taken.setdefault(key, i) != i:
+                wrong(member, "is in two groups")
+                continue
+            into.append(key)
+        paths = (projects[n].get("project_path") or "" for n in dict.fromkeys(names))
+        shows = list(dict.fromkeys(os.path.realpath(p) for p in paths if os.path.isdir(p)))
+        named.update(dict.fromkeys(names, shows))
+        folders.update(dict.fromkeys(dirs, shows))
+    return named, folders, bad
+
+
+def shows_faults():
+    """The lines for what is wrong in the `shows` of every plugin's table, once for a run."""
+    own = lib.settings().get("plugin_settings")
+    return [line for plugin in sorted(own if isinstance(own, dict) else {}) if not plugin.startswith("_") for line in links(plugin)[2]]
+
+
 def document(prof, plugin, name):
     """The text of .claude/<plugin>.json as a dict, the same fixed context for every plugin that asks for a settings file (schema 1:
-    project, models, limits, rounds, agents, factory, integrations, paths): the project's fields (a field it lacks is the default),
-    the plugin's table with the project's `plugin_settings.<plugin>` over it (a key both lack is left out, so the plugin's own defaults
-    apply) and the integrations' switches. `name` is the project's file name, the project's name when the project has none."""
+    project, models, limits, rounds, agents, factory, integrations, paths, and shows for a project in a group): the project's fields (a
+    field it lacks is the default), the plugin's table with the project's `plugin_settings.<plugin>` over it (a key both lack is left out,
+    so the plugin's own defaults apply) and the integrations' switches. `name` is the project's file name, the project's name when the
+    project has none."""
     ppath = prof["project_path"]
     section = _section(prof, plugin)
 
@@ -508,6 +578,9 @@ def document(prof, plugin, name):
             doc[key] = section[key]
     doc["integrations"] = {n: (lib.on(n) if n in lib.INTEGRATIONS else False) for n in INTEGRATIONS}
     doc["paths"] = {k: lib.expand(v) for k, v in table("paths").items()}  # `~` and `<ROOT>` as this machine's paths
+    shows = links(plugin)[0].get(name)
+    if shows is not None:
+        doc["shows"] = list(shows)
     return doc
 
 
@@ -647,9 +720,62 @@ def tracked_generated(prof, file):
                 and lib.git_tracks(ppath, os.path.relpath(file, ppath).replace(os.sep, "/")))
 
 
+def _put(ctx, n, file, doc, owner):
+    """(whether `file` holds `doc` or would, the line to print): written only when it differs, never over a link, and claimed. The caller
+    has made sure that the path does not lead out of its folder and that git does not track the file."""
+    from plasma import owned  # here: relink_skills.py loads this module in a toy root with lib alone
+    short = lib.short(file)
+    if os.path.islink(file):
+        return False, "   ! plugin %s -> %s NOT written: it is a link, which plasma never writes through" % (n, short)
+    text = lib.dumps(doc) + "\n"
+    if lib.holds(file, text):
+        state = "already current"
+    else:
+        state = ("updated" if os.path.exists(file) else "created") if ctx.apply else ("would update" if os.path.exists(file) else "would create")
+        if ctx.apply:
+            os.makedirs(os.path.dirname(file), exist_ok=True)
+            lib.write_text(file, text)
+    owned.record(file, [owned.claim("file", [], doc, owner)], ctx.apply, part=PART)
+    return True, "   plugin %s -> %s (%s)" % (n, short, state)
+
+
+def write_shows(ctx, name, prof, folder):
+    """The lines of one bot's folder of the bots file `prof`: `.claude/<plugin>.json` with `schema` and `shows`, for each listed plugin
+    with a settings file whose groups name the folder. What an earlier run wrote there and no group names any more is taken out
+    (_drop_stale)."""
+    out, keep = [], set()
+    for n in prof.get("plugins") or []:
+        spec, _ = load(n)  # not load_for, which takes `settings` from a bots file: this file is the one exception
+        shows = links(n)[1].get(os.path.normcase(os.path.normpath(folder))) if spec and spec["settings"] else None
+        if shows is None:
+            continue
+        file = os.path.join(folder, ".claude", n + ".json")
+        keep.add(file)
+        out += _write_bot_file(ctx, n, folder, file, {"schema": 1, "shows": list(shows)}, prof.get("project") or name)
+    return out + _drop_stale(ctx, folder, keep)
+
+
+def _write_bot_file(ctx, n, folder, file, doc, owner):
+    """The lines of a bot's settings file. A bots file says nothing about tracked files or ignore blocks, so git is asked whenever the folder
+    is in a repository, and the file is hidden by a line in its .git/info/exclude, as the settings file there is."""
+    from plasma import mcp, owned  # here: relink_skills.py loads this module in a toy root with lib alone
+    short, entry = lib.short(file), ".claude/%s.json" % n
+    where = sysutil.leads_out(file, folder)
+    if where:
+        return ["   ! plugin %s -> %s NOT written: it resolves to %s" % (n, short, lib.short(where))]
+    root = mcp.repo_path(folder)
+    if lib.in_git_repo(root) and lib.git_tracks(root, entry):
+        return ["   ! plugin %s -> %s NOT written: git tracks it: untrack it" % (n, short)]
+    hidden, gi = lib.ensure_ignored(ctx.apply, root, entry, True)
+    if not hidden:
+        return ["   ! plugin %s -> %s NOT written: it is not known to be ignored%s" % (n, short, gi)]
+    owned.claim_ignore_line(ctx.apply, root, entry, gi, True, "shows", owner)
+    return [_put(ctx, n, file, doc, owner)[1]]
+
+
 def _write_file(ctx, prof, n, name, file):
     """The generated file and the ignore block that keeps it out of git status. Returns the lines to print."""
-    from plasma import ignoreblock, owned  # here: relink_skills.py loads this module in a toy root with lib alone
+    from plasma import ignoreblock  # here: relink_skills.py loads this module in a toy root with lib alone
     ppath = prof["project_path"]
     owner = prof.get("project") or name
     short = lib.short(file)
@@ -672,19 +798,8 @@ def _write_file(ctx, prof, n, name, file):
         return block
     if tracked_generated(prof, file):
         return block + ["   ! plugin %s -> %s NOT written: %s" % (n, short, TRACKED_FIX)]
-    if os.path.islink(file):
-        return block + ["   ! plugin %s -> %s NOT written: it is a link, which plasma never writes through" % (n, short)]
-    doc = document(prof, n, name)
-    text = lib.dumps(doc) + "\n"
-    if lib.holds(file, text):
-        state = "already current"
-    else:
-        state = ("updated" if os.path.exists(file) else "created") if ctx.apply else ("would update" if os.path.exists(file) else "would create")
-        if ctx.apply:
-            os.makedirs(os.path.dirname(file), exist_ok=True)
-            lib.write_text(file, text)
-    owned.record(file, [owned.claim("file", [], doc, owner)], ctx.apply, part=PART)
-    return ["   plugin %s -> %s (%s)" % (n, short, state)] + _unread(prof, n) + block
+    done, line = _put(ctx, n, file, document(prof, n, name), owner)
+    return [line] + _unread(prof, n) + block if done else block + [line]
 
 
 def _drop_stale(ctx, ppath, keep):

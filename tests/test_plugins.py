@@ -4,7 +4,8 @@
 `scripts` (each a file of the plugin's folder: plasma writes `Bash(python3 <script>:*)` and `Bash(python <script>:*)` itself and
 adds the folder to additionalDirectories) land in the project's lists, so the settings document, a profile session and every other
 reader see the same ones. A file that lists a script it does not ship, or grants permissions any other way, or cannot be read, adds
-nothing and the project still syncs.
+nothing and the project still syncs. A group of `plugin_settings.<plugin>.shows` in the stack gives each of its projects `shows` in its
+settings file, the group's main checkouts; a wrong member is one `!` line.
 
 In-process, in a toy world: lib.ROOT and lib.PROJECTS point at a toy checkout, the toy HOME holds the skills `toy-skill` and
 `other-skill`.
