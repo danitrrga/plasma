@@ -11,7 +11,7 @@ Renewed after each finished step. A new chat goes on from here: read this, then 
 ## Running
 The repairs of 07.3 after its review, one round after the other, in the workspace `v2-07-factory` of apex. The files are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only, with both reviews:
 1. `fix-07.3d1.json` (the loop and its steps, ten) runs since 00:35.
-2. `fix-07.3d2.json` (the daemon and its threads, seven).
+2. `fix-07.3d2.json` (the daemon and its threads, seven). **Not before the bot writes that its update of Apex is done** (asked at 00:45).
 3. `fix-07.3d3.json` (the agents, Orca and the live script, eight).
 Each with `apex wave run --part-dir <07.3-daemon-and-build-loop> --branch apex/v2-07-factory --fix FILE --orchestrator ...`. If one was cut: `apex wave list --open` names it, `--resume` goes on. Not while the bot updates Apex on this PC.
 
