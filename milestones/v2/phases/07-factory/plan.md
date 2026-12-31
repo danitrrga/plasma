@@ -137,7 +137,7 @@ Ten subphases in the order the owner set, and a later part after them.
 | 07.5, 07.6, 07.7 and 07.10 | Apex | that part alone | that part | none |
 | each step of 07.8 and 07.9 | Apex | that step alone. Each of the two parts has three steps, and at the stop each step gets a plan of its own, because the owner's merge stands only between two plans | the plan of that step | none |
 
-After each merge the branch starts again from the new default branch. The five criteria of this file are never asked of a reviewer of one pull request. The lead checks them: the first two after the five threads, the others when 07.6 to 07.10 are done. Each pull request says which are still open. No criterion of a part waits for a merge, except where its text says so.
+After each merge the branch starts again from the new default branch. Between merges `apex wave run` takes `origin/master` into the branch before the first wave of each run, so what another phase merged (the sidebar's, danitrrga/apex v1/02) comes in there. The five criteria of this file are never asked of a reviewer of one pull request. The lead checks them: the first two after the five threads, the others when 07.6 to 07.10 are done. Each pull request says which are still open. No criterion of a part waits for a merge, except where its text says so.
 
 **The owner's steps, each on a part boundary**
 - *Before the first part:* nothing.

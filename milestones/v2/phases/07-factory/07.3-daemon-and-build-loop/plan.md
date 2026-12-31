@@ -108,7 +108,7 @@
     {"what": "The commands of the owner's phases on the new loop", "why": "They move in 07.6, after the five threads. The loop itself takes a part of a phase from now on, and a test holds that."},
     {"what": "CI after each wave of a thread", "why": "A thread is small, at most about 500 lines. The checks at the end are enough until threads are seen to lose time there. 07.6 brings it for phases."},
     {"what": "A run that moves itself into a terminal, and pausing by a signal", "why": "They serve a run that lives in a terminal. A driver has none, and `stop` pauses it."},
-    {"what": "The reader of the sidebar's data in TypeScript", "why": "It does nothing for the factory. It is in 07.7, or sooner in the sidebar's own phase if the owner wants that."},
+    {"what": "The reader of the sidebar's data in TypeScript", "why": "It does nothing for the factory. The sidebar's own phase (danitrrga/apex, v1/02) writes it now, over the run files of today."},
     {"what": "Threads in the sidebar", "why": "The sidebar's own phase (danitrrga/apex, v1/02) decides what it shows. The run files are the ones it reads today."}
   ],
   "later": []

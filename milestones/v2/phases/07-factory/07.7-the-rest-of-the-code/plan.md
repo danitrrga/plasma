@@ -83,7 +83,7 @@ State, settings, plans, documents, the judging steps, pull requests and the walk
 ## Approach
 The import graph gives the order, not the list of commands: settings, state and plans first, because nearly everything reads them (map `ts-3`). Then the commands on top of them and the documents. Then the judging steps, which become functions that the driver calls without starting a program. Then pull requests with the reader of the sidebar's data, and last the walk.
 
-**The sidebar's data.** `apex panel` gets one written shape with a version, worked out with the sidebar's own phase (danitrrga/apex, v1/02). If the owner wants it sooner, that phase writes this reader after the merge that follows 07.4, and it leaves this part. It is asked every 5 seconds, so its time is measured before and after (about 300 ms today).
+**The sidebar's data.** `apex panel` gets one written shape with a version, worked out with the sidebar's own phase (danitrrga/apex, v1/02). That phase writes the reader now, and this part only moves its file (the owner's choice of 2026-12-31). The task here stays as written until the plan of that phase is final, and is cut at the stop after 07.5. It is asked every 5 seconds, so its time is measured before and after (about 300 ms today).
 
 This is the largest part, about 9,000 lines of Python. At the stop it is measured again, and if the pieces do not fit in one plan it gets a second one. The owner's table of commands comes first: what is dropped or joined there is not moved.
 
