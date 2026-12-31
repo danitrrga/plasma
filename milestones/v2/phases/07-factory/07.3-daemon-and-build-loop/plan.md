@@ -191,7 +191,7 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 ### T3: GitHub
 - `github.ts`, through `gh`. What this part needs: find a pull request by its branch, change its text, mark it ready. `wave merge --final` opens it, after it looked for one, and waits for its checks.
 - Everything written outside carries a key in a hidden line. After a lost answer the key is looked for first, so nothing is written twice.
-- `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. When it cannot delete it, it keeps that one, empties it and uses it again the next time. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
+- `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
 - `toys/github.ts` is a GitHub in memory that keeps what was written to it. The form of each answer comes from `github-answers.json`. A call that is not in it fails the test, so no answer is guessed.
 - The lead records that file before the first wave, on a private throwaway repository, with names, numbers of accounts and addresses replaced, and `plasma lint` passes on it. No builder makes a repository.
 
