@@ -77,3 +77,15 @@ Two seats of Gemini 4 Neon on 2026-12-31, blind to each other: one on the approa
 The second seat also read the last three repairs of 07.1: right on every system. It would have kept a test of the wording of the checks for macOS. That test was taken out on purpose, because it read a text and not a behaviour.
 
 Three corrections came after the council, from the study of T3 Code (danitrrga/apex issue 138), and hold: the words for finishing and asking come from the host, the names of Orca are one field that only the host reads, and `apex daemon start` asks the host whether it is there. No other host is built in this phase.
+
+## The council on 07.4
+
+One seat of Gemini 4 Neon on 2026-12-31, while 07.2 was in its checks. Verdict: build it with these changes. The lead checked them in the plan and the code.
+
+- **What was approved is what is built.** The text and the title of every issue of a thread are looked at before each step, not only at the start.
+- **One issue of a group that the owner takes back** leaves alone, with its own merge reverted, and the rest goes on. The seat wanted to ask the owner. The lead did not: taking the label off is already their answer.
+- **An answer is an answer only when it is newer than the question** and not one of the factory's own texts, which stand under the same account.
+- **A thread says for what it waits**, so that a red default branch or a text that failed its check is not taken for an unanswered question.
+- **Remarks come back into the loop** as findings to repair. 07.3 gets the entry for it.
+- **The live script** is a task of its own, and running the prompts on real issues is the lead's work.
+- Not taken: the next pull request of a large thread comes later. The owner decided that it opens when the last one is merged. A way to open a pull request in a repository without checks: `apex factory on` refuses such a repository.

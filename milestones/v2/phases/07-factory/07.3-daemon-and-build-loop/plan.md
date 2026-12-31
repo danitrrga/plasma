@@ -166,7 +166,7 @@ Rules of `ts-1` that no task below names: 40 and 43 are in `src/system/` since 0
 | may this be fixed once more | `wave fix`, with `--mechanical` for a conflict or a red check |
 | the record, the labels | `wave close --reuse --no-arm --pr N` |
 
-**Two entries.** `build` goes from the plan to a green gate. `review` goes from there to the posted record. A thread is one build and one review. A phase is several builds and one review. Both write the run files of today.
+**Two entries.** `build` goes from the plan, or from findings to repair, to a green gate. `review` goes from there to the posted record. A thread is one build and one review. A phase is several builds and one review. Both write the run files of today.
 
 ### T1: the one folder that talks to Orca
 - `host.ts` is the list of what the rest may ask of a program that runs agents, and nothing more: is it there, and if not, what is missing; the words that tell an agent how it finishes and how it asks; make and remove a workspace; the terminals that a workspace has; start a worker; look at it; read its last text; send it a message; read and answer questions; say no to a permission; stop and release it; which workers of a run exist; all questions of a run, answered or not (in Orca `inbox --run <id> --full` with a limit named; a full page means "not known", never "no question"); the lines of a transcript that are not the agent's own; how much of the limits is used (07.5 fills that in). No word of Orca's own leaves this folder.
@@ -239,7 +239,7 @@ Done when each number has a case, and one case kills the driver between a start 
   - A workspace gets its name written down first, and is looked for by that name before a second one is made. An agent has its number (T1).
 - **Time limits.** Every step gets two hours, more than the limits that Python has itself: a merge without `--final` runs the setup and the quick checks too. While a step runs, the loop asks whether it should stop. Then it ends the agents at once and lets the step end.
 - `guard.ts` (T4) is asked before and after each group of workers. When the shared git setup changed, the thread stops for the owner and names what changed.
-- `loop.ts`: the two entries, with waves, a resolver for a conflict, a fixer for a red check, the review with its fixer and its second look, the default branch taken in before the review (`wave merge --update`), both counters of rounds, and the end with its reason. A question that comes out of T5 goes to the caller of the loop.
+- `loop.ts`: the two entries, with waves, a resolver for a conflict, a fixer for a red check, the review with its fixer and its second look, the default branch taken in before the review (`wave merge --update`), both counters of rounds, and the end with its reason. A question that comes out of T5 goes to the caller of the loop. `build` also takes findings in place of tasks (`wave new --fix`): one fixer, then the checks. 07.4 uses it for remarks on a pull request, and 07.6 for a phase.
 - A council seat that cannot run is replaced as `fall_back` and `reviewers` of `run.py` do, and `fallback` says so in `state.json`, where the record reads it.
 - Rule 52: a path of this computer is taken out of the reason of an end, in both forms. The end keeps what is not merged and removes the rest.
 - `admit.ts` (T8) is asked before each branch of a worker, a resolver or a fixer is merged. After a hit nothing is merged, and the thread stops for the owner with commit, file and line.
