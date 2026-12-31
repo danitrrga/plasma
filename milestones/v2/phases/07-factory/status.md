@@ -2,14 +2,14 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 17:10: 07.2 is finished and waits for the owner (Plasma pull request 648). Next: the planted faults, then 07.3.
+**Last renewed:** 2026-12-31, 17:45: 07.3 is being built (run `07.3-daemon-and-build-loop-d16f244-1`): six of nine tasks merged. Plasma 648 waits for the owner.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
 - 07.2: four tasks, reviewed by two Opus seats and Gemini, green at `e293a758`, record valid. **Pull request 648 of Plasma waits for the owner's merge**, then `plasma update` on every machine. No fault to repair before the merge; the small ones are Plasma issues 650, 651 and 652.
 
 ## Running
-Nothing of 07.2. See the next step.
+The build of 07.3 in the workspace `v2-07-factory` of apex. If it was cut: `apex wave run --resume 07.3-daemon-and-build-loop-d16f244-1` there. After it, in this order: the corrections in `fix-07.3.json` (`.git/apex/notes/`), the live script by the lead on a private throwaway repository, the closing review (one Gemini seat that reads every changed file, after 19:47 on this day), the repairs. Then stop: the restart test needs the owner.
 
 ## The next step
 The files named here are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only.
