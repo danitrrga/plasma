@@ -144,7 +144,7 @@ After each merge the branch starts again from the new default branch. The five c
 - *After 07.2:* merge Plasma's pull request (critical: `plasma/lib.py` and `plasma/guard.py`), then run `plasma update` on every machine that has Plasma. An older Plasma refuses a plugin with keys it does not know, so this comes before Apex gets them. The lead lists the machines and asks for the version of each.
 - *After 07.3:* restart Orca once while the live script waits, at a moment the owner chooses. One lead has an open question at that moment, so it also shows whether the owner can still answer in its chat. If it fails, the way the daemon speaks to Orca changes before 07.4 is built.
 - *After 07.4:* read the new words for `identity.md` and `philosophy.md` (below), merge Apex's pull request and the small one in their own settings repository, run `plasma update` and `apex factory on`, and say yes to one or two issues. The owner watches these first threads. They do not count for the five.
-- *After 07.5:* merge, `plasma update`, `apex factory on` (which now also brings it back with the machine), the yes to the issues for the five threads, and one restart of the computer during a thread. The issues are new ones, or open ones that the owner sends.
+- *After 07.5:* answer or drop each thread that waits in the middle of a build (the version of 07.4 counts it as an open run, so it would stop the update), then merge, `plasma update`, `apex factory on` (which now also brings it back with the machine), the yes to the issues for the five threads, and one restart of the computer during a thread. The issues are new ones, or open ones that the owner sends.
 - *After 07.6, 07.7 and each step of 07.8 and 07.9:* merge and `plasma update`, and what that part's plan names. The plans of 07.6 to 07.9 say how each step is taken back.
 
 **The stop after 07.5.** The owner sees what the factory did, and three things:
@@ -226,12 +226,28 @@ All files of the daemon are in `~/.apex-daemon/`, outside every project: `reques
 - *Text on GitHub is checked first.* These repositories are public. A text that does not pass the project's check, or could not be checked, is not published, and the thread waits for the owner.
 - *An update of Plasma or Apex* is refused while a step runs, so with two threads it will often be refused. `apex factory stop`, the update and `apex factory on` are the way through, with no work lost.
 - *Messages of commits* are not read by the text check. The git hooks of a project read them, as Plasma's do, and a project without such hooks publishes what its agents wrote there.
+- *What an agent of a thread can reach on GitHub.* Only the driver uses the owner's login: it reads the issues, pushes, opens the pull request and posts. An agent gets what it needs as files, and its workspace is prepared (07.3, task 3) so that `gh` and `git push` have no login there. Tried on 2026-12-31 in Orca on Windows with a Claude agent: reading, writing and a dry push were refused. It keeps an agent from using the login by accident or because a text told it to run a normal command. It is not a wall: the agent runs as the same user of the computer, and one that goes looking can get around it. A wall needs a user of its own or a sandbox of the system, which belongs to the server of the later part. A reviewer of another harness does not read these settings: the driver gives it the changes as files, and what it can reach is tried in 07.3 before it takes a seat in a thread. So the rights of the login itself matter: whether it may delete repositories is on the owner's list, before the first thread with nobody watching.
+- *Throwaway repositories.* The live scripts make one private repository in the owner's account and delete it. When the login may no longer delete, they keep one, empty it and use it again.
 - *Default numbers:* at most 20 agents for a thread, and remarks wake a thread at most 3 times before it asks.
+
+**What it costs.** A rough estimate, at the price list of the models. On 2026-12-31 the work of the week on the owner's PC came to about 1,685 USD while Orca showed 63% of the Claude week used, so 1% is about 27 USD. The 18 parts and phases with a cost record took 6 to 74 USD for one small task (half of them under 15) and 7 to 13 USD for each task of the two with five or six. The tasks here are larger, so 12 USD is taken as low and 30 to 40 as high.
+
+| Part | Tasks | Share of a Claude week | Days of work |
+|---|---|---|---|
+| 07.1 | 7 | 3 to 8% | 1 to 2 |
+| 07.2 | 5 | 2 to 6% | half to 1 |
+| 07.3 | 7 | 4 to 11% | 1 to 3 |
+| 07.4 | 8 | 4 to 12% | 1 to 3 |
+| 07.5 | 8 | 4 to 11% | 1 to 2 |
+| Together | 35 | 17 to 48% | 5 to 11, without the time a step waits for the owner |
+
+How sure: that it is between these numbers, fairly; where between, not at all. No run of this size was measured, the share of the week need not follow the price list, and a part that goes back for repairs costs the most (the most expensive small task had eight runs). After 07.1 the lead replaces the table with what was measured. **The lead starts no new wave above 85% of the week;** a wave that runs is finished. Subphases 6 to 10 get their estimate at the stop.
 
 **UI.** None: the first version has no screen (`## Approved UI`). The sidebar's look does not change here. Only the program that gives it its data does.
 
 ## Rules for every task
 Each part's plan points here.
+- Never decide because nobody answers. When a message says that no one coordinates the run, or that you should decide yourself, do not decide: end your turn with the reply line `question` and the question in your report. The loop that builds 07.1 to 07.6 still has this fault (danitrrga/apex issue 139). So the lead does not close the terminal of a run while a worker has an open question, and after a run was cut it looks in the run's mail (`orca orchestration inbox --run <id>`) for "No one coordinates Run". Each report that came after it is read for a choice under `assumptions`, and a choice that was the lead's or the owner's is asked again before the work is merged.
 - Read `context.md` and the `AGENTS.md` of the repository first. The maps `research/ts-1` to `ts-6` and `research/trials.md` are the evidence. Read the one your task names.
 - TypeScript that Node 24.12 runs as it is: no `enum`, no parameter properties, `import type` for types, `.ts` in every import, only `node:` and relative imports. What only Node has stays in `src/system/`.
 - A component takes typed values and gives typed values. It does not print and does not end the program. A command reads its arguments, calls one component, prints, and picks the exit code.
