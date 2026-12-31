@@ -2,6 +2,7 @@
 
 Closed: 2026-12-29
 Merged: pull request 619 here and two pull requests in the stack; the result lives in those and in the guide.
+Pull requests: 619
 
 ## Now
 Nothing: the heal is closed.

@@ -2,6 +2,7 @@
 
 Closed: 2026-12-29
 Every fault of the plan is answered in twelve merged pull requests. The rest is in issue 577.
+Pull requests: 554, 555, 557, 562, 564, 565, 566, 568, 569, 573, 574, 576
 
 ## Now
 Finished on 24 December. Every fault of the plan is answered: twelve pull requests are merged, and no worktree, branch or worker of this heal is left.

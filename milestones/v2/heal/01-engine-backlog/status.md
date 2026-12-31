@@ -2,6 +2,7 @@
 
 Closed: 2026-12-29
 Every pull request is merged, 536 too. What is left is in the issues 450 and 511.
+Pull requests: 512, 513, 514, 515, 516, 517, 518, 533, 534, 536, danitrrga/apex#24, danitrrga/apex#26, danitrrga/apex#28
 
 ## Now
 Closed on 2026-12-22 by the owner's word: the work is finished or tracked on GitHub, and no agent, worktree or branch of this heal is left on the machine. One pull request waits for the owner: forge 536, the leftovers of the reviews (critical, head 8c73813f, green, record valid).

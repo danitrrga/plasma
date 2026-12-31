@@ -2,6 +2,7 @@
 
 Closed: 2026-12-29
 Pull request 547 is merged. The rest is in issues.
+Pull requests: 544, 547, 549
 
 ## Now
 Pull request 547 is merged (b892b490), and its worktree and branch are gone. The text below is from before the merge.

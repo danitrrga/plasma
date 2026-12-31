@@ -1,6 +1,7 @@
 # Status: 07-simplify-past-work
 Closed: 2026-12-29
 Nine areas reviewed, 23 pull requests merged, the real faults repaired. The report is `report.md`; what was left out is issue 640.
+Pull requests: 611, 612, 613, 614, 615, 616, 617, 618, 621, 623, 624, 625, 626, 627, 628, 629, 633, 634, 635, 636, 639, 642, 643
 
 ## Now
 Nothing runs and nothing is open. On 2026-12-29 the owner decided that the clean-up stops after the real faults, so `24`, `29` and what only made `27` and `28` shorter were not built. Whoever takes that up starts from issue 640. The decisions for the owner are in a private list.
