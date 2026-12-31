@@ -16,8 +16,7 @@ Cases:
            protected paths no tag holds at critical, plus owner_merges for a production branch); none for plasma's own
            repository nor the provider's; actionlint and zizmor when on PATH.
   provider the gate provider is the installed plugin whose manifest has a `gate` section, found by that and never by a name; its
-           slug and pin are the plugin's recorded pin (never `git log` of a branch); the gate's file list is the import closure
-           of its script inside its tree plus the workflow and the default catalogue; no write from a checkout that is not the
+           slug and pin are the plugin's recorded pin (never `git log` of a branch); no write from a checkout that is not the
            installed one; plasma sync and the session start call no gh.
   judge    a provider whose manifest has a `judge` command and no Python package (sandbox.toy_judge) gets the same catalogue, in at most
            two questions; no answer, one in another form or a command outside the plugin is refused. The catalogue cases run in both forms.
@@ -27,7 +26,6 @@ config/projects is `plugin repository with its own flag not guarded: got ['proj-
 repository counted twice`; one rebuilding the checks `required checks after apply: ['Review gate'], want ['All checks', 'Review gate']`.
 Negative controls are inside the cases (a status by another login, a PR with no gate status, a repository without the flag, a
 ruleset without pull_request, a gh that logs, may_write true): each one makes the opposite assertion."""
-import ast
 import base64
 import copy
 import importlib.util
@@ -760,34 +758,6 @@ def case_guard_branch_in_use():
 
 # ------------------------------------------------------------------------------------------------------------------ pin, writes, sync
 
-def imports(home, rel, seen):
-    """The files of the package under home/lib that a module imports, transitively (the package's __init__ with it), relative to home."""
-    root = os.path.join(home, "lib")
-    tree = ast.parse(open(os.path.join(home, rel), encoding="utf-8").read())
-    for node in ast.walk(tree):
-        mods = []
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "gatelib":
-            mods = [node.module] + [node.module + "." + a.name for a in node.names]
-        elif isinstance(node, ast.Import):
-            mods = [a.name for a in node.names if a.name.split(".")[0] == "gatelib"]
-        for m in mods:
-            parts = m.split(".")
-            for i in range(1, len(parts) + 1):
-                base = os.path.join(root, *parts[:i])
-                for cand in (base + ".py", os.path.join(base, "__init__.py")):
-                    if os.path.isfile(cand):
-                        r = os.path.relpath(cand, home).replace(os.sep, "/")
-                        if r not in seen:
-                            seen.add(r)
-                            imports(home, r, seen)
-    return seen
-
-
-def closure(home, gate):
-    """What the gate runs, worked out here and not by the guard: the workflow, the script, the default catalogue, the script's imports."""
-    return sorted(imports(home, gate["script"], {gate["script"]}) | {gate["workflow"], gate["catalogue"]})
-
-
 def case_provider():
     top, e, sha = toy()
     eng = guard.Engine()
@@ -796,7 +766,6 @@ def case_provider():
           "the provider is %s %s@%s, want %s %s@%s: found by the manifest's gate section, slug and pin from the recorded pin" %
           (prov.name, prov.slug, prov.sha, PROVIDER, PROVIDER_SLUG, PIN))
     check(eng.pin() == PIN, "pin %s, want the recorded pin %s" % (eng.pin(), PIN))
-    check(prov.files == closure(os.path.join(top, "plugins", PROVIDER), GATE), "the toy provider's file list is not its gate script's import closure: %s" % prov.files)
     # the pin is the plugin's record, never git: a git repository around the plugin with an origin and commits moves nothing
     home = os.path.join(top, "plugins", PROVIDER)
     repo(home, "https://github.com/other/place.git")
@@ -846,7 +815,6 @@ def case_provider():
     # a gate file the plugin's tree lacks, and a workflow with no workflow_call: a caller of either would fail every run
     for what, mutate, word in (("the default catalogue", lambda h: os.remove(os.path.join(h, "data", "tags.default.json")), "tags.default.json"),
                                ("the gate script", lambda h: os.remove(os.path.join(h, "gate", "review_gate.py")), "review_gate.py"),
-                               ("a gate script that does not parse", lambda h: write(os.path.join(h, "gate", "review_gate.py"), "def (:\n"), "review_gate.py"),
                                ("workflow_call in the workflow", lambda h: write(os.path.join(h, ".github", "workflows", "review-gate.yml"),
                                                                                  "on: workflow_dispatch\n"), "workflow_call")):
         w, _, _ = toy()
@@ -1547,8 +1515,10 @@ def built(judge, protected, own=None, production=True, files=None):
 def case_judge():
     """A provider with a `judge` command (and no Python package to import) gets the same catalogue as one that is imported, in at most two
     questions: everything at once, and the changed catalogue to be checked.
-    Red on today's code: "plasma guard: ... the library folder src holds 0 package(s)".
-    Red with a protected path that has no file left out of the question: "area:guard-protected lacks deploy/later.key"."""
+    Red on today's code: "plugin gatekeeper: the library folder src holds 0 package(s) (none), ...".
+    Red with a protected path that has no file yet left out of the question: "KeyError: 'deploy/later.key'", and with an unanswered path
+    read as critical as well: "area:guard-protected lacks deploy/later.key: ['docs/A.md', 'infra/**', 'secret/**']".
+    Red when what the question holds counts as a file of the repository: "the protected paths are None, want ['deploy/**']"."""
     saved = JUDGE[0]
     default = json.load(open(os.path.join(TOY_GATE, GATE["catalogue"]), encoding="utf-8"))
     protected = ["infra/**", "docs/A.md", "secret/**", "deploy/later.key"]

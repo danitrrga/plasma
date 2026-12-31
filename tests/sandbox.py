@@ -225,7 +225,7 @@ import json, os, sys
 a = sys.argv[1:]
 install = a[:2] == ["plugin", "install"]
 with open(%r, "a") as f:
-    f.write(" ".join(a) + ("\\t" + os.getcwd() if install else "") + "\\n")
+    f.write(" ".join(a) + ("\\t" + os.getcwd() if install else "") + "\n")
 if install:
     sys.exit(0)
 if a[:3] == ["plugin", "marketplace", "add"] and len(a) > 3:
@@ -242,7 +242,7 @@ if a[:3] == ["plugin", "marketplace", "add"] and len(a) > 3:
     with open(reg, "w") as f:
         json.dump(doc, f)
     sys.exit(0)
-sys.stderr.write("stub claude: not a command the toy world knows\\n")
+sys.stderr.write("stub claude: not a command the toy world knows\n")
 sys.exit(2)
 """
 
@@ -370,21 +370,21 @@ from gatelib.core import globs, tags
 
 def main(argv):
     if len(argv) != 4 or argv[:3] != ["tags", "judge", "--ask"]:
-        sys.stderr.write("apex tags: unknown verb or argument\\\\n")
+        sys.stderr.write("apex tags: unknown verb or argument\\n")
         return 1
     with open(argv[3], encoding="utf-8") as f:
         ask = json.load(f)
     lists = ("paths", "patterns")
     if not (isinstance(ask, dict) and set(ask) <= set(lists + ("catalogue",)) and "catalogue" in ask
             and all(isinstance(ask.get(k), list) and all(isinstance(x, str) for x in ask[k]) for k in lists)):
-        sys.stderr.write("apex tags: the question is an object with `paths` and `patterns`, lists of texts, and maybe `catalogue`\\\\n")
+        sys.stderr.write("apex tags: the question is an object with `paths` and `patterns`, lists of texts, and maybe `catalogue`\\n")
         return 2
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asked.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(ask) + "\\\\n")
+        f.write(json.dumps(ask) + "\\n")
     try:
         catalogue = tags.validate(ask["catalogue"], "catalogue")
     except tags.TagsError as e:
-        sys.stderr.write("apex tags: %s\\\\n" % e)
+        sys.stderr.write("apex tags: %s\\n" % e)
         return 2
     judged = {}
     for p in ask["paths"]:
@@ -501,7 +501,7 @@ def installed_settings(home, *roots, hooks=None, **top):
     the form of plasma/hooks.py's USER_HOOKS row, which lib.installed_root() parses. `hooks`
     adds other events, `top` other top-level keys. Returns the file's path."""
     p = os.path.join(home, ".claude", "settings.json")
-    groups = [{"hooks": [{"type": "command", "command": "python3 %s/bin/plasma session-start || printf '%%s\\n' x" % r}]}
+    groups = [{"hooks": [{"type": "command", "command": "python3 %s/bin/plasma session-start || printf '%%s\n' x" % r}]}
               for r in roots]
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f:
