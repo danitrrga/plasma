@@ -1,6 +1,6 @@
 # Context: 07-factory
 
-**Status: open again (2026-12-31): the owner brings the whole move of Apex to TypeScript into this phase. Agents map it (`research/ts-*.md`); the plan files are from before this and are written again.** `research/start-here.md` was written before the decisions: where the two differ, this page holds.
+**Status: final. The owner asked for the premortem on 2026-12-31, after bringing the whole move of Apex to TypeScript into this phase.** The plan files from before that are replaced. `research/start-here.md` was written before the decisions: where the two differ, this page holds.
 
 ## Intent
 Small and loose work piles up as issues, because the owner has to start and follow each one. With the factory they say yes once and get back a finished pull request or a clear question. The owner's words, in short:
@@ -11,6 +11,8 @@ Small and loose work piles up as issues, because the owner has to start and foll
 - In TypeScript.
 - Smooth and fast.
 - Simple, no over-engineering.
+
+What it must do best, in this order: be right without the owner (what was approved and nothing else, ready to merge); ask well (only when the choice is the owner's, answered in a minute, never a guess); never stall in silence (each thread moves, waits for the owner, or says what is wrong). Speed comes after these three.
 
 ## What success means
 Five real threads in Plasma end well: at least one with several issues together, and one that stops to ask the owner. The owner merges them without repairing anything themselves.
@@ -72,7 +74,7 @@ And for the move of Apex: no Python is left in it, one phase of the owner is bui
 - What the six maps settled (`research/ts-1` to `ts-6`, 2026-12-31):
   - One loop with two entries, build and review, for a thread and for a part of a phase from its first day: only about one sixth of today's code is for phases alone. The part that drives agents is written first and calls today's judging steps (`apex wave merge`, `report`, `review`, `findings`, `fix`); each step then moves behind the same words and output, so there is never a second copy.
   - The phases of the owner keep the installed Python loop until the five threads have worked. This phase is built with it too.
-  - Locks: Python and Node cannot hold each other's file locks. Both change to a lock made by creating a file with the number and the start time of the process, before the daemon writes its first run. No package and no compiled helper: a program that must end is ended with all it started by what the system has.
+  - Locks: Python and Node cannot hold each other's file locks of today. Both change to one lock through SQLite, which both have built in and which is free as soon as its holder dies, before the daemon writes its first run. On Windows a check is ended with all it started through a job made by PowerShell; `taskkill` leaves some alive. No package and no compiled helper. Tried (`research/trials.md`).
   - No package at run time and no build step: Node runs the `.ts` files from the installed folder. Types are checked in the checks.
   - `bin/apex` stays the one entry, startable with Python, and passes each command to the side that has it, until every machine has a Plasma that can start the new one. A small change in Plasma comes early for that: it runs Apex's commands by what the file is, asks Apex by command instead of importing its code, and checks for Node only where Apex is installed.
   - The rules that decide a merge (tags, paths, record) and the gate move together, after that Plasma is on every machine. Before the switch, the old and the new gate judge the same past pull requests and planted cases, and must agree; input that Python refuses must be refused.
@@ -93,6 +95,24 @@ And for the move of Apex: no Python is left in it, one phase of the owner is bui
 - That half of the tests can go is the owner's estimate and not a target to reach: what decides for each test is whether it catches a planted fault that nothing else catches. The same faults are planted before and after the clean-up. Tests against lost work, a wrong merge or damage to files go only when another check catches the same fault.
 - The clean-up is about Apex's tests. Plasma's come with Plasma's own move.
 
+- Measures beside the agreed ones, proposed for the owner's approval, because five merged threads show that it works and not that it saves time:
+  - The owner acts at most three times in a thread: the yes, one question, the merge. Counted from the events.
+  - A planted unclear issue ends in a question before any code, and a planted clear one asks nothing.
+  - No thread is ever without news: a check finds none that neither moves, nor waits, nor has ended with a reason.
+  - In the first weeks: at least 8 of 10 threads are merged as they came, no merged one is taken back within 14 days, and at most 1 of 5 questions was not worth asking, in the owner's word. The time from the yes to the pull request is written down, with no target yet.
+- What the council gave (`research/council.md`):
+  - An agent of the factory learns when it is blocked from a short rule with a real example, and the checker reads the plan for a hidden choice. Pieces of Marshal Factory v2 are taken word for word where they fit, with their notice: who gets a free place, how a short answer is read, how a message in the middle of work is framed, how foreign text is fenced.
+  - Everything written outside carries a key, so a retry never writes twice. Checks that have not all reported are not green.
+  - With the automatic merge off, each thread says whether it would have merged.
+  - `apex factory status` shows first what waits for the owner.
+  - One thread has a limit of agents it may start, a setting; remarks on a pull request wake it a few times at most, then it asks. Before each push code looks for secrets.
+  - "One commit for each issue" is kept as one merge for each issue, which can be taken out alone.
+  - Subphase 3 ends with a whole thread on a private throwaway repository on the real GitHub. The code is merged and installed after subphase 4, so that the owner sees the first real threads while watching; the five threads that count come after subphase 5, with nobody watching.
+  - After subphase 5 there is a stop: the owner sees what the factory does, and the rest of the move starts at their word.
+- Tests, from the first subphase: a test shows a real failure or a contract, never the wording of a text; what types or a check of the source can forbid is not a test; logic is tested in memory with a clock, an Orca and a GitHub that are given to it; a real repository only where git or the system is the point; no waiting on a clock except for signals and locks; rules with many cases are one table; a test sets its state directly and does not run a build to get there; looking at zero is a failure.
+- The planted faults (about 40: merge and gate, lost work, damage to files) are written in the first subphase by an agent that writes no code of it, and the same list judges Python, TypeScript and the clean-up. Aims, not gates: the quick checks under 5 seconds and the whole suite about a minute on the owner's PC.
+- The data that the Orca sidebar reads gets one written shape with a version, agreed with the sidebar's own phase (danitrrga/apex, v1/02). Its reader is written once, in TypeScript, at the end of subphase 3, when it is settled what a run writes. Until then the Python one stays as it is.
+
 ## Surfaces
 - `security`: it runs with nobody watching, with the owner's GitHub account, on issues of a public repository.
 
@@ -100,4 +120,4 @@ And for the move of Apex: no Python is left in it, one phase of the owner is bui
 none: no screen in the first version: "a for now but dont discard that i build c in the future". The table that shows a filed issue was approved in the chat (its columns are in the Decisions).
 
 ## Research
-The files of `research/`. `how-developers-group-pull-requests.md`: what belongs in one pull request, and how big it may be.
+The files of `research/`. `how-developers-group-pull-requests.md`: what belongs in one pull request, and how big it may be. `trials.md`: what was tried before the plan, and what came out. `council.md`: why the factory, what it must do best, and where the council disagrees.
