@@ -18,7 +18,7 @@ The files named here are in `.git/apex/notes/` of the main checkout of Plasma, o
    After it: a Claude review with ponytail, one Gemini seat over every changed file, the repairs, the third dry-run with the real `apex tags judge` (07.2, T2), then `apex wave close`, and the pull request waits for the owner with the text of T5. No merge, no `plasma update`.
 2. The small correction of 07.1 (built patterns are kept) is done.
 3. **The whole run of the planted faults**, when no builder works and the battery is above 30%: in the workspace of apex, `node src/faults/run.ts --side python`, one to two hours, it goes on where it was cut. Commit `src/faults/baseline.json` on the phase branch.
-4. **07.3:** its council has agreed and its plan is changed (`research/council.md`). Before its first wave: 07.2 merged and on every machine, the master of Apex taken in, a post-mortem of the changed plan, and `src/test/toys/github-answers.json` recorded by the lead on a private throwaway repository.
+4. **07.3:** its council has agreed and its plan is changed (`research/council.md`). Nothing in it waits for the merge of 07.2 (its plan says why). Before its first wave: the master of Apex taken in, a post-mortem of the changed plan, and `src/test/toys/github-answers.json` recorded by the lead on a private throwaway repository.
 
 ## To file or to repair
 - A lead's answer must not let a task change a file of the task beside it: `apex wave report` refuses it each time (cost two tries in 07.2, T2). Say it in the report of the part.

@@ -247,7 +247,7 @@ Done when the group `cut` passes with a cut after every step, for both entries.
 - A driver ends when its thread waits for somebody or has ended. `stop` reaches it as a request that it looks for between two looks at its workers, since Windows has no signals for this. It closes its sender when none of its agents is live, and the next driver takes the run up with a new one.
 - Commands, all in TypeScript: `apex daemon start` (in the background), `run` (in front, for a server's own service), `stop`, `status`, and `apex factory build <folder>` (a thread from a plan made by hand). `build` starts the daemon when it is off.
 - `start` looks for `git`, `gh` with its login and `gitleaks`, asks the host whether it is there, and says what is missing.
-- The manifest gets `node` and `judge`. This needs 07.2 on every machine first.
+- The manifest gets `node` and `judge`. An older Plasma refuses them, but a machine only gets this file with the merge after 07.4, and 07.2 is on every machine before that. So nothing here waits for 07.2.
 - The guide gets `### apex daemon` and `### apex factory`.
 
 Done when the test passes on both systems.
