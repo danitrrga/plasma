@@ -1,13 +1,16 @@
 ---
-{"verdict": "objections", "security_review": true, "round": 6}
+{"verdict": "objections", "security_review": true, "round": 7}
 ---
 ## Verdict
-objections: **07.1 can start.** Its first three waves have no open point. One warning is about its last task, in wave 4: the whole run of the planted faults takes longer than a builder may work. One sentence repairs it, and it can be written while the first wave runs. The changes of the council make the part smaller and hold where they were tried. The three points of the last round are repaired.
+objections: **07.2 can start as soon as the first finding is written into its plan.** There is no blocker, nothing waits for the owner, and no new council is needed. Finding 1 belongs to T1, the first wave. Findings 2 and 3 belong to T2 (wave 2) and finding 4 to T5 (wave 3), so they can be written while T1 is built. The new shape of the part (one key for Node, no removing of versions, a plugin that stays without sending the update back) fits the code of Plasma.
 
 ## Findings
-- warning the whole run of the planted faults does not fit in the time of the agent that has to do it / evidence: 07.1 T7 is done "when it ran once whole and the numbers are in the report". About 40 faults, and for each one the test files that should catch it. A builder is stopped after 90 minutes (`lib/apex/execute/run.py`, line 112), and it writes the faults and the runner in the same time. Measured on the owner's PC, three side by side: `test_wave_integrate.py` 111 s, `test_guard.py` 178 s, `test_wave_run_resume.py` 208 s. These are files from the list that T7 starts from. With one such file for each fault the run alone is one to two hours, and the parts of the plan that call real programs were moved to the lead for the same reason / owner: planner / hint: T7 is done when the runner's own test passes and a few faults of each group ran. The lead then runs it whole, and it writes each result down at once, so that a cut run goes on. `baseline.json` gets the numbers from that run, before the pull request
-- info a patched lock in two tests is `None`, and 07.1 T3 now closes the lock by name / evidence: `tests/test_progress_encoding.py` line 83 and `tests/test_wave_run_faults.py` line 261 put `lambda top, branch: None` in the place of `lock_branch`. A plain `lock.close()` in `do_run` breaks both, and neither file is in the task's list or in its "Done when", so it would show only in the checks at the end of the part / owner: planner / hint: say "closes it when there is one", as `wave remove` needs too, and add the two tests to "Done when"
-- info the right to delete repositories is said to be on the owner's list and is not there / evidence: `plan.md`, "What an agent of a thread can reach on GitHub", says that it "is on the owner's list, before the first thread with nobody watching", and the steps after 07.4 say "if the owner chose so". The table "What the owner confirms, and when" has the row on Gemini and none on this / owner: planner / hint: add the row, with what happens on a no: the login keeps the right, and `status` or the guide says so. It does not touch 07.1
+- warning 1. a plugin that waits for its Node stops every later update of the tools on that machine / evidence: 07.2 T1 leaves the new pin written and the link on the older version when the pin came with the stack. `toolchain.check` then gives "FAIL missing, pinned ..." for it, and `plasma toolchain --fix` ends with 1. Tried in a toy home with `ensure` answering that Node is missing: `step_toolchain -> 1`. That is the first step of `toolchain_part` in `plasma/update.py`, which stops at the first step that fails. So when a tool has a new version, the new pins are written, and the libraries, the online skills and the lock are not done. C2 says "the rest of the update goes on". The test would not show it, because the program in `tests/test_update_move.py` is a stand-in whose `toolchain --fix` always works / owner: planner / hint: in `plasma/toolchain.py` a pinned plugin that is unpacked and only waits for its Node is a WARN that says so. The FAIL is the row `plugin node`. Add `plasma/toolchain.py` and `tests/test_toolchain.py` to T1, with that case
+- warning 2. nothing in 07.2 asks Apex's real `apex tags judge`, so C1 can be green while the guard cannot work with it / evidence: T2 tests with a toy command that its own builder writes. The comparison on a real repository uses the installed Apex, whose manifest has no `judge`, so both runs take the old import. The first real question would come when Apex's manifest gets the key, after this critical pull request is merged and on every machine / owner: planner / hint: the command is built (branch `apex/v2-07-factory` of Apex). In T2, run the dry-run of one real repository a third time, in a toy home with a copy of that branch whose manifest has `judge`, and compare the catalogue with the one of the import. The lead can do it before the pull request
+- warning 3. sending all tracked files to the command is slow, and a large repository would never get an answer / evidence: `_ask` stops after 30 seconds. Measured on the owner's PC with the built command, about 10 ms for each file: Plasma 886 files 9 s, 1,735 files 16 s (17 s with three others beside it, as the doctor does), 2,403 files 22.6 s. So at about 3,000 files the guard refuses always. The row `pr guard` asks this for each guarded repository, and an update runs the doctor twice. Today the guard judges only the files that a protected path matches. The time goes into building the same pattern again for each file (`glob_to_regex` in Apex's `lib/apex/core/globs.py`). With each pattern built once, the 1,735 files took 1.3 s / owner: planner / hint: one small correction in Apex, on the phase branch that is still open: keep the built patterns (`functools.lru_cache`). And in T2 give this question a longer limit than the 30 seconds of `busy`
+- warning 4. the way back that T5 writes for the owner does not work / evidence: it says `plasma plugin add <owner>/apex@<commit before the keys>`, then the revert. A pin that `plugin add` writes follows the newest version. Tried in a toy home: after adding commit `ccc`, the next update would go to `ddd`. `plasma update` moves the plugins before the engine. So it brings Apex with the new keys back, then the reverted Plasma refuses it ("unknown manifest key node", tried), the row `plugins` fails, and the whole update goes back. The revert never reaches a machine / owner: planner / hint: first a pull request in Apex that takes the new keys out of its manifest (they are optional, and until 07.8 the Python is still there), then the revert in Plasma. Both arrive by a normal `plasma update`. The same sentence is in `plan.md`, "After 07.2"
+- info `AGENTS.md` would name labels that do not exist yet / evidence: Plasma's repository has `decision` and none of `factory`, `needs-choice`, `needs-steering`. `apex factory labels` makes them in 07.4 / owner: planner / hint: T5 says that the rule holds once the factory is installed, or the lead makes the labels at the merge of 07.2
+- info the reason in 07.6, "Without Node", is not right / evidence: it says that Plasma reads the word `NOT RUN` in the answer about open runs. `busy` in `plasma/plugins.py` takes any exit other than 0 as no answer and stops the update, whatever the words are. Only the row `framework tags` reads that word, as 07.7 says / owner: planner / hint: leave the rule and correct the reason
 
 ## Criteria
 - C1: can fail: fewer than 5 merged, no group, no question, a commit by hand, or one "no" of the owner.
@@ -20,10 +23,9 @@ objections: **07.1 can start.** Its first three waves have no open point. One wa
 - 07.1 C3: can fail: cases without Node and with an old one.
 - 07.1 C4: can fail: `wave fix` fails today, and the case counts seven steps.
 - 07.1 C5: can fail: fewer than 35 faults, or zero. Who has the time to run it is the first finding.
-- 07.2 C1: can fail: a toy plugin of each form, and the dry-run before and after.
-- 07.2 C2: can fail: the red case names the whole update going back.
+- 07.2 C1: can fail: a toy plugin of each form, and the whole update twice in a row. It does not ask Apex's real command, so it can pass while the guard cannot use it (second finding).
+- 07.2 C2: can fail: the pin, the link, the rest of the update and the exit code each have a wanted value. The stand-in program of that test hides one stop (first finding).
 - 07.2 C3: can fail: the lines that change are named, and the four old project files must give no new line.
-- 07.2 C4: can fail: five versions, and a plugin that does not answer.
 - 07.2 C5: can fail: a size, and one sentence that says the opposite.
 - 07.3 C1: can fail: on the real GitHub, run by the lead. With `--restart` one agent that chose by itself fails it. That half waits for the owner's step.
 - 07.3 C2: can fail: counted against a run that was not cut.
@@ -38,7 +40,7 @@ objections: **07.1 can start.** Its first three waves have no open point. One wa
 - 07.5 C1: can fail: 71% and 69% used give different answers.
 - 07.5 C2: can fail: workers left running are counted.
 - 07.5 C3: can fail: the process is ended by hand and looked for again.
-- 07.5 C4: can fail: one line with a step running, none between two steps.
+- 07.5 C4: can fail: one line with a step running, none between two steps. The removing of old versions in Plasma has its own two red cases below T8.
 - 07.5 C5: can fail; its last sentence waits for the five threads.
 - 07.6 C1: can fail: both loops on one toy phase, compared.
 - 07.6 C2: can fail: a flag or an exit code without a case.
@@ -60,28 +62,23 @@ objections: **07.1 can start.** Its first three waves have no open point. One wa
 - 07.10 C3: can fail: a wait that is not on the list, or one test that a type could replace.
 
 ## Checked
-- What changed since the last round, and what it touches. What was proved before was not run again.
-- The start of 07.1: Apex's default branch is the one on GitHub (`37f874bf`), and its checks are green, so the base needs no run on the owner's PC. No pull request is open there. Each file that a task changes exists or is made by a task, and no two tasks of one wave write the same file. No step of the owner comes before or inside the part.
-- The limits: 63% of the week and 20% of the 5 hours are used now. With the estimate for 07.1 (3 to 8%) it stays under the stop of 85%. The sums of the table of the cost are right.
-- The lock (07.1 T3), tried in a temporary folder with Python and Node: while one holds it the other hears "busy", after the close it is free, and a broken file gives another error than "busy". The error of SQLite is no `OSError`, as the plan says, so `hold` has to turn it into one.
-- The three places that take the lock on a branch are `do_run`, `wave remove` and the close. The close gives it back by name already, and the other two are in the task. The tests that open the lock's file by its name are in the task's files.
-- The private file on Windows (07.1 T2), tried: a file made with the mode 0600 alone has 3 entries, and one made in a private folder, cut loose and renamed has 1.
-- The door (07.1 T4): a test does read the last item of a row, so a set of its own is right. It no longer waits for T5 and T6 in its list, but both are in the wave before, so the new options are there for the guide.
-- What moved out of 07.1 has its new place: the two other locks, the ending of a program and Git's bash in 07.7 T1, `gitleaks` in 07.3 T6, `APEX_IMPL` in 07.6 T3. Nothing before those places needs them, because Python runs the checks until 07.7.
-- The table of the source check: programs are started through `src/system/`, so `src/faults/run.ts` and the live scripts need no row of their own. The tasks that bring a new place have the file in their list (07.1 T2, 07.3 T2, 07.7 T4 and T5).
-- The exit code of a wrong catalogue: the other verbs of `apex tags` end with 1, as 07.1 T5 says.
-- `orca orchestration inbox` has `--run` and `--full`, and danitrrga/apex issue 139 is open and is about the agent that is told to decide alone.
-- The last round: the sentence is looked for only at an agent that asked through Orca, the last line has one form, and the owner answers or drops a waiting thread before the update after 07.5.
-- unproven: how long the whole run of the faults takes. Got as far as measuring three of the files it needs.
+- Only what changed since the last round was looked at. No test suite was run. The three points of the last round are repaired in the plan of 07.1 and in `plan.md`.
+- 07.2 T1 against `plasma/plugins.py` and `plasma/update.py`: `_ask` has two callers, and `move_pin` has the two that the plan names. `_load`, `_script_error` and `_permission_rules` look in the linked folder, as the plan says. A new version is unpacked before the pin and the link move, so there is a place to ask about Node. A row in `APART` never sends the update back, and a row the old doctor did not have does not either.
+- 07.2 T2 against `plasma/guard.py` and the built `apex tags judge`: its answer has all that the guard needs (the checked catalogue, the severity of each path, the paths of each pattern without regard to case, from when the owner merges, the order). With a catalogue in the question it works outside a repository (tried in a temporary folder). `gate_files` is used only for the number in the text of the pull request.
+- 07.2 T3: nothing in the installed Apex reads `factory_branch` or `ui_bugs`. Four project files hold `factory: "off"`, as the plan says, and none holds the other field. The machine's own table for Apex has no `factory`, so the dry-run changes as C3 says.
+- 07.2 T5: `AGENTS.md` has 18,996 bytes and LF, and 23,928 with the local file. The skill `factory-issue` is gone from Apex, and the README still lists it.
+- Files and waves of 07.2: every file exists, and T2 and T3, which run side by side, share none. The owner's step comes after the last task, which is blocking.
+- The lines that follow from it: the key is `node` in 07.3 too, `in_use` has one form in 07.2 and 07.5, no line points to the old task 4 of 07.2, the sums of the cost are right, and the reader of the sidebar's data says the same in `context.md`, 07.3 and 07.7. The pull request that removes old versions is high and not critical by Plasma's own tags.
+- unproven: how long `tests/test_update_move.py` takes on the owner's PC with the two new cases. Got as far as an older plan that wants it within about 90 seconds on Windows, which is more than the 30 seconds of the rules for the owner's PC. The checks on GitHub run it on Windows and Linux.
 
 ## Needs from the owner before executing
 None.
 
 ## Not found wrong
-- The part is smaller and still gives what 07.2 and 07.3 need from it: the folder with its checks, the lock on a branch, the door, the question about tags, and the steps on a temporary folder.
-- The proof on three systems stands at the end of the part, where the checks can give it. Each task can be shown done on one machine with Windows.
-- The new first rule for every task fits the loop of today: a report with a question stops the run for the owner, and nothing is guessed.
-- The text on the GitHub login says what it is and what it is not: a guard against accidents, no wall. The choice about Gemini is with the owner, at the right time.
-- The estimate of the cost says how unsure it is and what it leaves out, and it is replaced by real numbers after 07.1.
-- The owner's steps, the order of the parts and the size are as in the last rounds, where they were found right.
-- Security: the review stays true. 07.1 changes the checks and the tags, so its pull request is critical and the owner merges it, together with 07.3 and 07.4.
+- One key for Node in place of a table of programs: no name of a program comes out of a manifest.
+- The removing of old versions in a pull request of its own: the critical one gets smaller, and nothing is lost before 07.5.
+- The update run twice in a row in the toy machine: it closes a gap that the update itself has.
+- The old fields in the projects' files are passed over and not refused, also in a file that a team shares.
+- The order "Plasma first, then the plugin" is the one of ADR 0030.
+- The website's page with the doctor's checks is made from texts outside this repository, so the new row shows there only when that page is made again. It is no fault of this part.
+- Security: the review stays true. 07.2 changes `plasma/lib.py` and `plasma/guard.py`, so its pull request is critical and the owner merges it.

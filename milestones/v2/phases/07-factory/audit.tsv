@@ -15,3 +15,6 @@ date	kind	sha	detail	rc
 2026-12-31T02:45:25Z	stage	5a24cf64324dfd058539ea635a0711e192183e17	planning the council on 07.1, two seats, agreed on changes that make it smaller; amended before anything is built	
 2026-12-31T02:48:03Z	stage	5a24cf64324dfd058539ea635a0711e192183e17	postmortem the changes of the council on 07.1 are in the plan; lint as before	
 2026-12-31T02:59:15Z	stage	308c18da731b19afefb8a3023f8f7fea8607a838	executing part 1 branch apex/v2-07-factory (repository danitrrga/apex); the owner: "You can actually execute yes", and "do it yourself i alr told ya" to "all a, execute"	
+2026-12-31T05:19:39Z	stage	764923caf1b6b19f3ccab5a73eff82d1f721fe71	phase-review part 1 is built, reviewed and green but for a last small run of corrections	
+2026-12-31T05:19:40Z	stage	764923caf1b6b19f3ccab5a73eff82d1f721fe71	planning the plan of 07.2 changed with its council (research/council.md), with lines in 07.3, 07.5, 07.6 and 07.7	
+2026-12-31T05:19:41Z	stage	764923caf1b6b19f3ccab5a73eff82d1f721fe71	postmortem the changed plan is lint clean; the check before 07.2	
