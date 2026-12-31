@@ -209,7 +209,7 @@ The agent of this task wrote no other code of 07.3 to 07.5. For each fault of `s
 Done when the runner ends well with at least 20 faults tried, and the report names those that no test had caught.
 
 ### In Plasma's repository: removing old versions
-A pull request of its own in Plasma, and no task of this plan, because the run of this part works in Apex's repository. The lead has it built beside this part. It is high and not critical (`plasma/plugins.py`, `plasma/update.py`). The two pull requests may be merged in any order: without an answer nothing is removed.
+A pull request of its own in Plasma, and no task of this plan, because the run of this part works in Apex's repository. The lead has it built beside this part. It is high and not critical (`plasma/plugins.py`, `plasma/update.py`). The two pull requests may be merged in any order: without an answer nothing is removed. A second small one beside it closes the four gaps of danitrrga/plasma issue 651 (a plugin that needs Node) and issue 652, before a command of Apex runs with Node in 07.9.
 - Plasma asks the plugin with the key `in_use`, which it accepts since 07.2, run in the home folder. A command and not a file beside the version: a file that a dead program left behind would keep a folder for ever.
 - Of the folders in `data/plugins/<plugin>/` these stay: the linked one, the pinned one, each that `in_use` prints, and the newest other one by its time on disk (going back needs it, and open chats may still read from it). The rest is removed.
 - A plugin that does not answer, answers in another form or has no `in_use` keeps everything.
