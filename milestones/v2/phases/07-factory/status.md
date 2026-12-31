@@ -2,29 +2,28 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, about 05:20: the last task of 07.1 is being built.
+**Last renewed:** 2026-12-31, about 06:00: 07.1 is built and green, its reviews begin.
 
 ## Done
 - Discuss, pre-mortem, plan, post-mortem and the Gemini council on 07.1. The owner said `execute` and answered the six choices (`context.md`, end of Decisions).
-- 07.1: T1 to T6 are merged into the branch `apex/v2-07-factory` of the repository danitrrga/apex. Nothing is pushed.
+- 07.1: all seven tasks are in the branch `apex/v2-07-factory` of danitrrga/apex, pushed, at `ffe754ad`. The checks of GitHub are green there on Windows, Linux and macOS (draft pull request 140, which stays a draft until 07.4).
 
 ## Running
-- 07.1, wave 4, the last: T7, the list of planted faults and the program that plants them, in the workspace `07.1-T7`.
-- The run is `07.1-foundation-37f874b-1`. It was resumed once after an update of Orca.
+- The reviews of 07.1: one Claude reviewer with ponytail and one or two Gemini seats over the diff `origin/master...ffe754ad`.
 
 ## The next step
-1. Look first: `git status` in the workspace of the phase (`v2-07-factory` of the repository apex), `apex wave list`, and `orca orchestration inbox --run <Orca run> --full` for "No one coordinates Run" (the Orca run is in the `state.json` of the run).
-2. If the run is not alive, from that workspace, in the background:
-   `apex wave run --resume 07.1-foundation-37f874b-1 --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"`
-3. T7: its file list lacks `src/test/source.test.ts`, which it needs for one row: that is allowed.
-4. When the run says `done`: stage `reviewing` on the folder of 07.1, the reviews of Claude with ponytail, the repairs, one or two Gemini seats over every changed file, then the lead's whole run of the planted faults (one to two hours, it writes each result down at once), the checks on three systems, and the measured cost in `plan.md`.
+1. Look first: `git status` in the workspace of the phase (`v2-07-factory` of the repository apex), `apex wave list`.
+2. Collect the reviews, check each finding in the code, and write what holds to a JSON list (`id`, `file`, `line`, `claim`, `evidence`, `severity`). Then, from that workspace:
+   `apex wave run --part-dir <07.1-foundation> --branch apex/v2-07-factory --fix <file> --orchestrator "orca_session_id:$ORCA_AGENT_SESSION_ID"`, with stage `executing` (`part 1 corrections`) before it.
+3. The guide's layout does not name `src/` yet: it goes into the same corrections.
+4. The whole run of the planted faults (`node src/faults/run.ts --side python`, one to two hours, much work for the computer): only on mains power. Its numbers go into `src/faults/baseline.json` before the pull request after 07.4.
+5. The measured cost of 07.1 in `plan.md`, "What it costs".
 
 ## Then
 - 07.2: one or two Gemini seats on its plan, a branch in the repository of Plasma, the build, and Plasma's pull request, which stays open for the owner. No merge, no `plasma update`.
 - 07.3: only its council and the corrections of its plan, until 07.2 is merged.
 
 ## To file or to repair
-- `docs/agent-guide.md`: its layout does not name `src/` yet (seen by T5, belongs to 07.1).
 - For 07.3: a missing `orca` program is a fault that passes (`research/trials.md`, 10).
 
 ## Rules for the night
