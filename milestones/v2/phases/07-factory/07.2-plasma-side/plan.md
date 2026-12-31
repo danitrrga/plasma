@@ -13,7 +13,7 @@
       "part": 2,
       "type": "feature",
       "wave": 1,
-      "files": ["plasma/plugins.py", "plasma/update.py", "plasma/cli.py", "tests/test_plugins.py", "tests/test_framework_tags_row.py", "tests/test_update_move.py", "docs/agent-guide.md"],
+      "files": ["plasma/plugins.py", "plasma/update.py", "plasma/cli.py", "plasma/toolchain.py", "tests/test_plugins.py", "tests/test_framework_tags_row.py", "tests/test_update_move.py", "tests/test_toolchain.py", "docs/agent-guide.md"],
       "depends_on": [],
       "tests": [
         {"run": "python3 tests/test_plugins.py", "measures": "with which program a plugin's command is started, the three new keys of the manifest, and a plugin whose Node is missing or too old: at an update, at `plugin add`, with a pin that came with the stack, and in the doctor", "red": "on today's code: `busy of a .ts plugin = SyntaxError from Python, want its lines`, and `unknown manifest key node`; with Node asked after the link moved: `plugins/toy points at the new version, want the old one`; with the versions compared as text: `24.9.0 for 24.12.0 = enough, want too old`; with only the linked version looked at: `plugin node of a pinned version = SKIP, want FAIL`"},
@@ -114,6 +114,7 @@ Removing old versions is not here. It is a pull request of its own beside 07.5.
 - Today a plugin that does not move sends the whole update back (`everything` in `plasma/update.py`). So `move_pin` keeps its codes 0 and 1 and gives a named constant of `plugins.py`, `STAYS`, when Node is missing. Its two callers turn that into 1 themselves, by name and never by joining bits, so no other exit code can come out. Nothing goes back, the rest of the update goes on, and it ends with 1.
 - An unpacked version whose manifest cannot be read is treated as today: this task asks about Node only when it can read the key. `plugin add --edit` links a person's own checkout as today and prints the line with `!`, without refusing. Only what this same call unpacked is removed again.
 - A doctor row `plugin node` (`CHECKS` in `plasma/cli.py`). It looks at the linked version and at a pinned one that is not linked: PASS with the number of plugins looked at, FAIL with the way to repair it, SKIP when none of them has the key. It joins `APART` in `plasma/update.py`, or its change from SKIP to FAIL would send the whole update back.
+- `toolchain.check` in `plasma/toolchain.py` gives "FAIL missing" today for a pinned plugin that is unpacked and not linked, and `toolchain --fix` then ends with 1, which stops every later step of the update of the tools (the libraries, the online skills, the lock). A plugin that only waits for its Node is a WARN there that says so; the FAIL is the row `plugin node`. The case goes into `tests/test_toolchain.py`, because the program in `tests/test_update_move.py` is a stand-in whose `--fix` always works.
 - The guide gets the section of that row, and explains the three keys and which file runs with which program.
 - `everything_moves` in `tests/test_update_move.py` already updates twice, with a plugin of today's form. The same is done with one of the new form, whose `busy` is a `.ts` file. This test blocks the merge: the update checks a new version with `skills`, `sync` and `doctor` and never runs its own next update, so a fault there would reach the machines.
 
@@ -123,11 +124,12 @@ Done when the three test files pass on Windows and Linux.
 - With a `judge` key, `plasma guard` writes its question to a file and runs `<judge> --ask FILE` through `_ask`, with the provider's folder. The guide of Apex has the form (07.1, task 5).
 - `find_provider` reads the raw manifest and checks only `gate`. It now checks `judge` too, with the function that `catalogue` and `busy` go through (T1).
 - It asks at most twice for a repository. Once for everything: the catalogue, which is always sent, the tracked paths, the patterns of `protected_paths`, and as a path each of those without a wildcard that has no file yet. Once more to check the catalogue, when it changed it.
+- The question can be large: the built command needs about 10 ms for each file today, so `_ask` takes the time limit from its caller, and the guard gives it 120 seconds. (Apex builds each pattern once from the next correction of 07.1 on, which makes it about ten times faster.)
 - No answer, or one in another form, is a `GuardError` with the command's own words. It is never an empty catalogue.
 - `gate_files` goes: its result is used only for a number in a text, and it cannot read TypeScript. That the script, the workflow and the catalogue are files is checked by `gate_error` already.
 - Without the key the import stays as it is.
 
-Done when the tests pass with both forms, and the dry-run on one real repository was compared before and after.
+Done when the tests pass with both forms, and the dry-run on one real repository was compared before and after. The lead runs it a third time before the pull request, in a toy home with a copy of Apex's phase branch whose manifest has `judge`: the catalogue must be the one that the import gives. Without that nobody would have asked the real command before the merge.
 
 ### T3: the settings
 - `document()` in `plasma/plugins.py`: `factory` joins `PASSED_ON` and is written only when the project or the machine sets it. `factory_branch` and `ui_bugs` go.
@@ -146,7 +148,8 @@ Done when the tests pass, and the dry-run before and after was compared.
 - **The text of the pull request,** in the report of this task. It says:
   1. what changes on the owner's machines;
   2. which machines need the update: every one that has Plasma, before Apex's pull request after 07.4 is merged;
-  3. how it is taken back: by a revert, until Apex's manifest gets a new key (the merge after 07.4). After that first `plasma plugin add <owner>/apex@<commit before the keys>`, then the revert.
+  3. how it is taken back: by a revert, until Apex's manifest gets a new key (the merge after 07.4). After that first a pull request in Apex that takes the new keys out of its manifest (they are optional, and until 07.8 the Python is still there), then the revert here. Both arrive by a normal `plasma update`. Pinning an older Apex does not do it: the pin follows the newest version, and the update moves the plugins before the engine, so it would send itself back.
+- The rule in `AGENTS.md` says that it holds once the factory is installed: its labels are made in 07.4.
 
 This task is last and blocking, because it leaves the pull request ready and the owner's step follows: they merge it and run `plasma update` on every machine.
 
