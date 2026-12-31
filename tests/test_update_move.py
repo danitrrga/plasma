@@ -802,7 +802,17 @@ if os.path.exists(runs):
     sys.exit(said[len("error "):]) if said.startswith("error ") else print(said)
 """
 TOY = {"plasma-plugin.json": json.dumps({"busy": ["ask.py"]}), "ask.py": ASK}
-OLD_ROWS = [["FAIL", "old problem", "since long"], ["FAIL", "twice", "one"], ["PASS", "twice", "two"], ["FAIL", "toolchain", "one tool"]]
+OLD_ROWS = [["FAIL", "old problem", "since long"], ["FAIL", "twice", "one"], ["PASS", "twice", "two"], ["FAIL", "toolchain", "one tool"],
+            ["SKIP", "plugin node", "no plugin needs Node"]]
+# A plugin whose command is TypeScript. The fake Node takes what plasma asks of the real one: its version, and a file to run.
+NODE = """import os, sys
+a = sys.argv[1:]
+if a == ["--version"]:
+    print("v24.12.0")
+elif not a or not a[0].endswith(".ts") or not os.path.isfile(a[0]):
+    sys.exit("fake node: unexpected argv %r" % (a,))
+"""
+TS_TOY = {"plasma-plugin.json": json.dumps({"node": "24.12.0", "busy": ["ask.ts"]}), "ask.ts": "const runs: string[] = [];\n"}
 
 
 def engine_files(version, **does):
@@ -1017,6 +1027,48 @@ def everything_moves(m, old, news):
     with patched(update, "child", linking):
         code, out = m.run("update", "--apply")
     want("a link on an older install, a broken new version: (exit code, plugin)", (code, m.heads()["plugin"]), (1, PLUGIN_OLD))
+
+
+def node_plugin(m, old, news):
+    """A plugin of the new form (its `busy` is a .ts file and it names a Node): the whole update twice, and then without Node, where the
+    plugin stays and the rest goes on."""
+    bins = os.path.join(TMP, "update-bin")
+    fakebin.script(bins, "node", NODE)
+    m.case(engine_files("new"), news["stack"], TS_TOY)
+    code, out = m.run("update")
+    want("first update: (exit code, versions)", (code, m.heads()), (0, dict(m.new, plugin=PLUGIN_NEW)))
+    code, out = m.run("update")
+    want("second update: exit code", code, 0)
+    want("second update: (versions, nothing to move said)", (m.heads(), "nothing to move" in out), (dict(m.new, plugin=PLUGIN_NEW), True))
+    # The whole update asks no plugin to move when nothing moves at all, so the plugin that has nothing to move is asked by name.
+    code, out = m.run("update", "toy", "--apply")
+    want("a plugin with nothing to move: (exit code, versions)", (code, m.heads()), (0, dict(m.new, plugin=PLUGIN_NEW)))
+
+    fakebin.remove(bins, "node")
+    waits = engine_files("new", rows=OLD_ROWS[:-1] + [["FAIL", "plugin node", "toy waits"]])  # the new row's FAIL undoes nothing
+    unpacked = os.path.join(HOME, ".plasma", "data", "plugins", "toy", PLUGIN_NEW)
+    for label, argv in (("without Node", ("update",)), ("one plugin without Node", ("update", "toy", "--apply")),
+                        ("plugin update without Node", ("plugin", "update", "toy", "--apply"))):
+        m.case(waits, news["stack"], TS_TOY)
+        code, out = m.run(*argv)
+        if argv == ("update",):
+            want("%s: engine HEAD" % label, head(m.engine), m.new["engine"])
+            want("%s: versions" % label, m.heads(), dict(m.new, plugin=PLUGIN_OLD))
+        want("%s: (exit code, the pin, the link, the new version on disk)" % label,
+             (code, plugins.pins()["toy"]["version"], m.heads()["plugin"], os.path.exists(unpacked)), (1, PLUGIN_OLD, PLUGIN_OLD, False))
+        want("%s: one line names the plugin and the Node it needs" % label,
+             len([l for l in out.splitlines() if l.startswith("! plugin toy") and "24.12.0" in l]), 1)
+
+    # The pin came with the stack: the new version stays on disk, unlinked, and the link on the old one.
+    m.case()
+    m.archives[PLUGIN_NEW], m.newest = dict(TS_TOY, **{"which.txt": PLUGIN_NEW}), PLUGIN_NEW
+    put(lib.STACK, PINS, m.pins.replace(PLUGIN_OLD, PLUGIN_NEW))
+    code, out = m.run("update", "--apply")
+    want("a pin from the stack without Node: (exit code, link, on disk, went back)",
+         (code, m.heads()["plugin"], os.path.isdir(unpacked), "goes back" in out), (1, PLUGIN_OLD, True, False))
+    fakebin.script(bins, "node", NODE)
+    code, out = m.run("update", "--apply")
+    want("a pin from the stack, with Node again: (exit code, link)", (code, m.heads()["plugin"]), (0, PLUGIN_NEW))
 
 
 def online_skills(m, old, news):
@@ -1449,7 +1501,7 @@ def real_group():
 GROUPS = {"swap": swap_group, "trial": trial_group, "stack": stack_group, "update": update_group, "real": real_group}
 PARTS = {"update:moves": everything_moves, "update:skills": online_skills, "update:broken": broken_versions, "update:broken-too": lambda *a: broken_versions(*a, half=1),
          "update:stays-away": stays_away, "update:reported": only_reported, "update:asked-once": asked_once, "update:renamed": renamed,
-         "update:interrupted": interrupted, "update:half-way": stops_half_way, "update:already-there": already_there}
+         "update:interrupted": interrupted, "update:half-way": stops_half_way, "update:already-there": already_there, "update:node": node_plugin}
 
 
 def main(argv):
