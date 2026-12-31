@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 
 LAUNCHER = "omarchy-launch-floating-terminal-with-presentation"
@@ -205,8 +206,11 @@ def show(request_path, result_path):
     out += ["  " + look("2;7", " %s " % l) for l in lines(req.get("command")) or ["?"]]
     out.append("")
     table = []
+    # wrapped here: the terminal would go on at its left edge, under the grey words, where the window's own words stand
+    width = shutil.get_terminal_size().columns - 9
     for word, key in (("Changes", "changes"), ("Risks", "risks"), ("Folder", "cwd")):
-        beside = [l for l in lines(req.get(key)) if l.strip()]
+        beside = [part for l in lines(req.get(key)) if l.strip()
+                  for part in textwrap.wrap(l, width, break_on_hyphens=False)]
         table += [(" " * 9 if i else look(2, word.ljust(9))) + l for i, l in enumerate(beside)]
     if table:
         out += table + [""]
