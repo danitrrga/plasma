@@ -2,7 +2,7 @@
 """The consent window's adapter for Omarchy: shows the user what is about to run in a floating terminal and asks yes/no.
 
     omarchy REQUEST.json            ask; exit 0 only on yes, 1 on no, 4 when nobody answered in time (the viewer's `timeout`),
-                                    3 when it cannot ask at all (no screen, gum, launcher or config), at once
+                                    3 when it cannot ask at all (no screen, launcher or config), at once
     omarchy --show REQUEST RESULT   the viewer, run inside the window by the launcher (UI, not for callers)
 
 The hook (hooks/guard_tool_use.py --consent) writes REQUEST (mode 600, in a private directory) and denies on any
@@ -11,6 +11,8 @@ forgotten window denies the call instead of hanging the session. The pattern is 
 copy of what is shown, default No. Python standard library only."""
 import json
 import os
+import re
+import select
 import shlex
 import shutil
 import signal
@@ -22,7 +24,7 @@ import time
 LAUNCHER = "omarchy-launch-floating-terminal-with-presentation"
 STACK = os.path.join(os.path.expanduser("~"), "stack")  # the person's setup: config/gateway.json is theirs, not the engine's
 DRAIN_S = 1.5   # input discarded before the question: a "y" typed into the previous window must not approve
-GUM_MARGIN_S = 5  # gum gives up this long before the adapter does; the adapter stops waiting 2 s before timeout_s
+VIEWER_MARGIN_S = 5  # the window gives up this long before timeout_s; the adapter stops waiting 2 s before it
 WAIT_MARGIN_S = 2
 
 
@@ -47,9 +49,8 @@ def ask(request_path):
     # Checks first, all of them instant: nothing is waited for when the window cannot open.
     if not os.environ.get("WAYLAND_DISPLAY"):
         fail(3, "no WAYLAND_DISPLAY: there is no screen to ask on")
-    for tool in ("gum", LAUNCHER):
-        if not shutil.which(tool):
-            fail(3, "%s is not on PATH" % tool)
+    if not shutil.which(LAUNCHER):
+        fail(3, "%s is not on PATH" % LAUNCHER)
     if not os.path.isfile(request_path):
         fail(3, "request file not found: %s" % request_path)
     limit = timeout_s()
@@ -110,14 +111,60 @@ def lines(value):
     return safe(value).split("\n")
 
 
+def posix_terminal():
+    """termios, imported here: it is Linux only, and tests/test_stack_name.py loads this file on Windows."""
+    import termios
+    return termios
+
+
 def drain_input(seconds):
     if not sys.stdin.isatty():
         return
-    import termios
+    termios = posix_terminal()
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
         time.sleep(0.05)
+
+
+def read_answer(wait):
+    """"yes", "no" or "timeout" from the keys typed within `wait` seconds. No is marked when the question is asked, and
+    only Enter on a marked yes is a yes: a key that does not move the mark is a no, and so is a lost or absent terminal."""
+    if not sys.stdin.isatty():
+        return "no"
+    termios, fd = posix_terminal(), sys.stdin.fileno()
+    before = termios.tcgetattr(fd)
+    single = termios.tcgetattr(fd)
+    single[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG)  # Ctrl-C is a key to read, not a signal
+    single[6][termios.VMIN], single[6][termios.VTIME] = 1, 0
+    end, yes = time.monotonic() + wait, False
+    try:
+        termios.tcsetattr(fd, termios.TCSAFLUSH, single)
+        while True:
+            # \x1b[7m is the terminal's own reversed video: it marks the word that Enter would take
+            words = (" No ", "\x1b[7m Yes, run it \x1b[27m") if yes else ("\x1b[7m No \x1b[27m", " Yes, run it ")
+            print("\r  %s  %s" % words, end="", flush=True)
+            if not select.select([fd], [], [], max(end - time.monotonic(), 0))[0]:
+                return "timeout"
+            typed = os.read(fd, 64)
+            if not typed:
+                return "no"
+            for key in re.findall(rb"\x1b[\[O][CD]|.", typed, re.S):  # right and left arrive as three bytes
+                if key in (b"\r", b"\n"):
+                    return "yes" if yes else "no"
+                if key == b"\t":
+                    yes = not yes
+                elif len(key) == 3:
+                    yes = key.endswith(b"C")
+                else:
+                    return "no"
+    except OSError:  # the terminal is gone
+        return "no"
+    finally:
+        try:
+            termios.tcsetattr(fd, termios.TCSANOW, before)
+        except termios.error:  # a terminal that is gone has no mode to give back
+            pass
 
 
 def write_result(path, word):
@@ -138,7 +185,7 @@ def show(request_path, result_path):
         write_result(result_path, "no")
         sys.exit(130)
     try:
-        wait = max(timeout_s() - GUM_MARGIN_S, 1)
+        wait = max(timeout_s() - VIEWER_MARGIN_S, 1)
     except SystemExit:
         wait = 1
     drain_input(DRAIN_S)
@@ -153,14 +200,7 @@ def show(request_path, result_path):
         out += ["  Risks"] + ["    - " + l for l in lines(req.get("risks"))] + [""]
     out.append("  Asked in %s; the answer is No after %d s." % (safe(req.get("cwd", "?")), wait))
     print("\n".join(out) + "\n")
-    sys.stdout.flush()
-    asked = time.monotonic()
-    rc = subprocess.call(["gum", "confirm", "--default=false", "--timeout=%ds" % wait, "Run it?"])
-    # gum confirm swallows its own deadline and returns the default, so an unanswered window exits 1, the same as a
-    # real No (gum v2.0.2 confirm/command.go; its StatusTimeout 124 is never returned there). A 1 that came only
-    # after the whole --timeout is nobody answering: it must reach the adapter as `timeout` (exit 4), not `no`.
-    timed_out = rc == 124 or (rc == 1 and time.monotonic() - asked >= wait)
-    write_result(result_path, "yes" if rc == 0 else "timeout" if timed_out else "no")
+    write_result(result_path, read_answer(wait))
     sys.exit(130)  # the launcher closes the window on 130 without waiting for a key
 
 

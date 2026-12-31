@@ -233,7 +233,7 @@ FAIL  integrations           codex is on in config/plasma.json but not on PATH -
 
 Runs in `plasma doctor`.
 
-On Linux only (`SKIP` on Windows), verifies that the production consent prompt can open and refuses an unanswered push. On a `FAIL`, follow the repair hint on the line, such as adding `production` to a project, fixing `~/stack/config/gateway.json`, or installing `gum`. [Stack settings](/docs/stack-settings/#integrationsconsent) explains the prompt and `gateway.json`.
+On Linux only (`SKIP` on Windows), verifies that the production consent prompt can open and refuses an unanswered push. On a `FAIL`, follow the repair hint on the line, such as adding `production` to a project or fixing `~/stack/config/gateway.json`. [Stack settings](/docs/stack-settings/#integrationsconsent) explains the prompt and `gateway.json`.
 
 Example:
 
