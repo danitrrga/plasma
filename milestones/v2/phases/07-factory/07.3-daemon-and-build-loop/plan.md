@@ -195,6 +195,7 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 ### T3: GitHub
 - `github.ts`, through `gh`. This part needs one thing of it: the open pull request of a branch. `wave merge --final` opens it as a draft, after it looked for one, and waits for its checks. It stays a draft in this part. What the factory writes on GitHub comes in 07.4, with its first caller.
 - `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
+- The call is `gh pr list --head <branch> --state open --json number,url,state,isDraft,headRefName,headRefOid,baseRefName`. An empty list is the answer for no pull request.
 - `toys/github.ts` is a GitHub in memory that keeps what was written to it. The form of each answer comes from `github-answers.json`. A call that is not in it fails the test, so no answer is guessed.
 - The lead writes that file before the first wave from what the real GitHub answered, with names, numbers of accounts and addresses replaced, and `plasma lint` passes on it. No builder makes a repository.
 
@@ -255,7 +256,7 @@ Done when the group `cut` passes with a cut after every step, for both entries.
 - Three requests: build, stop, and an answer to the question of a thread, with its text in a file. The daemon takes the answer, starts a driver for that thread, and the driver sends it to the agent as a follow-up (T5). The command that a person types for it, `apex factory say`, comes in 07.4.
 - `start` looks for `git`, `gh` with its login and `gitleaks`, asks the host whether it is there, and says what is missing.
 - The manifest gets `node` and `judge`. An older Plasma refuses them, but a machine only gets this file with the merge after 07.4, and 07.2 is on every machine before that. So nothing here waits for 07.2.
-- The guide gets `### apex daemon` and `### apex factory`.
+- The guide gets `### apex daemon` and `### apex factory`. Its sentence that the setup tool writes `factory.ui_bugs` and `project.factory_branch` goes: 07.2 stops that.
 
 Done when the test passes on both systems.
 
