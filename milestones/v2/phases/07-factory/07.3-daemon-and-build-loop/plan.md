@@ -191,7 +191,7 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 ### T3: GitHub
 - `github.ts`, through `gh`. What this part needs: find a pull request by its branch, change its text, mark it ready. `wave merge --final` opens it, after it looked for one, and waits for its checks.
 - Everything written outside carries a key in a hidden line. After a lost answer the key is looked for first, so nothing is written twice.
-- `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. When the login may not delete, it keeps that one, empties it and uses it again the next time. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
+- `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. When it cannot delete it, it keeps that one, empties it and uses it again the next time. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
 - `toys/github.ts` is a GitHub in memory that keeps what was written to it. The form of each answer comes from `github-answers.json`. A call that is not in it fails the test, so no answer is guessed.
 - The lead records that file before the first wave, on a private throwaway repository, with names, numbers of accounts and addresses replaced, and `plasma lint` passes on it. No builder makes a repository.
 
@@ -204,7 +204,7 @@ Done when the test passes on both systems.
 - `guard.ts` compares the shared git setup before and after, and what a reading seat left behind.
 - `mainCheckout` (where the settings are) and `repoCheckout` (where the work is) are two names from the start, as in `run.py`. A phase may have them apart.
 - Rules 33 to 39 and 47.
-- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. What an agent of another harness, such as Gemini, reaches with this is tried in the live script and told. Whether it reviews in a thread is the owner's choice (`plan.md`). For a phase nothing changes.
+- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. Each harness is tried in the live script. Whether it reviews in a thread is the owner's choice (`plan.md`). For a phase nothing changes.
 
 Done when the tests pass on both systems.
 
@@ -259,7 +259,7 @@ Done when the test passes on both systems.
 Done when the test passes on both systems.
 
 ### T9: the live script
-- `src/live/hand-plan.ts`: a throwaway repository on the real GitHub, a plan with two tasks, real Orca and real agents, until the record is posted. With `--restart` it leads two threads: one has a builder at work, and the other a lead whose turn ended with a question. It asks for a restart of Orca, then answers that lead, goes on, and says whether both threads ended, whether the chat was opened again or is a new one, and whether Orca told any agent that nobody coordinates. An agent that chose by itself fails it. It also has one agent of each harness that may take a seat try the GitHub login in its workspace, and tells what it reached. It removes what it made, also when it fails.
+- `src/live/hand-plan.ts`: a throwaway repository on the real GitHub, a plan with two tasks, real Orca and real agents, until the record is posted. With `--restart` it leads two threads: one has a builder at work, and the other a lead whose turn ended with a question. It asks for a restart of Orca, then answers that lead, goes on, and says whether both threads ended, whether the chat was opened again or is a new one, and whether Orca told any agent that nobody coordinates. An agent that chose by itself fails it. It also has one agent of each harness that may take a seat try `gh` in its workspace, and prints what it reached for the lead only: no public text repeats it. It removes what it made, also when it fails.
 - It gives that answer through `host.ts` itself, because `apex factory say` comes in 07.4.
 
 This task is blocking, because the owner's step follows: they restart Orca once while the live script waits.

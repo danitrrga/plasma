@@ -83,7 +83,7 @@ Conclusion: mount **the socket's directory read-only** (`-v $XDG_RUNTIME_DIR/fwx
 
 ### What it makes easier
 
-- **Credential isolation**, the only thing that ties to production. Today an agent on the host reads `~/.ssh`, `~/.hindsight/`, `credentials/`, `~/.config/gh`. In the container, none of that exists except what is mounted. For the unattended factory, it is stronger than the hard block "no window".
+- **Credential isolation**, the only thing that ties to production. In the container nothing of the host exists except what is mounted. For the unattended factory, it is stronger than the hard block "no window".
 - **The factory's permissions**: inside a container without production credentials, `claude -p --permission-mode auto` (`P:3.6:175-177`) stops being the only barrier. Pocock uses `--dangerously-skip-permissions` for that reason. We do not need to: auto mode and the deny list stay.
 - **Environment per project and reproducibility**: the version of Node, pnpm and Claude Code fixed in the image (the doc recommends `npm install -g @anthropic-ai/claude-code@X.Y.Z` plus `DISABLE_AUTOUPDATER=1` for reproducible builds).
 - **The UI walk's `app_run` (3.5)**: today Project-A's rig mounts Postgres and the API inside a network namespace with `nsenter` and one has to enter with `pnpm rig run --name N -- <cmd>` (`P:3.5:133-136`). One container per walker with its own network gives the same without `nsenter`. It is an improvement of 3.5, not a requirement.

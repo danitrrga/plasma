@@ -48,7 +48,7 @@ Two seats of Gemini 4 Neon on 2026-12-31, before the first wave, each with one a
 - **The table of the source check** holds only places that exist; the task that makes a new place adds its row.
 - **The cost.** Councils, closes, live scripts and real threads are named as not included. No new wave above 85% of the week or 80% of the 5 hours, and no close either.
 
-Not taken: `faults/` and `live/` outside `src/` (one folder, one check, one tag), and a lower stop for the week. Left open for the owner: whether Gemini reviews inside a thread, since the login cannot be kept from it as from a Claude agent.
+Not taken: `faults/` and `live/` outside `src/` (one folder, one check, one tag), and a lower stop for the week. Left open for the owner: whether Gemini reviews inside a thread.
 
 ## The council on 07.2
 
