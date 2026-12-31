@@ -124,7 +124,7 @@ Done when the three test files pass on Windows and Linux.
 - With a `judge` key, `plasma guard` writes its question to a file and runs `<judge> --ask FILE` through `_ask`, with the provider's folder. The guide of Apex has the form (07.1, task 5).
 - `find_provider` reads the raw manifest and checks only `gate`. It now checks `judge` too, with the function that `catalogue` and `busy` go through (T1).
 - It asks at most twice for a repository. Once for everything: the catalogue, which is always sent, the tracked paths, the patterns of `protected_paths`, and as a path each of those without a wildcard that has no file yet. Once more to check the catalogue, when it changed it.
-- The question can be large: the built command needs about 10 ms for each file today, so `_ask` takes the time limit from its caller, and the guard gives it 120 seconds. (Apex builds each pattern once from the next correction of 07.1 on, which makes it about ten times faster.)
+- The question can be large: the built command needs about 10 ms for each file today, but Apex builds each pattern once since the last correction of 07.1, and answers for the real repositories in about a second. So the 30 seconds of `_ask` stay.
 - No answer, or one in another form, is a `GuardError` with the command's own words. It is never an empty catalogue.
 - `gate_files` goes: its result is used only for a number in a text, and it cannot read TypeScript. That the script, the workflow and the catalogue are files is checked by `gate_error` already.
 - Without the key the import stays as it is.
