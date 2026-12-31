@@ -1,4 +1,4 @@
-# Milestone v2: fwx as the owner's SOP
+# Milestone v2: Apex as the owner's SOP
 
 <!-- The list of phases is not written here: `fwx phase list` derives it from the folders; their numbers are the order they run in. -->
 
