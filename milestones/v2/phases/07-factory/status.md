@@ -2,19 +2,27 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 21:55: Plasma and Apex are updated on this PC. 07.3 is green at `16cde170` with Apex's master in it. One builder has six corrections.
+**Last renewed:** 2026-12-31, 23:55: 07.3 is at `b7558d99`. The first live test found three faults, all repaired. The second one runs.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
 - 07.2: four tasks, reviewed by two Opus seats and Gemini, green at `e293a758`, record valid. **Pull request 648 of Plasma waits for the owner's merge**, then `plasma update` on every machine. No fault to repair before the merge; the small ones are Plasma issues 650, 651 and 652.
 
 ## Running
-The corrections of 07.3 (`fix-07.3.json`) in the workspace `v2-07-factory` of apex. If it was cut: `apex wave list --open` there names the run, `apex wave run --resume <run>` goes on.
+The live test of 07.3 by the lead: `node src/live/hand-plan.ts` in the workspace `v2-07-factory` of apex, output in `live73/run.log` of the temporary folder. It ends by itself after 100 minutes at the latest and removes what it made. If it was cut off: `gh repo list` for a private `apex-live-...`, its folder `apex-live-run-...` in the temporary folder names the repository and its id.
+
+**What the first live test found** (all three are repaired, with a test seen red, and the toy Orca does now what the real one does):
+- `orca worktree create` refuses a request number that it does not know. No thread could make its workspace.
+- Orca wants the main folder of a repository, and the loop gave it the thread's own workspace.
+- Orca opens a terminal in each new workspace by itself. It is closed at once.
+Seen in it too: a thread whose driver failed twice was taken up again by the daemon and went on.
 
 After it, in this order:
-1. The live script by the lead, without `--restart`: `node src/live/hand-plan.ts` there (a private throwaway repository, real agents). What it finds is repaired before the review.
-2. The closing review, `apex wave close`, with one Gemini seat, and its repairs. Pull request 140 stays a draft, so no record is owed yet: the review is for us.
+1. The closing review, `apex wave close`, with one Gemini seat, and its repairs. No run at the same time as an update: the bot says when.
+2. Write to the bot. The planted faults when nobody builds.
 3. Stop. The run with `--restart` needs the owner: they restart Orca once while it waits.
+
+**Not explained:** the case of a cut merge in `loop.test.ts` was red once on GitHub's Windows machine and green in the next four. It says what the loop answered now.
 
 ## The next step
 The files named here are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only.
