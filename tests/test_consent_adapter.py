@@ -238,9 +238,10 @@ def attrs(rows, line, word):
     return set()
 
 
-def window(tmp, keys=(b"\r",), **over):
-    """The window of a request, as the terminal is left showing it: (the stream, the painted rows, the lines)."""
-    screen = typed(tmp, list(keys), timeout_s=125, **over)[2]  # 125: the window says 120 s, as the drawing
+def window(tmp, keys=(b"\r",), timeout_s=125, **over):
+    """The window of a request, as the terminal is left showing it: (the stream, the painted rows, the lines).
+    With the 125 s of the default the window says 120 s, as the drawing."""
+    screen = typed(tmp, list(keys), timeout_s=timeout_s, **over)[2]
     rows = painted("the launcher's logo\n" + screen)
     return screen, rows, text(rows)
 
@@ -274,8 +275,10 @@ def screen_checks(tmpdir):
         got = attrs(rows, line, word)
         need(got == {frozenset(want)}, "%r is written with %s" % (word, sorted(want) or "nothing"), str(got))
 
-    _, rows, lines = window(tmpdir(), keys=(b"\x1b[C", b"\x1b[C", b"x"), **DRAWN_REQUEST)
-    need(lines == DRAWN and attrs(rows, "No ", "Yes, run it") == {frozenset({7})}
+    # the arrow, then nobody: the last thing drawn is the redraw, with the yes marked
+    _, rows, lines = window(tmpdir(), keys=(b"\x1b[C",), timeout_s=7, **DRAWN_REQUEST)
+    need(lines == DRAWN[:-1] + ["The answer is no after 2 s."]
+         and attrs(rows, "No ", "Yes, run it") == {frozenset({7})}
          and attrs(rows, "No ", "No") == {frozenset()},
          "keys that move the mark redraw the two words in their place", "\n" + "\n".join(lines))
 
