@@ -2,7 +2,7 @@
 {
   "size": {"tag": "big", "parts": 1, "agents": 3},
   "criteria": [
-    {"id": "C1", "text": "A plan written by hand in a temporary folder becomes a reviewed pull request, with no phase folder, no chat that leads it and no terminal tab in a workspace.", "measure": "`node --test factory/test/loop.test.ts` exits 0 on Windows and Linux. `node factory/live/toy-thread.ts` with the real Orca on the owner's PC ends with `thread done` for two threads at once, and lists the terminals it saw in their workspaces: only the agents' own."},
+    {"id": "C1", "text": "A plan written by hand in a temporary folder becomes a reviewed pull request, with no phase folder, no chat that leads it and no terminal tab in a workspace.", "measure": "`node --test factory/test/loop.test.ts` exits 0 on Windows and Linux. `node factory/live/toy-thread.ts` with the real Orca on the owner's PC ends with `thread done` for two threads at once, and lists the terminals it saw in their workspaces: only the agents' own. With `--restart`, the owner's step after this part, both threads end too, and the lead that waited for an answer gets it."},
     {"id": "C2", "text": "A daemon that is killed at any moment goes on where it was: no worker is started twice, no commit is lost, no pull request is opened twice.", "measure": "The group `cut` of `factory/test/loop.test.ts` ends the loop after each step and starts it again. Workers, commits and pull requests are counted against a run that was not cut. One more of any fails it."},
     {"id": "C3", "text": "The rules that the Python loop learned about Orca and Windows hold in the new one.", "measure": "`node --test factory/test/orca.test.ts factory/test/workers.test.ts` exits 0, with one named case for each row of the table under Approach."},
     {"id": "C4", "text": "Normal Apex works as before, and the new code is checked from its first change.", "measure": "Apex's whole suite is green in the pull request's checks. The job `Factory` ran on Windows and on Linux and says how many tests it ran; zero fails it."}
@@ -40,13 +40,14 @@
       "part": 1,
       "type": "feature",
       "wave": 2,
-      "files": ["factory/src/git.ts", "factory/src/workspace.ts", "factory/src/checks.ts", "factory/test/git.test.ts", "factory/test/checks.test.ts"],
+      "files": ["factory/src/git.ts", "factory/src/workspace.ts", "factory/src/checks.ts", "factory/src/github.ts", "factory/test/git.test.ts", "factory/test/checks.test.ts", "factory/test/github.test.ts", "factory/test/fake-gh.ts", "factory/test/github-answers.json", "factory/live/repository.ts", "factory/live/github-answers.ts"],
       "depends_on": ["T1"],
       "tests": [
         {"run": "node --test factory/test/git.test.ts", "measures": "merging the branches of a wave, a conflict that is named and undone, a workspace that is prepared like Apex's own and leaves git clean, and the removal that keeps work which is not merged", "red": "with the removal forced: `the commit only this branch had is gone`; without the exclude line: `git status in the workspace = ?? .claude/settings.local.json, want empty`"},
-        {"run": "node --test factory/test/checks.test.ts", "measures": "the project's checks: green, red, past their time, and none at all", "red": "with an empty list taken as green: `no checks = green, want refused`"}
+        {"run": "node --test factory/test/checks.test.ts", "measures": "the project's checks: green, red, past their time, and none at all", "red": "with an empty list taken as green: `no checks = green, want refused`"},
+        {"run": "node --test factory/test/github.test.ts", "measures": "each call to GitHub against the answers that the real one gave, a call that starts something after a lost answer, and which repository the live scripts may delete", "red": "with a field name guessed: `checks of the pull request = undefined, want the recorded ones`; with the name not compared with the one that was made: `delete of another repository = sent, want refused`"}
       ],
-      "size": "normal",
+      "size": "big",
       "ui": false
     },
     {
@@ -93,7 +94,7 @@
       "part": 1,
       "type": "feature",
       "wave": 4,
-      "files": ["factory/src/github.ts", "factory/src/loop.ts", "factory/test/loop.test.ts", "factory/test/fake-gh.ts"],
+      "files": ["factory/src/loop.ts", "factory/test/loop.test.ts"],
       "depends_on": ["T5", "T6"],
       "tests": [
         {"run": "node --test factory/test/loop.test.ts", "measures": "a whole thread from the plan to the pull request, with a red check, a finding to fix, the last fix round used up, and a cut after each step", "red": "with the step written down after it was done instead of before: `pull requests opened after the cut = 2, want 1`; without the limit of rounds: `fix rounds = 4, want stopped at 3`"}
@@ -135,7 +136,7 @@ A plan in a temporary folder becomes a reviewed pull request, led by a program t
 ## Approach
 The files are in `factory/` of Apex's repository, a folder of its own beside `lib/`. The commands are thin: `apex factory ...` is one Python file that starts Node.
 
-Foundation first (T1). Then three pieces that do not know each other: Orca, git, and the plan with its briefs. Then the life of one worker and the review. Then the loop that joins them, and last the daemon with its commands. That last one is blocking, because the owner's step comes after it: they restart Orca once while the live script waits.
+Foundation first (T1). Then three pieces that do not know each other: Orca, git with GitHub, and the plan with its briefs. Then the life of one worker and the review. Then the loop that joins them, and last the daemon with its commands. That last one is blocking, because the owner's step comes after it: they restart Orca once while the live script waits.
 
 **For all tasks**
 - Read `AGENTS.md` of Apex and `context.md` first. No test reads the real home, the real Orca or the real GitHub: the home is a temporary folder named by `APEX_FACTORY_HOME`.
@@ -143,6 +144,7 @@ Foundation first (T1). Then three pieces that do not know each other: Orca, git,
 - Programs are started through `exec.ts` only, Orca is called in `orca.ts` only, GitHub in `github.ts` only.
 - Free text goes to a program in a file, never inside a command line.
 - Every test file ends in under 30 seconds on Windows.
+- What is under `factory/live/` speaks to the real programs. It is run by hand, never by the checks.
 - Code taken word for word from Marshal Factory v2 (`641b310a`, MIT) gets the header `copied-from:` and a line in `NOTICE`. Code that was rewritten gets `referent:`.
 
 **The rules carried over from Python.** They are explained in the head of `lib/apex/execute/orca.py` and `lib/apex/execute/run.py`, with their tests in `tests/test_wave_run_*.py` and `tests/test_spawn*.py`. Read both before you write.
@@ -154,6 +156,7 @@ Foundation first (T1). Then three pieces that do not know each other: Orca, git,
 | A call that starts something is never repeated. When the answer was lost, Orca is asked what it started | T2 |
 | A fault that passes is asked again for five minutes. After that the thread pauses, and it does not fail | T2 |
 | When the sender's terminal is gone (Orca restarted), a new one is made in the home folder and takes over the open runs with `run-use` | T2 |
+| A chat that ended because Orca or the computer restarted is opened again with a follow-up, and it remembers. When Orca can only start a new one, that one gets the brief, what happened so far and the open question | T2 |
 | On Windows Node cannot start `orca.cmd` by itself: `orca.exe` beside it is started. The same for `apex`: Python is started with the file `bin/apex` | T1, T2 |
 | Children get a process group of their own, so that ending the daemon does not cut a start in two | T1 |
 | A worker is stopped before it is released, unless it has ended | T5 |
@@ -176,17 +179,22 @@ Done when the job is green on both systems, and `tests/test_tags.py`, `tests/tes
 ### T2: the one file that talks to Orca
 - What the rest may ask of it, and nothing more: is Orca there; make and remove a workspace; start a worker; look at it; read its last text; send it a message; read open questions and answer them; say no to a permission it waits for; stop and release it; which workers of a run exist. This list is what another program such as T3 Code would have to give, so no word of Orca's own leaves this file.
 - One sender for the whole daemon, a terminal in the home folder. One Orca run for each thread.
+- For a chat it says one of three things: it is there, it was opened again, or it is a new one. The caller must know the third, to give it the brief.
 - Every row of the table with this task's name has a case of its own.
 - The toy Orca is a small program in TypeScript that answers like the real one. Take the answers from `tests/fake_orca.py`, which was made from what the real one said.
 
 Done when the tests pass on both systems.
 
-### T3: git, workspaces and checks
+### T3: git, workspaces, checks and GitHub
 - `git.ts`: the head, a merge of several branches one by one (a conflict is undone and named with its files), the diff between two commits, the files changed, a push that is never forced.
 - `workspace.ts`: prepares a workspace as `prepare_worker` and `_lean` of `lib/apex/execute/orca.py` do (the copy of the local settings, the marker, the exclude line, and fewer tools for a reviewer), then runs `apex wave setup` there. It removes a workspace only when it is clean and merged.
 - `checks.ts`: runs the project's quick checks in a workspace, each with the project's time limit. Commands run in Git's bash on Windows, as Apex does. No checks at all is a refusal, never green.
+- `github.ts`: the only file that calls GitHub, through `gh`. Here it can open a draft pull request, read its checks, mark it ready, and find a pull request by its branch. The last is how a cut thread learns that it had opened one.
+- `factory/live/repository.ts`: makes a private repository `apex-live-<random>` in the account that is signed in, and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
+- `factory/live/github-answers.ts`: makes each call of `github.ts` on such a repository, with one small workflow as its check, and saves the answers in `github-answers.json`. Names, numbers of accounts and addresses are replaced by neutral ones before the file is written, and `plasma lint` must pass on it.
+- `fake-gh.ts` answers with that file. A call that is not in it fails the test, so no answer is guessed.
 
-Done when both tests pass on both systems.
+Done when the three tests pass on both systems, and the answers were recorded once from the real GitHub with the repository gone after it.
 
 ### T4: the plan comes in, the brief goes out, the report comes back
 - `plan.ts` is the one place where a plan comes in. It takes a folder with a `plan.md` in Apex's format, asks `apex plan lint` about it, and gives back tasks in waves. The phase folder of the next phase will be a second reader beside this one, with the same result.
@@ -219,9 +227,9 @@ Done when the group `cut` passes with a cut after every step.
 - The daemon goes round every two seconds: it takes requests from the folder, asks each thread for its next step and starts it without waiting for its end. A fault in one thread is written to that thread and does not stop the others.
 - Commands: `apex factory start` (in the background), `run` (in front, for a server's own service), `stop`, `status`, `build <folder>` (a thread from a plan made by hand) and `settings --json`. This last one is answered in Python, because the settings are read in one place, `lib/apex/config.py`.
 - The guide gets `### apex factory`, and the Layout of `AGENTS.md` a line for `factory/`.
-- `factory/live/toy-thread.ts`: a throwaway repository with a folder as its remote and a toy GitHub, two small threads at once with the real Orca and real agents. With `--restart` it stops after the first wave and asks for a restart of Orca, then goes on and says whether both threads ended. It removes what it made. It is run by hand, never by the checks.
+- `factory/live/toy-thread.ts`: a local repository with a folder as its remote and the toy GitHub, two small threads at once with the real Orca and real agents. With `--restart` it stops after the first wave, when one thread builds and the other has a lead with an open question. It asks for a restart of Orca, then answers the question in that chat, goes on, and says whether both threads ended and whether the chat was opened again or is a new one. It removes what it made. It is run by hand, never by the checks.
 
 Done when the live script ended well once on the owner's PC without the restart, and its output is in the report. The run with the restart is the owner's step after this part.
 
 ## Size
-Big, eight tasks, the whole band. The loop is new code for work that takes Python about 7,300 lines, so it could grow past this. The first cut is the second wave of a thread: one wave is enough for most small work. The rules in the table are not cut.
+Big, eight tasks, the whole band. The loop is new code for work that takes Python about 6,700 lines, with 13,500 lines of tests, so it could grow past this. The owner knows that size and keeps the rewrite. The first cut is the second wave of a thread: one wave is enough for most small work. The rules in the table are not cut.

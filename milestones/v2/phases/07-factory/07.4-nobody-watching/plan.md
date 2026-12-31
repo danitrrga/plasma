@@ -4,9 +4,9 @@
   "criteria": [
     {"id": "C1", "text": "The owner's reserve stays theirs: with less than 30% left of the week or of the 5 hours no new thread starts, and the running ones finish their pull request and wait.", "measure": "`node --test factory/test/limits.test.ts factory/test/unattended.test.ts` exits 0. With 71% of the week used, 0 new threads start and the open one gets to its pull request. With 69% used, one starts."},
     {"id": "C2", "text": "One switch stops everything at once and keeps the work. Switched on again, each thread goes on where it was.", "measure": "The case `stop` of `factory/test/unattended.test.ts`: after `apex factory stop` no worker is left running, every commit is still there, and after `on` the thread ends with the same pull request."},
-    {"id": "C3", "text": "The factory is back after a restart of the machine and after a crash, with no window that opens and no administrator's rights.", "measure": "On the owner's PC: the process is ended by hand and `apex factory status` shows a new one within 5 minutes. After a restart of the PC it does too. On Linux the same with the user's own service, in the job on GitHub as far as systemd runs there, else `NOT RUN, NOT ARMED`."},
+    {"id": "C3", "text": "The factory comes back by itself when it is not running, with no window that opens and no administrator's rights.", "measure": "On the owner's PC: the process is ended by hand and `apex factory status` shows a new one within 5 minutes. The restart of the PC itself is in the second criterion of the phase. On Linux the same with the user's own service, in the job on GitHub as far as systemd runs there, else `NOT RUN, NOT ARMED`."},
     {"id": "C4", "text": "An update during a thread breaks nothing: the thread ends with its own version, new threads take the new one, and Plasma does not update while a step runs.", "measure": "The case `update` of the same file, and `python3 tests/test_factory_cli.py`: with a step running `apex wave list --open` prints one line that names the thread, and between two steps it prints none."},
-    {"id": "C5", "text": "A bot, or the owner away from the machine, sees what waits for them and can pass on an answer without opening a file.", "measure": "`node --test factory/test/status.test.ts` exits 0. In the proof a chat that has only the guide's section finds the open question and passes on the owner's answer."}
+    {"id": "C5", "text": "A bot, or the owner away from the machine, sees what waits for them and can pass on an answer without opening a file.", "measure": "`node --test factory/test/status.test.ts` exits 0. The guide's section for a bot names the command that shows an open question and the one that passes on an answer, and both work as written there in a toy home. The try with a real bot is in the fifth criterion of the phase."}
   ],
   "tasks": [
     {
@@ -69,7 +69,7 @@
       "files": ["factory/src/status.ts", "factory/test/status.test.ts"],
       "depends_on": [],
       "tests": [
-        {"run": "node --test factory/test/status.test.ts", "measures": "what a person and a bot read: what runs, what waits for the owner and since when, why nothing starts, and an old daemon that died", "red": "with a dead daemon shown by its last word: `state = running, want not running`; with the reason left out: `nothing starts, and status does not say why`"}
+        {"run": "node --test factory/test/status.test.ts", "measures": "what a person and a bot read: what runs, what waits for the owner and since when, why nothing starts, that no text check is set, and an old daemon that died", "red": "with a dead daemon shown by its last word: `state = running, want not running`; with the reason left out: `nothing starts, and status does not say why`"}
       ],
       "size": "small",
       "ui": false
@@ -163,7 +163,7 @@ Done when the test passes, with the old version's folder gone in one case: then 
 Done when the test passes, and `tests/test_wave_run_core.py` and `tests/test_wave_liveness.py` too.
 
 ### T5: what one sees
-- `status`: first what waits for the owner (the question in one line, the issue, since when), then what runs, then why nothing starts (off, reserve, no Orca, places taken, waiting to group). With `--json` the same as data, with a version number, since a bot and one day a page read it.
+- `status`: first what waits for the owner (the question in one line, the issue, since when), then what runs, then why nothing starts (off, reserve, no Orca, places taken, waiting to group). Without a `text_check` one line says that texts are published unchecked. With `--json` the same as data, with a version number, since a bot and one day a page read it.
 - It reads the files itself, so it also answers when the daemon is dead, and says that.
 
 Done when the test passes.
