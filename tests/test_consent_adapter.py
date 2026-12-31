@@ -28,6 +28,9 @@ The window's order (the request of the drawing, painted by the small terminal of
   the command printed as it came: "an escape sequence reached the screen"
   what is asked not held to one line: "every line of a command stays, and no other text makes a line of its own"
   the cursor not moved back up: "keys that move the mark redraw the two words in their place"
+  long lines left to the terminal, on one 40 columns wide: "a line longer than the window goes on beside its grey
+  word", and the screen it printed had `Changes  push to origin/main: main (abc1234), 1 commit that origin lacks:
+  "show the request"` on one line
 """
 import json
 import os
@@ -162,11 +165,14 @@ module.show(sys.argv[2], sys.argv[3])
 """
 
 
-def typed(tmp, keys, timeout_s=30, **over):
-    """Show the window on a pty and type `keys` once it asks; keys None closes the terminal instead.
+def typed(tmp, keys, timeout_s=30, columns=None, **over):
+    """Show the window on a pty (`columns` wide, or of no size) and type `keys` once it asks; keys None closes the
+    terminal instead.
     -> (the word in the result file or None, exit code, what was on the screen, terminal given back as it was)."""
     adapter, req, res = world(tmp, timeout_s), request(tmp, **over), os.path.join(tmp, "res")
     master, slave = pty.openpty()
+    if columns:
+        termios.tcsetwinsize(slave, (24, columns))
     before = termios.tcgetattr(slave)
     p = subprocess.Popen([sys.executable, "-I", "-c", SHOW, adapter, req, res], stdin=slave, stdout=slave,
                          stderr=slave, env={"PATH": fakebin(tmp), "HOME": tmp}, start_new_session=True)
@@ -311,6 +317,16 @@ def screen_checks(tmpdir):
          "\n" + "\n".join(lines))
     need(all(attrs(rows, l, l) == {frozenset({2, 7})} for l in ("cd /srv", "git push")),
          "each line of a command is on the command's ground")
+
+    # 40 columns leave 31 beside the grey words: the first line of `abc1234` fills them to the last one
+    _, rows, lines = window(tmpdir(), columns=40, cwd="/srv/abcdefghij/abcdefghij/abcdefghij",
+                            changes=['push to origin/main: main (abc1234), 1 commit that origin lacks: "show the request"'],
+                            risks=["What is pushed goes live", "The deploy may run database migrations"])
+    want = ["Changes  push to origin/main: main", "         (abc1234), 1 commit that origin",
+            '         lacks: "show the request"', "Risks    What is pushed goes live",
+            "         The deploy may run database", "         migrations",
+            "Folder   /srv/abcdefghij/abcdefghij/abcd", "         efghij"]
+    need(lines[5:13] == want, "a line longer than the window goes on beside its grey word", "\n" + "\n".join(lines))
 
     def said(sign):
         over = {k: v % sign for k, v in (("project", "p%s"), ("what", "w%s"), ("command", "c%s"), ("cwd", "/d%s"))}
