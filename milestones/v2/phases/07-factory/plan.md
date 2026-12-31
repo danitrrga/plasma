@@ -161,6 +161,7 @@ The lead writes the stage `phase-review` and then `planning` for it. The rest st
 | One merge for each issue in a group, in place of one commit | before 07.4 | a group is not made: each issue gets its own pull request |
 | The extra measures: at most three acts for a pull request, an unclear planted issue asks and a clear one does not, no thread without news. The weekly numbers are only looked at | before 07.5 | the proof prints them and does not fail on them |
 | Whether Gemini reviews inside a thread. Its shell can reach the GitHub login; 07.3 tries what can be kept from it | before the first thread with nobody watching | Opus and Sonnet take the seats, and the record says so |
+| Taking the right to delete repositories from the GitHub login (said yes on 2026-12-31; the owner does it, with the command the lead gives) | after 07.4, before the first thread with nobody watching | the login keeps it, and the guide says so |
 | Which phase is "one phase of the owner". Without one ready, 07.7 to 07.10 stand for it | at the stop | the phase stays open until that phase is built |
 | Three things that are dropped: the terminal a run moves itself into, the refusals of command names that are gone, `apex tags audit` | at the stop | they move like the rest. Until then they are left for last |
 | The words of the two durable pages | before the merge after 07.4 | the owner gives their own |

@@ -161,7 +161,9 @@ Done when the tests pass, with trials 2 and 4 of `research/trials.md` among thei
 - `test_lock_both.py` ends with 77 and `NOT RUN, NOT ARMED` without a Node that is new enough.
 - `checks.yml`: the job `portable` also runs `test_lock_both.py` and `node src/test/run.ts system`, so both run on macOS too.
 
-Done when both tests pass, with `tests/test_sysutil.py` and `tests/test_wave_run_resume.py`.
+`tests/test_progress_encoding.py` (line 83) and `tests/test_wave_run_faults.py` (line 261) put `None` in the place of the lock, so it is closed only when there is one.
+
+Done when both tests pass, with `tests/test_sysutil.py`, `tests/test_wave_run_resume.py`, `tests/test_progress_encoding.py` and `tests/test_wave_run_faults.py`.
 
 ### T4: the door
 - `lib/apex/routes.py` gets a set of its own with the names of the commands that are in TypeScript. The form of a row does not change, since a test reads its last item. For a name in the set `bin/apex` finds Node by its full path and starts `src/door.mjs` with the same arguments, input and output. That file is plain JavaScript, so that an old Node can read it. It looks at `process.versions.node` first, and says what is needed and ends with 1, or goes on with `await import('./main.ts')`.
@@ -193,9 +195,10 @@ The agent of this task writes no other code of the phase, and reads no plan of i
 - `plants-python.json`: how each one is put into today's Python (file, text, new text) and which test files should catch it. It says how the baseline was made, and nobody keeps it up to date after that.
 - `run.ts --side python|ts`: puts one fault into a copy of the tree, runs its tests, and says whether they were red. A plant whose place is gone is an error, not a pass.
 - `baseline.json`: what was caught and by which test, the lines of the tests, and the minutes of the last five runs of the checks. A fault that nothing catches today is written down as that.
+- Each result is written down at once, so that a run that was cut goes on where it was.
 - It takes long, so it is run at the end of a part, on its own, and never in each pull request. The 30 seconds of the rules do not hold for it.
 
-Done when it ran once whole and the numbers are in the report.
+Done when the runner's own test passes and three faults of each group ran. The whole run takes longer than an agent may work (one to two hours, measured on three of its test files), so the lead starts it after this task and puts its numbers in `baseline.json` before the pull request.
 
 ## Size
 Big, seven tasks. The first to give way, if it grows, is the door on macOS. The lock is not cut.
