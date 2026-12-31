@@ -1,2 +1,4 @@
 date	kind	sha	detail	rc
 2026-12-30T23:39:53Z	stage	ec4c359182748d5467868915bbd4b97b9c7a0be5	premortem the owner: "IS ALL THE DISCUSS DONE? WE CAN GO AHEAD WITH PREMORTEM"	
+2026-12-30T23:57:54Z	stage	255acb957e22fc60abf77ceb665bd07993de41bb	planning the pre-mortem (objections) and the claim check are read; the false and contradicted claims are corrected in context.md, the unproven ones were tried (one sender for two runs, the time of an edit and of a label, the plan commands on a temporary folder); nothing changes what the owner decided	
+2026-12-31T00:07:36Z	stage	255acb957e22fc60abf77ceb665bd07993de41bb	postmortem plan written, lint clean: four parts, the main plan and one plan for each part	
