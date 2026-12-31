@@ -2,7 +2,7 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2026-12-31, 17:45: 07.3 is being built (run `07.3-daemon-and-build-loop-d16f244-1`): six of nine tasks merged. Plasma 648 waits for the owner.
+**Last renewed:** 2026-12-31, 20:15: 07.3: eight of nine tasks merged, T9 at work, then the last checks. **After the run ends nothing new starts until the bot answers**: `plasma update` on this PC comes first (the owner said yes to it, by the bot).
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
