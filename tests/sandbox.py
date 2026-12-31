@@ -225,7 +225,7 @@ import json, os, sys
 a = sys.argv[1:]
 install = a[:2] == ["plugin", "install"]
 with open(%r, "a") as f:
-    f.write(" ".join(a) + ("\\t" + os.getcwd() if install else "") + "\n")
+    f.write(" ".join(a) + ("\\t" + os.getcwd() if install else "") + "\\n")
 if install:
     sys.exit(0)
 if a[:3] == ["plugin", "marketplace", "add"] and len(a) > 3:
@@ -242,7 +242,7 @@ if a[:3] == ["plugin", "marketplace", "add"] and len(a) > 3:
     with open(reg, "w") as f:
         json.dump(doc, f)
     sys.exit(0)
-sys.stderr.write("stub claude: not a command the toy world knows\n")
+sys.stderr.write("stub claude: not a command the toy world knows\\n")
 sys.exit(2)
 """
 
@@ -501,7 +501,7 @@ def installed_settings(home, *roots, hooks=None, **top):
     the form of plasma/hooks.py's USER_HOOKS row, which lib.installed_root() parses. `hooks`
     adds other events, `top` other top-level keys. Returns the file's path."""
     p = os.path.join(home, ".claude", "settings.json")
-    groups = [{"hooks": [{"type": "command", "command": "python3 %s/bin/plasma session-start || printf '%%s\n' x" % r}]}
+    groups = [{"hooks": [{"type": "command", "command": "python3 %s/bin/plasma session-start || printf '%%s\\n' x" % r}]}
               for r in roots]
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f:
