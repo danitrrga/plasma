@@ -1,44 +1,46 @@
 ---
-{"verdict": "objections", "security_review": true, "round": 1}
+{"verdict": "objections", "security_review": true, "round": 2}
 ---
 ## Verdict
-objections: three faults in the text would break the loop or the live run, and each is repaired in the plan. The shape holds, and nothing in the part waits for the merge of 07.2.
+objections: the twelve findings of round 1 are solved. One repair brought in a check that fails on a correct run; one sentence in T9 mends it. The rest is wording.
 
 ## Findings
-- blocker T6, the two-minute limit cuts judging steps that Python gives much longer / evidence: plan.md "Time limits": `wave new` and `wave merge --final` get two hours, "the others keep the two minutes". `wave merge` without `--final`, and with `--update`, runs the worktree setup and the quick checks (`lib/apex/execute/integrate.py`, `_merge`), with 15 minutes for each setup command and 20 minutes for each check by default. Python's loop sets no limit on a step (`run.py`, `call`). A cut step has no result and is asked again, so it is cut again / owner: planner / hint: every `wave merge` gets the two hours, or a step gets no limit and only its end or `stop` is waited for.
-- blocker T6, on Windows a step ends with its driver and its checks go on / evidence: plan.md T6 says "its process may still run, since it does not end with the driver". Tried on Windows with Node 26.14: a Python step started as `run()` does it (`execFile`), its parent killed. The step never wrote its end; the program the step itself had started did. So a killed driver leaves checks running, the loop finds no process and no result, and asks the step again beside them. The toys of the group `cut` cannot show this / owner: planner / hint: T2 gives `src/system/` a start of a step that lives apart, with its output in files (`wave new` writes no step file), with a test that kills the parent; T6 uses it.
-- blocker T9 and criterion C1, no task builds the lead with a question, or takes its answer back into the thread / evidence: T9 `--restart` needs "a lead whose turn ended with a question". In this part a thread is one build and one review, C1 says no chat leads it, and T6 and T7 start no lead. T7's requests are a build and `stop` only. The driver ends when its thread waits, and T9 answers through `host.ts`, so no driver learns of the follow-up or of its new number, and the thread cannot "go on". The owner's step after this part rests on this / owner: planner / hint: the second thread's question comes from its builder, T7 gets an `answer` request that the daemon takes and a new driver sends, and T9 uses that request.
-- warning T1, a lost start is both repeated and never repeated / evidence: the bullet on `--retry-request` says the same call is made again, and the list decides only "when Orca does not know the number". T1's red says `worker-start calls = 2, want 1`, and rule 5 says a starting call is never repeated. `research/trials.md` 11 tried `send` only: "`worker-start` has the same option; it was not tried there". `tests/fake_orca.py`, the model for the toy, replays only a `reply`. A caller also has no way to ask whether Orca knows a number / owner: planner / hint: the lead tries `worker-start` with one number twice before wave 1, and the bullet and the red then say one thing, counted as `workers started`.
-- warning criterion C4 cannot come out true as written, and no task text holds it / evidence: `apex wave --run` prints the gate, the findings and the rounds, no worker (`integrate.run_summary`). `apex panel` shows only runs inside the phase in view (`commands/panel.py`, `state.part_in`), so for a thread its `run` is empty or another one. The case `read by today's commands` is in no task's text, "Done when" or red / owner: planner / hint: say for each command what it must show, `panel` on the run of a part only, and put the case with its red into T6.
-- warning T6 and T9, what stands for the judging steps and the programs in the tests is not said / evidence: the `apex wave` steps are Python processes that look for `orca` and call `gh` themselves, which a GitHub or an Orca in memory cannot answer. No task's files hold a toy of the steps. T9 must run "against the toys", but its threads are led by a daemon and drivers in processes apart, which cannot share a toy in memory / owner: planner / hint: say that the loop and the script are given a `steps` function and a host and a GitHub, T6 tests with a toy of the steps made from real step files, and T9 runs its threads in one process there.
-- warning T4, two of its pieces have no red, and one has no caller / evidence: no task says who calls `guard.ts` or what a thread does on a change (T5 and T6 never name it), though Python reads it around every batch of workers (`run.py`, `run_jobs`). The last bullet asks for a workspace prepared as in `research/trials.md` 9, which leaves the details with the lead. No red of T4 covers either / owner: planner / hint: T6 calls the guard and stops for the owner on a change; T4 names the settings or the lead hands them to the builder outside the public files; each gets a red.
-- warning T6 needs the requests that the later T7 makes / evidence: "while a step runs, the loop looks at the requests"; `src/daemon/requests.ts` is in T7's files only, and T7 depends on T6 / owner: planner / hint: the loop is given a function that says whether to stop, and T7 joins it to the requests.
-- warning T2 and T7, the daemon's folder is in nothing their builders read / evidence: `~/.apex-daemon/`, `requests/`, `threads/<id>/` and `plans/<id>/` stand under "One owner for each piece of state" in the phase's plan.md. The part's plan points to "Rules for every task" and "Shapes weighed", which name `APEX_DAEMON_HOME` and no layout. T2 writes the files that T7 has to find, and T7 copies the plan there / owner: planner / hint: put the layout and the key of a project into T2.
-- warning criterion C1, "it lists the terminals it saw in the workspaces" has nothing to list them with / evidence: `host.ts` is "the list of what the rest may ask ... and nothing more" and has no such question; Orca is called in `src/orca/` only; T9's files do not hold it, its text does not name it, and no red does / owner: planner / hint: add the question to T1's list and the check with its red to T9.
-- info T3, writes that nobody in this part makes, and a red about the toy / evidence: no task of 07.3 changes a pull request's text, marks it ready or writes a keyed text (`wave merge` opens the draft, `apex tags record` posts). 07.4 T1 builds the hidden mark and the key again in `publish.ts`. T3's first red fails when the toy forgets, not when `github.ts` is wrong. No task says the draft stays a draft / owner: planner / hint: T3 keeps finding a pull request and the live repository; the writes and the key move to 07.4 T1, where their first caller is; say that the thread's pull request stays a draft here.
-- info rules 40 to 43 and 49 to 51 are not placed / evidence: C3 counts only the numbers that tasks name. 40 and 43 are built in `src/system/`, 41 and 42 wait for 07.7 (`research/council.md`), and 49 to 51 are named nowhere in the part / owner: planner / hint: one line in the Approach that says where each of these lives until it moves.
+New in this round:
+- warning T9 looks at more workspaces than the run has / evidence: T9 "looks at the terminals of every workspace while it runs, and fails when one is there that is no agent's own". The owner's PC has workspaces that have nothing to do with the run, with terminals open (`orca terminal list`, today). C1 is about the workspaces of the run. `host.ts` gives the terminals of one workspace and no list of all workspaces / owner: planner / hint: "of every workspace that the run made", in T9 and C1.
+- info two sentences of the phase's plan.md still say what was before / evidence: "After 07.3" says one lead has the open question and the owner answers in its chat, while T9 now asks a builder. The red of the phase's T3, "the call that starts a worker repeated after a lost answer", now gives one worker, as the call keeps its number / owner: planner / hint: say builder there, and "repeated with a new number".
+- info T6 and T7, two half sentences / evidence: T6 says "its test needs no Python and no Orca", and its case `read by today's commands` asks the real Python commands. T9 leads its threads in one process with toys, and T7 does not say that the daemon and the driver are given the steps, the host and GitHub, as the loop is / owner: planner / hint: "except the case `read by today's commands`, which reads a run that the loop finished", and the same sentence for T7 as for T6.
+
+From round 1:
+- 1, the two-minute limit (was blocker): solved. Every step gets two hours.
+- 2, a step ends with its driver (was blocker): solved. T2 starts a step apart with its output in files, in `processes.ts`, with a red; T6 uses it.
+- 3, the lead and the answer (was blocker): solved. The question comes from a builder, T7 has an `answer` request with a red, and T9 uses it.
+- 4, a lost start (was warning): solved. The call keeps its number, the red counts workers, and `research/trials.md` 11 now has `worker-start`.
+- 5, criterion C4 (was warning): solved. Each command has what it must show, and T6 holds the case with a red.
+- 6, stand-ins for the steps (was warning): solved, with the half sentence on T7 above.
+- 7, two pieces of T4 (was warning): solved. T6 calls the guard, T4 names the settings, each has a red.
+- 8, the requests of a later task (was warning): solved. The loop is given a function.
+- 9, the daemon's folder (was warning): solved. T2 has the layout and `store.ts` owns it.
+- 10, the list of terminals (was warning): solved. `host.ts`, T9 and a red have it; its reach is the new warning.
+- 11, writes of T3 (was info): solved. T3 finds a pull request only, the writes are in 07.4 T1, and the draft stays a draft.
+- 12, rules not placed (was info): solved. The Approach places them.
 
 ## Criteria
-- C1: the live script against the real GitHub, can come out false. Its `--restart` half cannot run as written (finding 3), and its list of terminals has no source (finding 10).
-- C2: the group `cut`, can come out false for what a toy sees. It can pass while a killed driver on Windows leaves checks running (finding 2) and while a lost `worker-start` starts a second worker (finding 4).
-- C3: one case for each named number, a missing case fails. It does not see a number that nobody names (finding 12).
-- C4: can fail, cannot pass as written for `wave --run`, or for `panel` on a thread (finding 5).
-- C5: the test `admit`, can come out false. "No build starts without the search program" is in T7's text, outside this command.
+- C1: can come out false. As T9 words the look at the terminals, it also fails on a correct run.
+- C2: can come out false. A killed step and a lost start are now covered by T2 and T1.
+- C3: can come out false for each number that a task names.
+- C4: can come out false, and can pass.
+- C5: can come out false.
 
 ## Checked
-- Ran: the experiment of finding 2 in a temporary folder, removed after. Node 24.12, the lowest version, was not tried.
-- Read in the code: `wave new`, `report`, `merge`, `review`, `findings`, `fix`, `close` and the run listing. With a plan in a temporary folder, `close --reuse` finds the review run when `state.json` has `args.from` = `close` and the state `done`, as the plan says.
-- No two tasks of one wave share a file.
-- `src/test/programs.test.ts` (T2) does not exist; the test of `programs.ts` is `src/test/system/programs.test.ts`. A new file would also run; T2 has no red for the process number. Too small for a finding of its own.
-- That T1, T5 and T6 each fit 90 minutes: unproven, said so. T6 is the fullest.
-- That `worker-start` replays a number: unproven, not run, since it starts a real worker.
+- Round 2 read the diff of the repair and the sentences around it, not the whole evidence again.
+- That `worker-start` replays a number: read in `research/trials.md` 11, tried by the lead, not run by me.
+- A step started apart on Windows has no console, so a program that it starts gets one of its own (ran: a console under the start apart, none under the start of `run`). Whether a window shows on the screen: unproven, the call that asks said no here. Worth a look in the first live run.
+- That T1, T5 and T6 each fit 90 minutes: unproven, said so. T6 has grown by a toy, the guard and one case.
 
 ## Needs from the owner before executing
 None.
 
 ## Not found wrong
-- Nothing in 07.3 waits for the merge of 07.2: the new manifest keys stay on the phase branch until after 07.4, and the live script runs from the worktree.
-- `github-answers.json` is recorded by the lead before wave 1, and no builder makes a repository.
-- The order of the waves, apart from finding 8.
-- A question as the result of a turn, the refusal of a result after "No one coordinates Run", `needs-owner` for a waiting thread, and the judging steps staying in Python match the decisions of context.md.
-- The owner's restart of Orca sits after the part, with `review: blocking` on T7 and T9.
+- The new files of T2 and T6 clash with no other task of their wave.
+- `src/test/system/processes.test.ts` exists, and `node src/test/run.ts processes` finds it; `processes.ts` already has its row in the source test.
+- 07.4 T1 takes over the writes of GitHub in files that it already lists.

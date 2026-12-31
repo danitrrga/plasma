@@ -27,7 +27,7 @@
       "id": "T3", "part": 3, "subphase": "07.3-daemon-and-build-loop", "type": "feature", "wave": 3,
       "files": ["src/", "lib/apex/routes.py", "docs/agent-guide.md", "plasma-plugin.json", "AGENTS.md"],
       "depends_on": ["T2"],
-      "tests": [{"run": "node src/test/run.ts loop", "measures": "a plan in a temporary folder and a part of a phase both go through the loop to a reviewed pull request, also when it is cut after any step", "red": "with the call that starts a worker repeated after a lost answer: `workers started for unit T1 = 2, want 1`"}],
+      "tests": [{"run": "node src/test/run.ts loop", "measures": "a plan in a temporary folder and a part of a phase both go through the loop to a reviewed pull request, also when it is cut after any step", "red": "with a new number for the call that starts a worker, made again after a lost answer: `workers started for unit T1 = 2, want 1`"}],
       "size": "big", "ui": false, "review": "blocking"
     },
     {
