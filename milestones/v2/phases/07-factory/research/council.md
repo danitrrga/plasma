@@ -59,3 +59,19 @@ One seat of Gemini 4 Neon on 2026-12-31, with one answer of the lead and one rep
 - **A missing Node never sends the update back.** The seat found the case that would have: the new row of the doctor goes from SKIP to FAIL, and the update takes any new FAIL for a broken version. It joins the rows that do not count for that.
 - **Asked before it is linked.** The manifest is read from the unpacked folder. A pinned version that is not linked is a FAIL of the doctor, not a SKIP.
 - **The update is run twice in a row** in a toy world, the second time with the new code: the update itself never tries that.
+
+## The council on 07.3
+
+Two seats of Gemini 4 Neon on 2026-12-31, blind to each other: one on the approach, one on what happens when something dies halfway. One answer of the lead and one reply of each. Verdict of both: the shape holds, build it with these changes. Both agreed at the end.
+
+- **A cut in the middle of a judging step.** `wave fix` spends its round before it writes its file, a merge can stay unfinished, and the briefs of a review refuse to be written twice. The loop now puts each of these right before it asks again. No change in Python was needed.
+- **A lost answer from Orca.** The start of an agent and a follow-up carry a number, and Orca gives the first result again. Tried on the real one (`trials.md`, 11). The seat's own way, a look at the list of workers, stays for the case that Orca does not know the number.
+- **Two drivers for one thread.** The lock was asked too late and with no limit. A driver now ends at once when it is held.
+- **`stop` cuts no step.** The lead wanted to cut the two long ones. On Windows their checks would have gone on writing beside the next driver.
+- **A thread that waits looked dead** to today's commands, and `wave remove` could have taken it apart. It now has the state `needs-owner`, which exists.
+- **Smaller.** The reading of checks and gate goes from this part: the merge step waits for them already.
+- **The order.** The worker's life comes after the worktrees that it needs. The search for secrets and the live script are tasks of their own. No builder makes a repository on GitHub: the lead records the answers before.
+- **Tests that could not fail** in two places have another failure now that can.
+- Not taken: a process group for each call to Orca (a driver has no terminal), and safer writing of the step files in Python (one that cannot be read is asked again).
+
+The second seat also read the last three repairs of 07.1: right on every system. It would have kept a test of the wording of the checks for macOS. That test was taken out on purpose, because it read a text and not a behaviour.
