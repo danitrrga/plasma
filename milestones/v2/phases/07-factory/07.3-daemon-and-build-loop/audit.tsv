@@ -1,1 +1,3 @@
 date	kind	sha	detail	rc
+2026-12-31T19:56:26Z	evidence	7d8647315312e372912b754248fb96ffc89d2d81	{"sha": "7d8647315312e372912b754248fb96ffc89d2d81", "clean": true, "source": "ci", "commands": [{"cmd": "ci:.github/workflows/ci.yml:run-53027105041:Project / TypeScript (windows-latest)", "rc": 1}, {"cmd": "ci:.github/workflows/ci.yml:run-53027105041:All checks", "rc": 1}], "rc": 1}	1
+2026-12-31T20:23:44Z	stage	6925977040b5b6c147b66ce9bb91ec96b3429e47	executing run 07.3-daemon-and-build-loop-d16f244-1 needs-owner: verify could not run (exit 2): CI gate stopped (run 53030045469 ended cancelled (https://github.com/danitrrga/apex/actions/runs/53030045469)); the checks are not run here, the project has CI	
