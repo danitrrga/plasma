@@ -79,6 +79,7 @@ Otherwise (merged and pulled, closed, or the branch deleted, or moved with no op
 `plasma sync --apply NAME` brings its skills, instructions, settings file and hooks to that project. An installed plugin's skills are linked in `~/.claude/skills` like any other, so a project
 with neither `skills_keep` nor `plugins_keep` loads them even when it does not list the plugin; a `skills_keep` list is what limits them, and a project with only `plugins_keep` gets the common skills. The settings file is filled from
 `plugin_settings.<plugin>` of `config/plasma.json`; the same field in the project's file changes only the keys it names, for that project alone.
+To set the factory of one project, write the table `plugin_settings.apex.factory` in its project file; the keys of the table are in Apex's own guide, and without it the settings file has no `factory` table. The old fields `factory` and `factory_ui_bugs` are passed over.
 The keys it passes on are `PASSED_ON` in `plasma/plugins.py`; the sync names any other in one line, except the unused `plugin_source` that older versions wrote. A listed plugin that is not installed is one `NOT RUN, NOT ARMED` line of the sync, which still exits 0; one whose `plasma-plugin.json` is refused is one `!` line with the reason, and the sync exits 1. While it is refused, what the last
 sync wrote in the project stays and only its MCP servers are written.
 `plasma skills --apply` links each plugin's
