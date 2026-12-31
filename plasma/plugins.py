@@ -441,7 +441,7 @@ def _over(base, own):
 
 
 # The keys of a plugin's table that document() passes on; `_unread` names any other.
-PASSED_ON = ("models", "limits", "rounds", "critique_rounds_unattended", "agents", "paths")
+PASSED_ON = ("models", "limits", "rounds", "critique_rounds_unattended", "agents", "paths", "factory")
 
 
 def _section(prof, plugin):
@@ -458,7 +458,7 @@ def _unread(prof, plugin):
 
 def document(prof, plugin, name):
     """The text of .claude/<plugin>.json as a dict, the same fixed context for every plugin that asks for a settings file (schema 1:
-    project, factory, models, limits, rounds, agents, integrations, paths): the project's fields (a field it lacks is the default),
+    project, models, limits, rounds, agents, factory, integrations, paths): the project's fields (a field it lacks is the default),
     the plugin's table with the project's `plugin_settings.<plugin>` over it (a key both lack is left out, so the plugin's own defaults
     apply) and the integrations' switches. `name` is the project's file name, the project's name when the project has none."""
     ppath = prof["project_path"]
@@ -468,8 +468,6 @@ def document(prof, plugin, name):
         v = section.get(key)
         return copy.deepcopy(v) if isinstance(v, dict) else {}
 
-    factory = {"ui_bugs": prof.get("factory_ui_bugs") is True}  # the one key apex reads of the table
-
     doc = {
         "schema": 1,
         "framework": True,
@@ -477,7 +475,6 @@ def document(prof, plugin, name):
             "name": prof.get("project") or name,
             "main_checkout": os.path.realpath(ppath),
             "default_branch": _default_branch(ppath),
-            "factory_branch": "factory",
             "checks": list(prof.get("checks") or []),
             "protected_paths": list(prof.get("protected_paths") or []),
             "production": copy.deepcopy(prof.get("production") or {"branches": [], "commands": []}),
@@ -488,7 +485,6 @@ def document(prof, plugin, name):
             "default_branch_protected": prof.get("default_branch_protected") is True,
             "ui_image": copy.deepcopy(prof.get("ui_image")),
         },
-        "factory": factory,
         "models": table("models"),
         "limits": table("limits"),
     }
@@ -507,7 +503,7 @@ def document(prof, plugin, name):
     if prof.get("repos"):  # likewise: a workspace without nested repos leaves the file as it was
         doc["project"]["repos"] = {n: dict(r, default_branch=_default_branch(os.path.join(ppath, r["path"])))
                                    for n, r in prof["repos"].items()}
-    for key in ("rounds", "critique_rounds_unattended", "agents"):
+    for key in ("rounds", "critique_rounds_unattended", "agents", "factory"):
         if key in section:
             doc[key] = section[key]
     doc["integrations"] = {n: (lib.on(n) if n in lib.INTEGRATIONS else False) for n in INTEGRATIONS}

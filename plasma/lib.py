@@ -430,9 +430,9 @@ PROJECT_FIELDS = {
     # {"branches": [str], "commands": [str]}: what the consent window treats as production. The shape is the guard's
     # (production_error), asked from project_error so there is one definition.
     "production": dict,
-    # The framework (2.2): `framework` is its level-1 switch, `factory` its mode, `factory_ui_bugs` sends mechanical UI
-    # fixes to the factory, `checks` is the gate's recipe and `protected_paths` the globs that always go to a person.
-    "framework": bool, "factory": str, "factory_ui_bugs": bool,
+    # The framework (2.2): `framework` is its level-1 switch, `checks` is the gate's recipe and `protected_paths` the globs that
+    # always go to a person.
+    "framework": bool,
     # false: the project keeps its framework documents out of its git history on purpose, so plasma writes and checks no
     # ignore block there (plasma/ignoreblock.py) and takes out one it wrote earlier. Default true.
     "framework_ignore_block": bool,
@@ -477,7 +477,7 @@ REPO_LISTS = ("checks", "checks_quick", "worktree_setup", "protected_paths")
 # servers in their own project file). A `_` key is a note. `plugins` is honoured only for a plugin installed on this machine (plasma/plugins.py
 # reads nothing of one that is not, and installs nothing). `framework` stays here only so that a shared `framework: true` is read and refused
 # with the line that replaces it (project_error), as in a project file.
-SHARED_FIELDS = ("framework", "factory", "factory_ui_bugs", "checks", "checks_quick", "worktree_setup", "protected_paths",
+SHARED_FIELDS = ("framework", "checks", "checks_quick", "worktree_setup", "protected_paths",
                  "linear_project", "check_timeout_s", "default_branch_protected", "skills_keep", "team", "docs_branch", "plugins")
 # The names of the secrets that `linear_key` may point at: it is written into a `${NAME}` that settings.local.json resolves.
 SECRET_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -494,7 +494,9 @@ MEMORY_KEYS = (("backend", str, True, False), ("url", str, True, False), ("bank"
 SECRET_REF = re.compile(r"^\$\{\w+\}$")  # the form skills.write_settings_local resolves from credentials/secrets.json (mcp.VARRE)
 # The values a string field may hold, checked after its type. Kept beside PROJECT_FIELDS and read only for a field
 # that has a row there, so a field without its row is not checked at all.
-PROJECT_CHOICES = {"factory": ("off", "trial"), "type": ("bots",)}
+PROJECT_CHOICES = {"type": ("bots",)}
+# Fields that projects still hold and nothing reads any more: passed over without a word, in a project file and in a shared file.
+GONE_FIELDS = ("factory", "factory_ui_bugs")
 # What a bots file may hold. A list of what is allowed, so that a field added later is refused there until somebody decides.
 BOTS_FIELDS = ("type", "project", "project_path", "plugins", "permissions")
 _TYPE_NAMES = {str: "string", bool: "boolean", list: "list", dict: "JSON object", float: "positive number", int: "positive whole number",
@@ -608,7 +610,7 @@ def shared_fields(prof):
         return None, "the shared file %s is not a JSON object" % rel
     fields = {}
     for key, value in doc.items():
-        if key.startswith("_"):
+        if key.startswith("_") or key in GONE_FIELDS:
             continue
         if key == "servers":
             return None, ("the shared file %s sets servers, which it may not: each member lists the MCP servers in their own project "
@@ -643,7 +645,7 @@ def unknown_fields(prof):
     from plasma import plugins, suggest
     specs = [plugins.load(n)[0] for n in prof.get("plugins") or []]
     known = set(PROJECT_FIELDS).union(*(spec["env"].values() for spec in specs if spec)) - {None}
-    odd = sorted(f for f in prof if f not in known and not f.startswith("_"))
+    odd = sorted(f for f in prof if f not in known and f not in GONE_FIELDS and not f.startswith("_"))
     if not odd:
         return None
     near = [(f, suggest.closest(f, known)) for f in odd]
