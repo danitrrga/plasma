@@ -188,6 +188,7 @@ Done when the test passes, and `tests/test_wave_liveness.py` too.
 Done when the test passes.
 
 ### T6: joining it
+- A driver that dies before it can write why (its version folder is gone, a file cannot be loaded) is started again every two seconds today, and nobody hears of it. It gets a file of its thread for its output, its end without a word counts as a failure like the others, and after the third in a row `status` names the thread first, with the last line of that file.
 - The switches, the reserve and the versions become facts for `next.ts`, or are asked by the daemon before it starts something.
 - `stop` stops the workers at once and writes each thread down as stopped by the switch. The daemon stays up only when something else needs it. The entry does not bring it back while every factory is stopped or off.
 - A thread without news gets its driver again. After the third time in a row it asks the owner, with what is known.
