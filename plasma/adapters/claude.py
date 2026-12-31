@@ -117,7 +117,8 @@ def _write_plugins(p, first=()):
 
 
 def _sync_bots(p):
-    """The lines of a bots file: the settings file of each folder of lib.setup_folders, the plugins' marketplaces once, and no key in
+    """The lines of a bots file: the settings file of each folder of lib.setup_folders, the plugin's file of the folders a group names
+    (plugins.write_shows), the plugins' marketplaces once, and no key in
     ~/.claude.json, where a project's empty server list would switch off the servers the agents have there. The folder of a chat that is
     starting, when this run is its first setup, gets its plugins installed too (marketplace.install)."""
     from plasma import lib, owned, plugins, sync, sysutil
@@ -140,7 +141,7 @@ def _sync_bots(p):
                 continue
             new = not owned.previous(slp)[0]  # asked before the write, which records the file
             lines, _, written = _write_settings(p, inputs)
-            out += inputs.notes + lines
+            out += inputs.notes + lines + plugins.write_shows(p.ctx, p.name, p.prof, folder)
             if p.ctx.apply and written and new and chat and sysutil.same(folder, chat):
                 first = [(plan, folder) for plan in inputs.plans]
         except Exception as e:  # an agent writes in its own folder: whatever is wrong there must not keep the setup from the others
@@ -150,8 +151,9 @@ def _sync_bots(p):
 
 
 def finish(ctx):
-    from plasma import lib, sync
-    out = ["== ~/.claude.json (MCP servers, every project) =="]
+    from plasma import lib, plugins, sync
+    # here, not per project: a wrong member of a group is one line for the run
+    out = plugins.shows_faults() + ["== ~/.claude.json (MCP servers, every project) =="]
     try:
         out.append(_run.pop("cj").commit(ctx))
     except lib.Unreadable as e:

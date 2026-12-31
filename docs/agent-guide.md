@@ -80,6 +80,12 @@ Otherwise (merged and pulled, closed, or the branch deleted, or moved with no op
 with neither `skills_keep` nor `plugins_keep` loads them even when it does not list the plugin; a `skills_keep` list is what limits them, and a project with only `plugins_keep` gets the common skills. The settings file is filled from
 `plugin_settings.<plugin>` of `config/plasma.json`; the same field in the project's file changes only the keys it names, for that project alone.
 To set the factory of one project, write the table `plugin_settings.apex.factory` in its project file; the keys of the table are in Apex's own guide, and without it the settings file has no `factory` table. The old fields `factory` and `factory_ui_bugs` are passed over.
+Folders that belong together are said once, in the plugin's table of `config/plasma.json`, as a list of groups:
+`"plugin_settings": {"apex": {"shows": [["shop", "till", "~/bots/helper"]]}}`. A member is a project's name or a folder directly below a bots file's `project_path`.
+Each project of a group gets `shows` in its settings file, the main checkouts of the group's projects in the order of the list, and each bot's folder of it a file that holds `schema` and `shows` alone.
+A member that is no project and no such folder, a member of two groups and a value of another shape are one `!` line each for the whole run, and the rest of the group is written. A project or a folder that
+is not on this computer is passed over, and a frozen project is shown but not written. A project's own file cannot set `shows`. For a folder that is neither a project's nor a bot's, write its
+`.claude/<plugin>.json` by hand: `{"schema": 1, "shows": ["/path/to/checkout"]}`.
 The keys it passes on are `PASSED_ON` in `plasma/plugins.py`; the sync names any other in one line, except the unused `plugin_source` that older versions wrote. A listed plugin that is not installed is one `NOT RUN, NOT ARMED` line of the sync, which still exits 0; one whose `plasma-plugin.json` is refused is one `!` line with the reason, and the sync exits 1. While it is refused, what the last
 sync wrote in the project stays and only its MCP servers are written.
 `plasma skills --apply` links each plugin's
@@ -127,6 +133,7 @@ On each machine, add the file only after `plasma update` has brought a version t
 
 - **What it may hold:** `type`, `project`, `project_path`, `plugins` and `permissions`. Any other field is refused. Any plugin may be listed: a folder gets what Claude Code itself loads of it (skills, commands, agents, hooks, MCP servers)
   and nothing its manifest asks of a project (settings file, ignore block, worktree setting, permission rules, secrets). The common tables of `config/plasma.json` (`skill_keep`) do not reach it.
+  The one exception is a folder that a group of `shows` names (section 4): it gets the plugin's `.claude/<plugin>.json`, hidden by a line in `.git/info/exclude` and taken out when the group goes (one you edited stays).
 - **What it gives:** every folder directly below `project_path` gets a `.claude/settings.local.json` with the listed plugins switched on, the file's own permissions and the deny rules on
   plasma's own folders. No server, secret, environment or skill choice of a project arrives there, and nothing else in the folder changes, but for one line in the `.git/info/exclude` of a folder that is a repository.
 - **Which folders:** the disk is the list. A folder made later gets the setup when a chat first starts there: in that first chat the rules follow a few seconds after the start,
