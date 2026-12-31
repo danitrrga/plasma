@@ -56,7 +56,8 @@ ENGINE = "plasma"  # plugin zero: the engine answers to this name beside the plu
 PINS, LOCK = "config/toolchain.json", "config/plasma.lock.json"  # the two files of the stack that this command writes itself
 CHECK = (("skills", "--apply"), ("sync", "--apply", "--all"), ("doctor",))  # what writes the setup and looks at it
 ROW = re.compile(r"^(PASS|WARN|SKIP|FAIL)  (.{22}).*", re.M)  # a line of lib.report, whose name column is 22 wide
-APART = ("toolchain", "pr guard")  # rows that do not judge a new version: the tools move on their own, and GitHub answers for the other
+APART = ("toolchain", "pr guard", "plugin node")  # rows that do not judge a new version: the tools move on their own, GitHub answers for the next,
+# and a plugin that waits for its Node has kept the version it had
 
 
 class Row:
@@ -596,7 +597,8 @@ def plugin_part(names, apply):
     """The plugins and the engine of `names`: one line or more each. The exit code."""
     code = 0
     for n in names:
-        code |= (engine_step(apply) if engine_here() else 0) if n == ENGINE else plugins.move_pin(n, apply)
+        got = (engine_step(apply) if engine_here() else 0) if n == ENGINE else plugins.move_pin(n, apply)
+        code |= 1 if got == plugins.STAYS else got
     return code
 
 
@@ -733,7 +735,7 @@ def go_back(kept, before):
 
 def everything():
     """Plain `plasma update`; the exit code. 0: the setup is written and as good as before. 1: a run is open or there was no answer, the engine
-    cannot follow, the new version went back, or a tool or the setup needs the person."""
+    cannot follow, the new version went back, or a tool, a plugin's Node or the setup needs the person."""
     here, found, pins = engine_here(), {n: plugins.newest(n) for n in plugin_names()}, plugins.pins()
     for n, (old, _, why) in found.items():
         if old is None:
@@ -755,7 +757,7 @@ def everything():
     # A pin that came with the stack, or was never installed: the folder is not the install of its pin.
     stale = [n for n in follows if not sysutil.same(plugins.pin_installed(pins[n]) or "", plugins.folder(n))]
     moving = bool(engine and engine[1] or stack and stack[1] or stale or [n for n in follows if found[n][1]])
-    before, kept = {}, None
+    before, kept, stays = {}, None, False
     if moving:
         print("\n== the setup with the version you have ==")
         before = check()
@@ -779,7 +781,10 @@ def everything():
                     if old and why:  # as before the move: no answer keeps the pin and undoes nothing
                         print("! plugin %s: %s; it stays at %s" % (n, why, old[:7]))
                     sha = new or old
-                if plugins.move_pin(n, True, sha):
+                got = plugins.move_pin(n, True, sha)
+                if got == plugins.STAYS:
+                    stays = True  # it keeps the version it had, and the rest goes on
+                elif got:
                     raise swap.Refused("plugin %s did not move" % n)
             if engine and engine[1]:  # the last one: from here on this program runs only git, what it already loaded and children
                 kept.repos.append((lib.ROOT, engine[0], engine[1], lambda old, new: swap.move(lib.ROOT, old, new), swap.left(lib.ROOT, *engine[:2])))
@@ -806,12 +811,14 @@ def everything():
         print("problems that undo nothing:\n" + "\n".join(problems))
     if not tidy:
         print("! a tool needs you: its line above says why, and `plasma update` tries again")
+    if stays:
+        print("! a plugin waits for its Node: its line above says which, and `plasma update` tries again")
     failed = [c for c in ("plasma " + " ".join(args) for args in CHECK) if now[c]]
     for c in failed:
         if before.get(c):
             print("! `%s` failed before this update too, so the update stays: repair what it printed above, and run it again" % c)
     print("a session that is open gets all of this when you restart it")
-    return 0 if tidy and not failed else 1
+    return 0 if tidy and not failed and not stays else 1
 
 
 def alone(work):

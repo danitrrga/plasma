@@ -1040,6 +1040,9 @@ def node_plugin(m, old, news):
     code, out = m.run("update")
     want("second update: exit code", code, 0)
     want("second update: (versions, nothing to move said)", (m.heads(), "nothing to move" in out), (dict(m.new, plugin=PLUGIN_NEW), True))
+    # The whole update asks no plugin to move when nothing moves at all, so the plugin that has nothing to move is asked by name.
+    code, out = m.run("update", "toy", "--apply")
+    want("a plugin with nothing to move: (exit code, versions)", (code, m.heads()), (0, dict(m.new, plugin=PLUGIN_NEW)))
 
     fakebin.remove(bins, "node")
     waits = engine_files("new", rows=OLD_ROWS[:-1] + [["FAIL", "plugin node", "toy waits"]])  # the new row's FAIL undoes nothing

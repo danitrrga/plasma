@@ -2087,6 +2087,8 @@ CHECKS = [
     ("projects here", absent_projects_row, ""),
     # Its failures name the plugin and the fix, so the row's is empty.
     ("plugins", plugins_row, ""),
+    # Its failures name the plugin, the Node it needs and the repair, so the row's is empty.
+    ("plugin node", plugins.node_row, ""),
     # Its failures name the entry and the fix (`plasma skills --apply`, or the folder to add to PATH), so the row's is empty.
     ("plugin cli", plugin_cli_row, ""),
     ("long paths", long_paths_row, ""),

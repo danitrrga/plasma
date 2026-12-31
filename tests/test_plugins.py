@@ -1423,7 +1423,7 @@ with open(a[0], encoding="utf-8") as fh:
     for want, found, level in (("24.12.0", "24.12.0", "PASS"), ("24.12.0", "24.12.1", "PASS"), ("24.12.0", "25.0.0", "PASS"),
                                ("24.12.0", "100.0.0", "PASS"), ("24.12", "24.12.0", "PASS"), ("24.12.0", "24.9.0", "FAIL"),
                                ("24.12.0", "22.99.99", "FAIL"), ("24.12.0", "nonsense", "FAIL")):
-        plugin_file("noded", {"node": want})
+        plugin_file("toy", {"node": want})
         node("v" + found)
         row = node_row()
         words = {"PASS": "enough", "FAIL": "too old"}
@@ -1431,7 +1431,7 @@ with open(a[0], encoding="utf-8") as fh:
     node("v24.9.0")
     row = node_row()
     check("plugin node: FAIL naming the plugin, both versions and the repair", all(
-        t in row.detail for t in ("noded", "24.12.0", "24.9.0", "install Node", "plasma update")), row)
+        t in row.detail for t in ("toy", "24.12.0", "24.9.0", "install Node", "plasma update")), row)
     node(None)
     row = node_row()
     check("plugin node: FAIL without any Node", row.level == "FAIL" and "no Node" in row.detail, row)
@@ -1443,7 +1443,7 @@ with open(a[0], encoding="utf-8") as fh:
     clean()
     A, B, C = "1" * 40, "2" * 40, "3" * 40
     needs = {"plasma-plugin.json": json.dumps({"node": "24.12.0"})}
-    for name in ("noded", "fresh"):
+    for name in ("toy", "fresh"):
         for sha, files in ((A, {"plasma-plugin.json": "{}"}), (B, needs), (C, needs)):
             ARCHIVES["https://github.com/owner/%s/archive/%s.tar.gz" % (name, sha)] = archive("%s-%s" % (name, sha), files)
 
@@ -1471,30 +1471,40 @@ with open(a[0], encoding="utf-8") as fh:
     STAYS = getattr(plugins, "STAYS", "no STAYS")
     check("STAYS is neither of move_pin's exit codes", STAYS not in (0, 1, "no STAYS"), STAYS)
     node("v20.1.0")
-    run_cli("plugin", "add", "owner/noded@" + A)
-    repin("noded", B)  # a pin that came with the stack
-    why = plugins.ensure(plugins.pins()["noded"])
-    check("plugins/noded points at the %s version, want the old one" % ("old" if at("noded")[1] == A else "new"), at("noded") == (B, A), at("noded"))
-    check("ensure says which Node the pin needs and what was found, and keeps the new version on disk",
-          isinstance(why, str) and "noded" in why and "24.12.0" in why and "20.1.0" in why and stored("noded", B), (why, stored("noded", B)))
+    run_cli("plugin", "add", "owner/toy@" + A)
+    repin("toy", B)  # a pin that came with the stack
+    why = plugins.ensure(plugins.pins()["toy"])
+    check("plugins/toy points at the %s version, want the old one" % ("old" if at("toy")[1] == A else "new"), at("toy") == (B, A), at("toy"))
+    check("ensure says which Node the pin needs and what was found, and keeps the new version on disk",  # its caller names the plugin
+          isinstance(why, str) and "24.12.0" in why and "20.1.0" in why and stored("toy", B), (why, stored("toy", B)))
+    real_status, plugins.archive_status = plugins.archive_status, lambda url, token: 200
+    try:
+        lib.unlink(plugins.folder("toy"))  # a pin that came with the stack to a machine that had no version of it
+        row = plugins_row(a={"plugins": ["toy"]})
+    finally:
+        plugins.archive_status = real_status
+    check("plugins row: a pin that only waits for its Node says which, not `toolchain --fix`",
+          row.level == "FAIL" and "24.12.0" in row.detail and "toolchain --fix" not in row.detail, row)
+    lib.replace_symlink(os.path.join(lib.MACHINE, "data", "plugins", "toy", A), plugins.folder("toy"))
+    projects_of()
     row = node_row()
-    check("plugin node of a pinned version = %s, want FAIL" % row.level, row.level == "FAIL" and "noded" in row.detail and "not linked" in row.detail, row)
-    code, out = move("noded", B)
-    check("move_pin, a pin that came with the stack: STAYS, the link on the older version", code == STAYS and at("noded") == (B, A) and named(out, "noded"),
-          (code, at("noded"), out))
-    code, out = move("noded", C)
-    check("move_pin to a new version: STAYS, pin and link stay", code == STAYS and at("noded") == (B, A) and named(out, "noded"), (code, at("noded"), out))
-    check("move_pin to a new version: what it unpacked is removed again", not stored("noded", C), os.listdir(os.path.join(lib.MACHINE, "data", "plugins", "noded")))
-    repin("noded", A)
-    code, out = move("noded", B)
-    check("move_pin keeps a version that was unpacked before this call", code == STAYS and at("noded") == (A, A) and stored("noded", B), (code, at("noded"), out))
+    check("plugin node of a pinned version = %s, want FAIL" % row.level, row.level == "FAIL" and "toy" in row.detail and "not linked" in row.detail, row)
+    code, out = move("toy", B)
+    check("move_pin, a pin that came with the stack: STAYS, the link on the older version", code == STAYS and at("toy") == (B, A) and named(out, "toy"),
+          (code, at("toy"), out))
+    code, out = move("toy", C)
+    check("move_pin to a new version: STAYS, pin and link stay", code == STAYS and at("toy") == (B, A) and named(out, "toy"), (code, at("toy"), out))
+    check("move_pin to a new version: what it unpacked is removed again", not stored("toy", C), os.listdir(os.path.join(lib.MACHINE, "data", "plugins", "toy")))
+    repin("toy", A)
+    code, out = move("toy", B)
+    check("move_pin keeps a version that was unpacked before this call", code == STAYS and at("toy") == (A, A) and stored("toy", B), (code, at("toy"), out))
 
     code, out = run_cli("plugin", "add", "owner/fresh@" + B)
     check("plugin add with a too old Node: exit 1 with the line, no pin, no link, nothing unpacked left",
           code == 1 and named(out, "fresh") and at("fresh") == (None, None) and not stored("fresh", B), (code, at("fresh"), stored("fresh", B), out))
-    code, out = run_cli("plugin", "add", "owner/noded@" + C)
+    code, out = run_cli("plugin", "add", "owner/toy@" + C)
     check("plugin add with a too old Node over an earlier pin: the pin and the link stay",
-          code == 1 and named(out, "noded") and at("noded") == (A, A) and not stored("noded", C), (code, at("noded"), out))
+          code == 1 and named(out, "toy") and at("toy") == (A, A) and not stored("toy", C), (code, at("toy"), out))
     node("v24.12.0")
     code, out = run_cli("plugin", "add", "owner/fresh@" + B)
     check("plugin add with a new enough Node links it (control)", code == 0 and at("fresh") == (B, B), (code, at("fresh"), out))
@@ -1505,16 +1515,16 @@ with open(a[0], encoding="utf-8") as fh:
     # a version whose manifest cannot be read moves as before
     node("v20.1.0")
     D = "4" * 40
-    ARCHIVES["https://github.com/owner/noded/archive/%s.tar.gz" % D] = archive("noded-" + D, {"plasma-plugin.json": json.dumps({"node": "24.12.0", "later": 1})})
-    code, out = move("noded", D)
-    check("a new version whose manifest is refused moves as before", code == 0 and at("noded") == (D, D), (code, at("noded"), out))
+    ARCHIVES["https://github.com/owner/toy/archive/%s.tar.gz" % D] = archive("toy-" + D, {"plasma-plugin.json": json.dumps({"node": "24.12.0", "later": 1})})
+    code, out = move("toy", D)
+    check("a new version whose manifest is refused moves as before", code == 0 and at("toy") == (D, D), (code, at("toy"), out))
 
     # a folder of the person's own is linked, and told
     mine = os.path.join(TOY, "node-mine")
     write(os.path.join(mine, "plasma-plugin.json"), needs["plasma-plugin.json"])
-    code, out = run_cli("plugin", "add", "noded", "--edit", mine)
+    code, out = run_cli("plugin", "add", "toy", "--edit", mine)
     check("plugin add --edit with a too old Node: linked, exit 0, and the line says it",
-          code == 0 and os.path.realpath(plugins.folder("noded")) == os.path.realpath(mine) and named(out, "noded"), (code, out))
+          code == 0 and os.path.realpath(plugins.folder("toy")) == os.path.realpath(mine) and named(out, "toy"), (code, out))
     clean()
 finally:
     os.environ["PATH"] = OLD_PATH

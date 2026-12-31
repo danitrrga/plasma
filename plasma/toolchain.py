@@ -282,7 +282,7 @@ def pip_command(py, specs):
 def check():
     """(results, todo, where): one result per tool and pip library of config/toolchain.json and per generated
     file (PASS present at the pin, or current; WARN a pip library at another version, or an npm package whose
-    program a server starts and no PATH folder holds, neither of which anything here changes; FAIL missing, installed only at another version, a stale, missing or foreign file, or its tool
+    program a server starts and no PATH folder holds, or a plugin pin that waits for its Node, none of which anything here changes; FAIL missing, installed only at another version, a stale, missing or foreign file, or its tool
     could not be asked), `todo` (what --fix can add: {"tools": [(name, pin)], "pip": [(name, pin)], "files":
     [(label, path, text)]}) and the mise and python that were asked. A list that cannot be read is one FAIL named
     `toolchain`; no file, or a list that pins nothing with no old file of plasma's to rewrite, is one SKIP of that name."""
@@ -313,6 +313,8 @@ def check():
                 results.append(lib.Result("PASS", name, "%s (the install mise made; plasma's own download replaces it at the next pin move)" % pin))
             elif got:
                 results.append(lib.Result("PASS", name, pin))
+            elif (wait := plugins.node_wait(e)):  # installing it again would change nothing: the FAIL is the doctor's row `plugin node`
+                results.append(lib.Result("WARN", name, "pin %s is unpacked and not linked: %s" % (pin, wait)))
             else:
                 results.append(lib.Result("FAIL", name, "missing, pinned %s" % pin))
                 todo["plugins"].append(e)

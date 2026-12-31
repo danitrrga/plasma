@@ -17,8 +17,14 @@ The installed copy is `~/.plasma/engine/docs/agent-guide.md`. `README.md` is the
 A plugin (apex, a design plugin) is a repository of its own that `plasma plugin add OWNER/REPO` pins in `config/toolchain.json`; plasma downloads
 and unpacks it itself into `~/.plasma/data/plugins/NAME/COMMIT` (no mise, so Windows' Smart App Control has no unsigned program to block)
 and links `~/.plasma/plugins/NAME` to it. A plugin's `plasma-plugin.json` declares what it brings, from the keys in `plasma/plugins.py` `KEYS`: `skills`,
-`scripts`, `instructions`, `harness`, `permissions_file`, `ignore`, `settings`, `setup`, `guide`, `worktrees`, `env`, `catalogue`, `busy` and `gate`.
-`busy` is how `plasma update` learns that work is running: a list whose first word is a Python file of the plugin (`["scripts/runs.py", "--open"]`), run in the
+`scripts`, `instructions`, `harness`, `permissions_file`, `ignore`, `settings`, `setup`, `guide`, `worktrees`, `env`, `catalogue`, `busy`, `gate`, `node`, `judge` and `in_use`.
+`catalogue`, `busy`, `judge` and `in_use` are commands of the plugin: a list whose first word is a file of it. The ending of that file says what starts
+it: `.ts`, `.mjs` and `.js` run with Node, every other one, also one without an ending such as `bin/apex`, with Python. `judge` answers about a tag
+catalogue and paths, `in_use` prints the versions somebody uses; both are checked, and `in_use` does nothing yet.
+`node` is the lowest version of Node the plugin needs, as `"24.12.0"`. Where the Node on PATH is missing or older, the pin and the link stay at the
+version they had (`plasma plugin add` refuses with exit 1; an update goes on with the rest and ends with 1) and a `!` line says which version is
+needed and what was found. A pin that came with the stack is downloaded and stays unlinked until then. A `--edit` link is made all the same.
+`busy` is how `plasma update` learns that work is running: a command of the plugin (`["scripts/runs.py", "--open"]`), run in the
 folder of every project on this machine that lists the plugin, a frozen one too, but not for a bots file. It prints one line for each open run, with how to carry it on or drop it, and
 nothing when there is none, and exits 0. Another exit code, or 30 seconds without an end, is no answer.
 plasma names no plugin in its code: every doctor row below that concerns plugins is written for any of them.
@@ -278,7 +284,7 @@ that, or run `plasma plugin add OWNER/REPO` with the pin's own repository, which
 named as not asked and stops nothing: see to its open work yourself.
 
 **The new version is broken** when `plasma skills --apply` or `plasma sync --apply --all` fails and did not before, when `plasma doctor` ends without its `SUMMARY:` line, or when a row it printed
-before has more FAILs than before. An old problem does not count. A row that is new, `toolchain` and `pr guard` are reported with their fix and undo nothing; so is a tool that does not install, which keeps its new pin. An engine whose command guard fails
+before has more FAILs than before. An old problem does not count. A row that is new, `toolchain`, `pr guard` and `plugin node` are reported with their fix and undo nothing; so is a tool that does not install, which keeps its new pin. An engine whose command guard fails
 its trial does not move, and what had moved goes back. The same happens when the stack stops half way because a program holds one of its files. Going back returns the engine, the plugins and the stack to the old version, and the FAIL lines that caused it are printed. When a held file keeps the engine from going
 back, the command prints what finishes it.
 
@@ -638,6 +644,12 @@ The registered projects whose folder is not on this machine, named on one SKIP l
 ### doctor: plugins
 Each plasma plugin a project lists is a folder of `~/.plasma/plugins/` with a `plasma-plugin.json` the reader takes. A FAIL names a missing one with where to get it, or why its manifest was refused (and a `guide` it names that is not a file).
 Fix: `plasma toolchain --fix` for a pinned one (it installs and links it, at the pinned commit), else `plasma plugin add OWNER/REPO`, or correct the manifest. `plasma doctor NAME` looks at the plugins of that project.
+
+### doctor: plugin node
+For each plugin of this machine whose manifest has `node`, the linked version and a pinned one that is unpacked and not linked are compared with the
+Node on PATH. A FAIL names the plugin, the version needed and what was found. Fix: install that Node or a newer one (how is up to the person), then
+`plasma update`, which links a version that waits. Until then the plugin stays at the version it had, and the `toolchain` row is a WARN for that pin.
+A SKIP when no installed plugin has the key.
 
 ### doctor: plugin cli
 Each entry of an installed plugin's `bin/` resolves, from a plain process's PATH, to the link or shim `plasma skills` made in `~/.local/bin` (how Antigravity and Codex, and any shell, reach a bare `apex`). On Windows each entry is looked up twice: the `.cmd` shim as
