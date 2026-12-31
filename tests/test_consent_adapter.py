@@ -22,6 +22,12 @@ Negative controls, each a one-line mutation of the finished adapter (FAIL lines 
   the time limit read as an answer: "nobody there = no, want timeout"
   typed keys kept (no drain, TCSANOW): "f: a yes typed before the question is thrown away: exit 1 -- rc=0"
   the terminal's mode not restored: "... gives the terminal back as it was -- rc=130 given_back=False"
+The window's order (the request of the drawing, painted by the small terminal of `painted` and compared line by line):
+  the changes left out, as in the drawing's sample: "lines with abc123 = 0, want 1"
+  an empty value shown: "a line Changes with nothing beside it"
+  the command printed as it came: "an escape sequence reached the screen"
+  what is asked not held to one line: "every line of a command stays, and no other text makes a line of its own"
+  the cursor not moved back up: "keys that move the mark redraw the two words in their place"
 """
 import json
 import os
