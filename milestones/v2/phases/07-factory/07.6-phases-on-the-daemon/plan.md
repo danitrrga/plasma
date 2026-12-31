@@ -23,7 +23,7 @@
     },
     {
       "id": "T3", "part": 6, "type": "refactor", "wave": 2,
-      "files": ["src/commands/wave.ts", "src/build/list.ts", "src/main.ts", "lib/apex/routes.py", "src/test/wave-commands.test.ts"],
+      "files": ["src/commands/wave.ts", "src/build/list.ts", "src/main.ts", "bin/apex", "lib/apex/routes.py", "src/test/wave-commands.test.ts"],
       "depends_on": ["T1", "T2"],
       "tests": [{"run": "node src/test/run.ts wave-commands", "measures": "the words, output and exit codes of `wave run`, `wave list`, `wave list --open` with a lead at work, `wave remove` and the summary, on both sides", "red": "with a usage error ended by 1: `apex wave run without a part: exit 1, want 2`. It is green on Python first"}],
       "size": "big", "ui": false
@@ -60,6 +60,8 @@ The owner's own phases are led by the same daemon and the same loop as the threa
 
 ## Approach
 The pieces in their order: what only a phase needs in the loop (T1) beside CI after each wave (T2), then the commands that ask the daemon (T3), then the close with its cost (T4), then the texts and one toy phase with real agents (T5). Map `ts-1` has the table of the seams and the table of the commands. About one sixth of the Python loop is for phases alone.
+
+These are the first commands that move from Python. So T3 also brings `APEX_IMPL=py` or `ts`, which forces one side while both exist, and lets one test judge both.
 
 **What proves it.** The same toy phase, led by both loops, compared file by file. Then `toy-phase.ts` with the real Orca, once. Then the real thing: 07.7 is built with it.
 

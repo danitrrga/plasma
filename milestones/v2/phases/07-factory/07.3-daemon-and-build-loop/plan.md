@@ -5,7 +5,7 @@
     {"id": "C1", "text": "A plan written by hand in a temporary folder becomes a reviewed pull request on the real GitHub, with no phase folder, no chat that leads it and no terminal tab in a workspace.", "measure": "`node src/live/hand-plan.ts` ends with `reviewed` on a private throwaway repository: the pull request is open, its checks are green, and `apex tags record --check` accepts the record that was posted. It lists the terminals it saw in the workspaces: only the agents' own. With `--restart`, the owner's step after this part, two threads go on after Orca restarted, the lead whose turn had ended with a question gets the answer, and no agent chose by itself."},
     {"id": "C2", "text": "A driver or a daemon that is killed at any moment goes on where it was: no worker is started twice, no commit is lost, no pull request is opened twice.", "measure": "The group `cut` of `node src/test/run.ts loop` ends the driver after each step and starts it again, for a thread and for a part of a phase. Workers, commits and pull requests are counted against a run that was not cut. One more or one less of any fails it."},
     {"id": "C3", "text": "The rules that the Python loop learned about Orca and Windows hold in the new one.", "measure": "`node src/test/run.ts orca worktrees workers` exits 0 with one case for each row number that the tasks below name, and prints the numbers. A number without a case fails it."},
-    {"id": "C4", "text": "Normal Apex works as before, and today's commands and the sidebar can read a run of the new loop.", "measure": "The case `read by today's commands` of the loop's test runs `apex wave list`, `apex wave --run`, `apex wave cost` and `apex panel` on a finished run of the new loop, and each names its workers and its end. Apex's whole suite is green in the checks."},
+    {"id": "C4", "text": "Normal Apex works as before, and today's commands and the sidebar can read a run of the new loop.", "measure": "The case `read by today's commands` of the loop's test runs `apex wave list`, `apex wave --run`, `apex wave cost` and `apex panel` on a finished run of the new loop, and each names its workers and its end (`apex wave cost` on the run of a part of a phase only: it needs a folder in a repository). Apex's whole suite is green in the checks."},
     {"id": "C5", "text": "Nothing with a secret in it reaches a branch that is pushed.", "measure": "`node src/test/run.ts admit` exits 0: a worker's commit with a planted key is not merged, also when a later commit takes it out again. Without the search program no build starts and the message names it."}
   ],
   "tasks": [
@@ -27,7 +27,7 @@
       "part": 3,
       "type": "feature",
       "wave": 1,
-      "files": ["src/daemon/store.ts", "src/build/runfiles.ts", "src/test/store.test.ts", "src/test/runfiles.test.ts"],
+      "files": ["src/daemon/store.ts", "src/build/runfiles.ts", "src/core/apex-folder.ts", "src/test/store.test.ts", "src/test/runfiles.test.ts", "src/test/source.test.ts"],
       "depends_on": [],
       "tests": [
         {"run": "node src/test/run.ts store runfiles", "measures": "a thread's file and its events, and that the run files are the ones Python reads", "red": "with no key on an event: `events = 2, want 1`; with the lock of the branch not taken: `apex wave list = dead, want alive`"}
@@ -54,7 +54,7 @@
       "type": "feature",
       "wave": 2,
       "files": ["src/build/worktrees.ts", "src/build/prompt.ts", "src/build/guard.ts", "src/test/worktrees.test.ts", "src/test/prompt.test.ts"],
-      "depends_on": ["T1"],
+      "depends_on": ["T1", "T2"],
       "tests": [
         {"run": "node src/test/run.ts worktrees prompt", "measures": "a worktree that is made, prepared and removed without losing work, the text a worker is started with, and a worker that changed the shared git setup", "red": "with the removal forced: `the commit only this branch had is gone`; without the exclude line: `git status in the worktree = ?? .claude/settings.local.json, want empty`; with the agent's text read through the link: `text of version b, want a`"}
       ],
@@ -79,7 +79,7 @@
       "part": 3,
       "type": "feature",
       "wave": 3,
-      "files": ["src/build/loop.ts", "src/build/steps.ts", "src/build/admit.ts", "src/test/loop.test.ts", "src/test/admit.test.ts"],
+      "files": ["src/build/loop.ts", "src/build/steps.ts", "src/build/admit.ts", "src/test/loop.test.ts", "src/test/admit.test.ts", ".github/workflows/checks.yml"],
       "depends_on": ["T3", "T4", "T5"],
       "tests": [
         {"run": "node src/test/run.ts loop", "measures": "a build and a review from a plan to the posted record, with a conflict, a red check, a finding to fix, the last round used up, and a cut after each step", "red": "with the step written down after it was done and not before: `pull requests opened after the cut = 2, want 1`; without the limit of rounds: `fix rounds = 4, want stopped at 3`"},
@@ -137,7 +137,7 @@ First the three pieces that do not know each other: Orca, the files on disk, Git
 **Two entries.** `build` goes from the plan to a green gate. `review` goes from there to the posted record. A thread is one build and one review. A phase is several builds and one review. Both write the run files of today.
 
 ### T1: the one folder that talks to Orca
-- `host.ts` is the list of what the rest may ask of a program that runs agents, and nothing more: is it there; make and remove a workspace; start a worker; look at it; read its last text; send it a message; read and answer questions; say no to a permission; stop and release it; which workers of a run exist; how much of the limits is used (07.5 fills that in). No word of Orca's own leaves this folder.
+- `host.ts` is the list of what the rest may ask of a program that runs agents, and nothing more: is it there; make and remove a workspace; start a worker; look at it; read its last text; send it a message; read and answer questions; say no to a permission; stop and release it; which workers of a run exist; all questions of a run, answered or not (in Orca `inbox --run <id> --full`); the lines of a transcript that are not the agent's own; how much of the limits is used (07.5 fills that in). No word of Orca's own leaves this folder.
 - For a chat it says one of three things: it is there, it was opened again, or it is a new one. The caller must know the third, to give it the brief again.
 - Each thread has one Orca run and one sender for it, a terminal in the home folder that its driver makes. Its lead, its second agent and its workers are all in that run. Both names are kept in the thread's file and in the run files. When the terminal is gone, the driver makes a new one and takes the run up with `run-use`. That command lets go of every other run of the same terminal, so a sender is never shared between threads. For a part of a phase it is the same, one run and one sender.
 - Rules 1 to 13, 15 to 17, 22 and 31, with rule 10 changed: the sender is in the home folder. Rules 13, 16 and 17 are here only for a worker that asks through Orca all the same (task T5).
@@ -149,6 +149,7 @@ Done when the test passes on both systems.
 ### T2: what is on disk
 - `store.ts`: for each thread `thread.json`, written whole beside and renamed, with `schema: 1`, and `events.jsonl`, only ever added to. An event has the fields of Marshal Factory: `seq`, `stream`, `stream_version`, `type`, `version`, `source`, `idempotency_key`, `payload`, `created_at`. An event whose key is there already is not added again.
 - `runfiles.ts`: `state.json` and the step files in the form of today (map `ts-1`, section 3), in the folder where Python keeps them, with the lock of the branch held by the driver.
+- `src/core/apex-folder.ts` is the one place that asks git for Apex's folder in `.git` (`--git-common-dir`), as `config.apex_dir` is in Python. This task adds that row to the table of `source.test.ts`. T4 uses it.
 - Rule 44. Rules 45 and 46 are in `src/system/` already: use them.
 
 Done when a toy run written here is listed as alive by `apex wave list`, and as dead after its writer was killed.
@@ -156,11 +157,11 @@ Done when a toy run written here is listed as alive by `apex wave list`, and as 
 ### T3: GitHub
 - `github.ts`, through `gh`. What this part needs: find a pull request by its branch, read its checks and its gate, change its text, mark it ready. Checks that have not all reported are not green.
 - Everything written outside carries a key in a hidden line. After a lost answer the key is looked for first, so nothing is written twice.
-- `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
+- `src/live/repository.ts` makes a private repository `apex-live-<random>` in the account that is signed in and deletes it. It writes down the name it made and deletes that one only. When the login may not delete, it keeps that one, empties it and uses it again the next time. The local clone goes in `apex-live-<random>/toy-repo`, the form of name that `plasma prune` already cleans out of Orca.
 - `src/live/github-answers.ts` makes each call on such a repository, with one small workflow as its check, and saves the answers. Names, numbers of accounts and addresses are replaced by neutral ones before the file is written, and `plasma lint` must pass on it.
 - `toys/github.ts` answers with that file. A call that is not in it fails the test, so no answer is guessed.
 
-Done when the test passes, and the answers were recorded once from the real GitHub with the repository gone after it.
+Done when the test passes, and the answers were recorded once from the real GitHub with the repository gone or empty after it.
 
 ### T4: a worker's place and its text
 - `worktrees.ts` makes a worktree through Orca, prepares it as `prepare_worker` and `_lean` of `lib/apex/execute/orca.py` do, and removes it only when it is clean and merged.
@@ -168,7 +169,7 @@ Done when the test passes, and the answers were recorded once from the real GitH
 - The text says how a question is asked, for each role but the verifier, in place of `ASK` of `run.py`: write the question in `report.json`, end the turn with the reply line `question <path> commits=<n>`, and do not use the `ask` command of the Orca preamble. The answer comes as a message in the same session. It also says: never decide because nobody coordinates or nobody answers. End the turn with the question then too.
 - `guard.ts` compares the shared git setup before and after, and what a reading seat left behind.
 - Rules 33 to 39, 47 and 52.
-- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. The check is one real agent in the live script, for each harness that takes a seat; one for which it does not hold gets the changes as files and takes no seat that runs commands. For a phase nothing changes.
+- The workspace of a thread's agent is prepared without the owner's GitHub login, through the `env` of its local settings (`research/trials.md`, 9), so that `gh` and `git push` are refused there. What an agent of another harness, such as Gemini, reaches with this is tried in the live script and told. Whether it reviews in a thread is the owner's choice (`plan.md`). For a phase nothing changes.
 
 Done when the tests pass on both systems.
 
@@ -191,7 +192,7 @@ Done when each number has a case, and one case kills the driver between a start 
   - A review that ended well at this head is used, not run again (`wave close --reuse`).
   - A workspace or an agent gets its name written down first, and is looked for by that name before a second one is made.
 - `loop.ts`: the two entries, with waves, a resolver for a conflict, a fixer for a red check, the review with its fixer and its second look, both counters of rounds, and the end with its reason. The end keeps what is not merged and removes the rest.
-- `admit.ts` is asked for each branch of a worker, a resolver and a fixer before it is merged. It searches every commit of that branch for secrets with `gitleaks`. A hit is told with commit, file and line, never the value, and nothing is merged. Only the tests of this search use the real program. All others get a stand-in. The next part adds the forbidden paths here.
+- `admit.ts` is asked for each branch of a worker, a resolver and a fixer before it is merged. It searches every commit of that branch for secrets with `gitleaks`. A hit is told with commit, file and line, never the value, and nothing is merged. Only the tests of this search use the real program. All others get a stand-in. This task installs it in the job `TypeScript` of `checks.yml`, a fixed version with its checksum for each system, because the machines of GitHub have none. The next part adds the forbidden paths here.
 - The case `a part of a phase` uses a toy phase with two parts and no other code path.
 
 Done when the group `cut` passes with a cut after every step, for both entries.
@@ -203,7 +204,7 @@ Done when the group `cut` passes with a cut after every step, for both entries.
 - `start` looks for `git`, `gh` with its login, `orca`, `gitleaks` and says which one is missing.
 - The manifest gets `needs` and `judge`. This needs 07.2 on every machine first.
 - The guide gets `### apex daemon` and `### apex factory`, and the Layout of `AGENTS.md` a line for `src/`.
-- `src/live/hand-plan.ts`: a throwaway repository on the real GitHub, a plan with two tasks, real Orca and real agents, until the record is posted. With `--restart` it leads two threads: one has a builder at work, and the other a lead whose turn ended with a question. It asks for a restart of Orca, then for an answer in that chat, goes on, and says whether both threads ended, whether the chat was opened again or is a new one, and whether Orca told any agent that nobody coordinates. An agent that chose by itself fails it. It removes what it made, also when it fails.
+- `src/live/hand-plan.ts`: a throwaway repository on the real GitHub, a plan with two tasks, real Orca and real agents, until the record is posted. With `--restart` it leads two threads: one has a builder at work, and the other a lead whose turn ended with a question. It asks for a restart of Orca, then for an answer in that chat, goes on, and says whether both threads ended, whether the chat was opened again or is a new one, and whether Orca told any agent that nobody coordinates. An agent that chose by itself fails it. It also has one agent of each harness that may take a seat try the GitHub login in its workspace, and tells what it reached. It removes what it made, also when it fails.
 
 This task is blocking, because the owner's step follows: they restart Orca once while the live script waits.
 

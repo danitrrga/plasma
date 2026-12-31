@@ -35,3 +35,17 @@ Nothing was changed for these. They are in front of the owner.
 
 ## What was not taken
 A number of 1,107 toy repositories in the tests: the lead finds 183 places that make one. A lock file as such: replaced by the lock in `trials.md`.
+
+## The council on 07.1
+
+Two seats of Gemini 4 Neon on 2026-12-31, before the first wave, each with one answer of the lead and one reply. Verdict of both: build it, with these changes. Both agreed at the end.
+
+- **Smaller.** Only the lock on the branch of a run moves to SQLite now, as it is the only one that both languages need before 07.7; the numbers of folders and the checks of a project follow there. The ending of a program with all it started, and Git's bash, move to 07.7, since the Python steps run the checks until then. `gitleaks` is installed by the task of 07.3 that uses it. `APEX_IMPL` comes with the first command that moves.
+- **The lock.** `sqlite3.Error` is no `OSError`, which today's callers catch: `hold` turns every error but "busy" into one, and a lock that cannot be read counts as held.
+- **Private files on Windows.** Node's `0o600` does nothing there. Tried: a file made in a folder that `icacls` made private has one entry from its creation. It is made beside its target, cut loose from its folder (`/inheritance:d`) and renamed.
+- **The proof on three systems** belongs to the end of the part, not to its tasks, which run on Windows only.
+- **The door** looks at the version of Node before it loads any TypeScript, and the tests of the lock and the door say `NOT RUN` on a machine without it.
+- **The table of the source check** holds only places that exist; the task that makes a new place adds its row.
+- **The cost.** Councils, closes, live scripts and real threads are named as not included. No new wave above 85% of the week or 80% of the 5 hours, and no close either.
+
+Not taken: `faults/` and `live/` outside `src/` (one folder, one check, one tag), and a lower stop for the week. Left open for the owner: whether Gemini reviews inside a thread, since the login cannot be kept from it as from a Claude agent.

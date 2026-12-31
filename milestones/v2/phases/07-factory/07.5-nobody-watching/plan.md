@@ -118,7 +118,7 @@
   ],
   "not_built": [
     {"what": "Messages to a chat app", "why": "The owner turned it down. A bot in Orca reads `status` and tells them."},
-    {"what": "Counting what a thread costs", "why": "Nobody asked for it, and the reserve is the brake. The run files hold each worker, so `apex wave cost` can tell. The reserve reached every week would bring it."},
+    {"what": "Counting what a thread costs", "why": "Nobody asked for it, and the reserve is the brake. The run files hold each worker, so it can be counted later; `apex wave cost` cannot do it today, as a thread's folder is in no repository. The reserve reached every week would bring it."},
     {"what": "Stopping a thread in the middle when the reserve is reached", "why": "The owner wants the running ones to finish their pull request."},
     {"what": "Reading the reserve of Codex or Gemini", "why": "The decision is about the Claude limits. A seat that is out of its limit already falls back, as in Apex."},
     {"what": "A second daemon that leads the threads of an older version", "why": "Each thread has a driver of its own version, so one daemon is enough."}

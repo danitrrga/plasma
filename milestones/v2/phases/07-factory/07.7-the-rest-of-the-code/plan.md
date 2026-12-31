@@ -10,9 +10,9 @@
   "tasks": [
     {
       "id": "T1", "part": 7, "type": "refactor", "wave": 1,
-      "files": ["src/core/settings.ts", "src/core/state.ts", "src/core/audit.ts", "src/test/tables/", "src/test/core.test.ts"],
+      "files": ["src/core/settings.ts", "src/core/state.ts", "src/core/audit.ts", "src/test/tables/", "src/test/core.test.ts", "src/system/processes.ts", "src/test/system/", "lib/apex/state.py", "lib/apex/core/verify.py", "tests/test_state.py", "tests/test_wave_prepare.py", "tests/test_lock_both.py"],
       "depends_on": [],
-      "tests": [{"run": "node src/test/run.ts core", "measures": "settings, folders, their numbers and the rows of the audit, as tables that Python passed first", "red": "with a wrong type let through: `rounds = \"3\" is accepted, want an error that names rounds`; with two writers at once and no whole write: `rows = 199, want 200`"}],
+      "tests": [{"run": "node src/test/run.ts core", "measures": "settings, folders, their numbers and the rows of the audit, as tables that Python passed first", "red": "with a wrong type let through: `rounds = \"3\" is accepted, want an error that names rounds`; with two writers at once and no whole write: `rows = 199, want 200`"}, {"run": "node src/test/run.ts system", "measures": "that a check is ended with all it started, and runs in Git's bash on Windows", "red": "with `taskkill /T` on Windows: `the program whose parent had ended = alive, want ended`"}],
       "size": "big", "ui": false
     },
     {
@@ -31,14 +31,14 @@
     },
     {
       "id": "T4", "part": 7, "type": "refactor", "wave": 2,
-      "files": ["src/core/docs.ts", "src/commands/docs.ts", "src/test/docs.test.ts"],
+      "files": ["src/core/docs.ts", "src/commands/docs.ts", "src/test/docs.test.ts", "src/test/source.test.ts"],
       "depends_on": ["T1"],
       "tests": [{"run": "node src/test/run.ts docs", "measures": "saving documents with two people at once, in real repositories", "red": "with the lease left out of the push: `the other person's commit = gone, want kept`"}],
       "size": "big", "ui": false
     },
     {
       "id": "T5", "part": 7, "type": "refactor", "wave": 3,
-      "files": ["src/build/prepare.ts", "src/build/briefs.ts", "src/build/merge.ts", "src/build/setup.ts", "src/build/verify.ts", "src/build/ci-gate.ts", "src/main.ts", "lib/apex/routes.py", "src/test/merge.test.ts", "src/test/verify.test.ts"],
+      "files": ["src/build/prepare.ts", "src/build/briefs.ts", "src/build/merge.ts", "src/build/setup.ts", "src/build/verify.ts", "src/build/ci-gate.ts", "src/main.ts", "lib/apex/routes.py", "src/test/merge.test.ts", "src/test/verify.test.ts", "src/test/source.test.ts"],
       "depends_on": ["T3"],
       "tests": [{"run": "node src/test/run.ts merge verify", "measures": "what `wave new`, `wave merge` and `verify` decide: a base that is red, a conflict, a red check, a project without checks, a push that was refused", "red": "with no checks taken as green: `verify without checks = exit 0, want 2`"}],
       "size": "big", "ui": false
@@ -86,6 +86,13 @@ The import graph gives the order, not the list of commands: settings, state and 
 **The sidebar's data.** `apex panel` gets one written shape with a version, worked out with the sidebar's own phase (danitrrga/apex, v1/02). If the owner wants it sooner, that phase writes this reader after the merge that follows 07.4, and it leaves this part. It is asked every 5 seconds, so its time is measured before and after (about 300 ms today).
 
 This is the largest part, about 9,000 lines of Python. At the stop it is measured again, and if the pieces do not fit in one plan it gets a second one. The owner's table of commands comes first: what is dropped or joined there is not moved.
+
+**What comes here from 07.1,** in T1, because nothing in TypeScript needs it before:
+- The two locks that Python still holds in the old way: the numbers of folders (`state.py`) and the checks of a project (`verify.py`). Both change to `hold`, with the new names `number.db` and `gate.db`, before TypeScript takes them.
+- Ending a program with all it started (rule 42 of map `ts-1`), on Windows with a job made by a few lines of PowerShell. It costs about 0.8 s for each start, so only checks and setups use it. Trial 3 of `research/trials.md` is repeated on Linux and macOS.
+- Running a project's commands in Git's bash on Windows (rule 41).
+
+T4 and T5 bring the first places that push, merge or rebase, so each adds its row to the table of `source.test.ts`.
 
 **For each piece, in one change:** the cases as tables, seen green on Python; the new code; the old command tests run against it (`APEX_IMPL=ts`); the route switched; and the Python deleted with only those tests that have a successor. A Python file that the Python loop still imports stays until 07.8, and the change says so.
 

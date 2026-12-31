@@ -12,3 +12,5 @@ date	kind	sha	detail	rc
 2026-12-31T01:59:50Z	stage	059cb0e19fe32a31c54699a87ac5ef174e2589d8	postmortem the plan is corrected with the post-mortem and the two readings; lint clean but for the one known warning	
 2026-12-31T02:04:17Z	stage	059cb0e19fe32a31c54699a87ac5ef174e2589d8	planning postmortem: no blocker, three small warnings; and a trial showed that Orca tells a waiting agent to decide alone when its leader is gone, which changes how agents ask; last small round	
 2026-12-31T02:06:00Z	stage	059cb0e19fe32a31c54699a87ac5ef174e2589d8	postmortem the last small round of the plan: three warnings, two notes and the new way of asking; lint as before	
+2026-12-31T02:45:25Z	stage	5a24cf64324dfd058539ea635a0711e192183e17	planning the council on 07.1, two seats, agreed on changes that make it smaller; amended before anything is built	
+2026-12-31T02:48:03Z	stage	5a24cf64324dfd058539ea635a0711e192183e17	postmortem the changes of the council on 07.1 are in the plan; lint as before	

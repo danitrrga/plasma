@@ -28,12 +28,12 @@
       "part": 1,
       "type": "feature",
       "wave": 2,
-      "files": ["src/system/programs.ts", "src/system/processes.ts", "src/system/locks.ts", "src/system/files.ts", "src/test/system/programs.test.ts", "src/test/system/processes.test.ts", "src/test/system/locks.test.ts", "src/test/system/files.test.ts"],
+      "files": ["src/system/programs.ts", "src/system/processes.ts", "src/system/locks.ts", "src/system/files.ts", "src/test/system/programs.test.ts", "src/test/system/processes.test.ts", "src/test/system/locks.test.ts", "src/test/system/files.test.ts", "src/test/source.test.ts"],
       "depends_on": ["T1"],
       "tests": [
-        {"run": "node src/test/run.ts system", "measures": "that a program in the working folder is never started, that a check is ended with all it started, that a lock goes with its holder, and that a file is whole after a write that was cut", "red": "with `taskkill /T` on Windows: `the program whose parent had ended = alive, want ended`; with the file written in place: `file after a cut write: Unexpected end of JSON input`"}
+        {"run": "node src/test/run.ts system", "measures": "that a program in the working folder is never started, that a lock goes with its holder, that a file is whole after a write that was cut, and that a private file can be read by its user alone", "red": "with the file written in place: `file after a cut write: Unexpected end of JSON input`; with Node's mode 0600 alone on Windows: `entries of the private file = 3, want 1`"}
       ],
-      "size": "big",
+      "size": "normal",
       "ui": false
     },
     {
@@ -41,11 +41,11 @@
       "part": 1,
       "type": "refactor",
       "wave": 3,
-      "files": ["lib/apex/sysutil.py", "lib/apex/state.py", "lib/apex/core/verify.py", "lib/apex/execute/run.py", "lib/apex/execute/cleanup.py", "tests/test_lock_both.py", "tests/test_sysutil.py", "tests/test_state.py", "tests/test_wave_liveness.py", "tests/test_wave_run_resume.py", "tests/test_wave_prepare.py", ".github/workflows/checks.yml"],
-      "depends_on": ["T2", "T4"],
+      "files": ["lib/apex/sysutil.py", "lib/apex/execute/run.py", "lib/apex/execute/cleanup.py", "lib/apex/commands/wave.py", "tests/test_lock_both.py", "tests/test_sysutil.py", "tests/test_wave_liveness.py", "tests/test_wave_run_resume.py", ".github/workflows/checks.yml"],
+      "depends_on": ["T2"],
       "tests": [
         {"run": "python3 tests/test_lock_both.py", "measures": "one lock held by Python and Node programs in turn, and what each sees when the holder is killed", "red": "on today's code: `the number after 600 additions = 151, want 600`"},
-        {"run": "python3 tests/test_wave_liveness.py", "measures": "that a run counts as alive only with a live process and a held lock, as before", "red": "with every lock file counted as held: `a run whose process is dead = alive, want dead`. It is green on today's code first"}
+        {"run": "python3 tests/test_wave_liveness.py", "measures": "that a run counts as alive only with a live process and a held lock, as before", "red": "with every lock file counted as held: `a run whose process is dead = alive, want dead`; with an unreadable lock counted as free: `a run whose lock cannot be read = dead, want alive`. It is green on today's code first"}
       ],
       "size": "normal",
       "ui": false
@@ -55,8 +55,8 @@
       "part": 1,
       "type": "feature",
       "wave": 2,
-      "files": ["bin/apex", "lib/apex/routes.py", "src/door.mjs", "src/main.ts", "tests/test_door.py", "tests/test_entry.py", "docs/agent-guide.md"],
-      "depends_on": ["T1", "T5", "T6"],
+      "files": ["bin/apex", "lib/apex/routes.py", "src/door.mjs", "src/main.ts", "tests/test_door.py", "tests/test_entry.py", "docs/agent-guide.md", ".github/workflows/checks.yml"],
+      "depends_on": ["T1"],
       "tests": [
         {"run": "python3 tests/test_door.py", "measures": "that arguments, standard input, output and exit codes pass from Python to Node unchanged, and what a person reads without a Node that is new enough", "red": "with the version not asked: `Node 20: a SyntaxError, want one line that names Node 24.12`; with the arguments joined to one text: `an empty argument = lost, want kept`"}
       ],
@@ -121,53 +121,59 @@ From here on TypeScript and Python live side by side in Apex without hurting eac
 ## Approach
 Read `## Rules for every task` in the phase's `plan.md` first.
 
-First three pieces that do not know each other: the folder with its checks, the question about tags, and the judging steps on a temporary folder. Then what touches the system, and the door. Then Python takes the new lock. Last, one agent that wrote none of this lists the faults.
+First three pieces that do not know each other: the folder with its checks, the question about tags, and the judging steps on a temporary folder. Then what touches the system, and the door. Then Python takes the new lock for the branch of a run. Last, one agent that wrote none of this lists the faults.
 
 **The folder.** `src/` holds all TypeScript: `main.ts` (the entry), `commands/`, `system/`, `orca/`, `github/`, `build/`, `daemon/`, `panel/`, `core/`, `factory/` (the factory, in a folder of its own), `test/`, `faults/` and `live/`. Its `package.json` is inside it, not at the root, or Claude Code would install packages in its own copy of the plugin.
 
-Two shapes for the lock: every piece that locks moves to one language first, or both languages change to one kind of lock. The second. It lets each command move when it is ready, and a run of the new loop is seen as alive by the Python commands from its first day.
+Two shapes for the lock: every piece that locks moves to one language first, or both languages change to one kind of lock. The second. It lets each command move when it is ready, and a run of the new loop is seen as alive by the Python commands from its first day. Only the lock on the branch of a run is needed by both languages before 07.7, so only that one changes here.
+
+**What shows a task done.** Each "Done when" is what one machine with Windows can show. That it holds on the three systems, and the results of trials 2 and 4 of `research/trials.md` on Linux and macOS, are shown at the end of the part by the checks of the pull request. Reading them is the lead's work.
 
 ### T1: the folder and its checks
 - `package.json` has the kind `module`, no dependencies, `typescript` and `@types/node` for development only, and Node 24.12 or newer. `tsconfig.json` checks strictly, with only types that can be stripped.
 - `src/test/run.ts [name...]` starts the tests whose file or folder has that name, or all of them, and counts. Node itself counts an empty folder and a file without a test as passed (map `ts-4`, its probes), so this program is the only way the tests are started.
-- `src/test/source.test.ts` reads the source, as `tests/test_single_writer.py` and `tests/test_apex_dir.py` do for Python. It says how many files it read. Zero is red. T1 writes the whole table of who may do what, by folder, so that no later task has to change it: programs are started in `src/system/`, and in `src/test/`, `src/faults/` and `src/live/`; `git merge` stands only in `src/build/merge.ts`, `git push` only in `src/build/ci-gate.ts` and `src/core/docs.ts`, and a rebase or a hard reset only in `src/core/docs.ts`. The part about git holds for all of `src/` but `test/`, `faults/` and `live/`, which work in repositories of their own. No force is allowed anywhere. A place that does not exist yet is no fault.
-- `checks.yml`: a job `TypeScript` on Ubuntu and Windows that installs, checks the types and runs all tests. It also installs a fixed version of `gitleaks`, compared with its checksum, because the machines of GitHub have none and 07.3 needs it. The jobs `tests` and `portable` get Node 24 too, or the tests of the lock and the door would be passed over there. Actions stay pinned by commit.
-- `tests/test_ts.py` starts the same from Apex's own list of tests, so that a local check covers it. Without a Node that is new enough it prints `NOT RUN, NOT ARMED` and exits 77. A test that needs a program which is not installed (`gitleaks`, or `typescript` for the types) is named there as `NOT RUN, NOT ARMED`, and the rest counts. In the job `TypeScript` the same gap is a failure, because that job installs both and is the proof.
-- `.github/tags.json`: `src/**` joins `area:apex-engine` (high). `src/gate/**` and `src/core/{tags,trusted,globs,record}**` join `area:gate` (critical) now, before they exist, each written as its own pattern since the catalogue takes no braces. No pattern of today is loosened.
+- `src/test/source.test.ts` reads the source, as `tests/test_single_writer.py` and `tests/test_apex_dir.py` do for Python. It says how many files it read. Zero is red. Its table of who may do what holds only places that exist. T1 has one row: `src/test/run.ts` starts programs. A row whose place is gone, or no longer does it, is red. The task that makes a new place adds its row and has this file in its list. The rule for Apex's folder in `.git` (`--git-common-dir`) becomes such a row in 07.3. Without a row nobody starts a program, merges, pushes, rebases or resets. The part about git does not read `test/`, `faults/` and `live/`, which work in repositories of their own. No force is allowed anywhere.
+- `checks.yml`: a job `TypeScript` on Ubuntu and Windows that installs, checks the types and runs all tests. The jobs `tests` and `portable` get Node 24 too (`actions/setup-node`, before the step that runs the test files), or the tests of the lock and the door would be passed over there. Actions stay pinned by commit.
+- `tests/test_ts.py` starts the same from Apex's own list of tests, so that a local check covers it. Without a Node that is new enough it prints `NOT RUN, NOT ARMED` and exits 77. A test that needs a program which is not installed, such as `typescript` for the types, is named there as `NOT RUN, NOT ARMED`, and the rest counts. In the job `TypeScript` the same gap is a failure, because that job installs what the tests need and is the proof.
+- `.github/tags.json`: `src/**` joins `area:apex-engine` (high). `src/gate/**` and `src/core/{tags,trusted,globs,record}**` join `area:gate` (critical) now, before they exist, each written as its own pattern since the catalogue takes no braces. No pattern of today is loosened. `package.json` needs no row: the gate counts every one as critical already (`trusted_edits`).
 
-Done when the job is green on both systems, and `tests/test_tags.py`, `tests/test_workflows.py` and `tests/test_gitattributes.py` pass.
+Done when both tests pass, the types are checked with no error, and `tests/test_tags.py`, `tests/test_workflows.py` and `tests/test_gitattributes.py` pass.
 
 ### T2: what touches the system
-Port the rules, not the code, from `lib/apex/sysutil.py`: rows 40, 41, 42, 43, 45, 46 and 49 of the table in map `ts-1`. One named case for each row.
-- `programs.ts`: find a program only in absolute folders of `PATH`, and on Windows only `.exe`. Start it and give back exit code and output, with a time limit and room for large answers (Node stops at 1 MiB by itself).
-- `processes.ts`: is a process alive, start one apart from its parent, and end one with all it started. On Windows that is a job made by a few lines of PowerShell around the command. It costs 0.8 s for each start, so only checks and setups use it.
+Port the rules, not the code, from `lib/apex/sysutil.py`: rows 40, 43, 45, 46 and 49 of the table in map `ts-1`. One named case for each row. Rows 41 and 42 (Git's bash, and ending a program with all it started) wait for 07.7: until then Python runs every check.
+- `programs.ts`: find a program only in absolute folders of `PATH`, and on Windows only `.exe` and `.com`. Start it and give back exit code and output, with a time limit and room for large answers (Node stops at 1 MiB by itself).
+- `processes.ts`: is a process alive, and start one apart from its parent.
 - `locks.ts`: a lock is a small SQLite file, held by `BEGIN EXCLUSIVE`. Only the answer "busy" means that somebody holds it. Any other error is an error, never "free".
-- `files.ts`: write beside and rename, with the retries for Windows; add one line to a file in one write; a file only its user can read.
+- `files.ts`: write beside and rename, with the retries for Windows; add one line to a file in one write; a file only its user can read. On Windows Node's mode does not do that. So: make a folder beside the target, make it private with `icacls`, write the file in it, keep its entries with `icacls <file> /inheritance:d`, and rename it into place. The test asks `icacls` for the entries of the file at its place.
+- It adds the rows of `programs.ts` and `processes.ts` to the table of `source.test.ts`.
 
-Done when the tests pass on the three systems, and the report has the results of trials 2, 3 and 4 of `research/trials.md` on Linux and macOS.
+Done when the tests pass, with trials 2 and 4 of `research/trials.md` among their cases, so that the checks print the results for Linux and macOS.
 
 ### T3: Python takes the same lock
-- `try_lock`, `wait_lock` and `unlock` take an open file, which SQLite cannot lock. So `sysutil.py` gets two new functions: `hold(path, timeout)`, which gives back a handle with `close()`, and `is_held(path)`. `lock(path)` stands on them.
-- The three locks that both languages share go over in this one commit: the numbers of folders, the branch of a run (`lock_branch` still gives back something to close), and the checks of a project. The files get new names (`number.db`, `gate.db`, `.lock-<hash>.db`), so an old lock file is never read as a new one.
-- The old functions stay for `relaunch.py`, which locks a file that it also reads, and for the toy Orca of the tests. Only Python uses those two, and both go with the Python loop.
-- Old and new Apex never lock at the same time, because an update is refused while a run is open.
+- Only the lock on the branch of a run changes: `lock_branch` in `run.py` and `branch_locked` in `cleanup.py`. The numbers of folders (`state.py`) and the checks of a project (`verify.py`) are used by Python alone until 07.7, and change there.
+- `try_lock`, `wait_lock` and `unlock` take an open file, which SQLite cannot lock. So `sysutil.py` gets two new functions: `hold(path, timeout)`, which gives back a handle with `close()`, and `is_held(path)`. `hold` takes 0 (ask once) and None (no limit). "Busy" is a `TimeoutError`. Every other `sqlite3.Error` becomes an `OSError` with its text, because that is what the callers catch.
+- `branch_locked` counts a lock that cannot be read as held, as today.
+- `lock_branch` still gives back something to close, and `lib/apex/commands/wave.py` closes it by name at its two places (`do_run` and `wave remove`). Today both leave it to the end of the program.
+- The file gets a new name (`.lock-<hash>.db`), so an old lock file is never read as a new one.
+- The old functions, `sysutil.held` too, stay for the two other locks, for `relaunch.py`, which locks a file that it also reads, and for the toy Orca of the tests.
+- An old and a new Apex never lead a run of one branch at the same time, because an update is refused while a run is open. This holds for runs only: `apex verify` and `apex wave new` are no run.
 - A Python without `sqlite3` gets one clear line.
+- `test_lock_both.py` ends with 77 and `NOT RUN, NOT ARMED` without a Node that is new enough.
+- `checks.yml`: the job `portable` also runs `test_lock_both.py` and `node src/test/run.ts system`, so both run on macOS too.
 
-- `checks.yml`: the job `portable` also runs `test_lock_both.py`, `test_door.py` and `node src/test/run.ts system`, so all three run on macOS too.
-
-Done when both tests pass on the three systems, with `tests/test_verify.py` and `tests/test_state.py`.
+Done when both tests pass, with `tests/test_sysutil.py` and `tests/test_wave_run_resume.py`.
 
 ### T4: the door
-- A row of `lib/apex/routes.py` can say that its command is in TypeScript. `bin/apex` then finds Node by its full path and starts `src/door.mjs` with the same arguments, input and output. That file is plain JavaScript, so that an old Node can read it, say what is needed, and end with 1.
-- `APEX_IMPL=py` or `ts` forces one side while both exist, so the same test can judge both.
+- `lib/apex/routes.py` gets a set of its own with the names of the commands that are in TypeScript. The form of a row does not change, since a test reads its last item. For a name in the set `bin/apex` finds Node by its full path and starts `src/door.mjs` with the same arguments, input and output. That file is plain JavaScript, so that an old Node can read it. It looks at `process.versions.node` first, and says what is needed and ends with 1, or goes on with `await import('./main.ts')`.
 - `src/main.ts` holds the table of the moved commands. An unknown word is refused as Python refuses it.
 - The guide gets a short part on the door, and the new options of `apex wave new` and `close` from task T6.
 - No command moves yet. The test adds one to a copy of the tree.
+- `test_door.py` ends with 77 and `NOT RUN, NOT ARMED` without a Node that is new enough, and this task adds it to the job `portable` in `checks.yml`.
 
-Done when the test passes on Windows and Linux. The next task of the part puts it into the job for macOS.
+Done when the test passes.
 
 ### T5: one question about tags, answered by the gate's own code
-`apex tags judge --ask FILE` reads JSON and answers in JSON. In: `paths`, `patterns`, and `catalogue` (without it, the one of the project's default branch). Out: the checked catalogue, for each path its severity and tags, for each pattern the paths it covers, from which severity the owner merges, and the order of the severities. It calls `validate`, `classify`, `path_tags`, `owner_merges` and `matches`, the functions that the gate and `plasma guard` use. A catalogue that is wrong is exit 2 with the reason in the words of today.
+`apex tags judge --ask FILE` reads JSON and answers in JSON. In: `paths`, `patterns`, and `catalogue` (without it, the one of the project's default branch). Out: the checked catalogue, for each path its severity and tags, for each pattern the paths it covers, from which severity the owner merges, and the order of the severities. It calls `validate`, `classify`, `path_tags`, `owner_merges` and `matches`, the functions that the gate and `plasma guard` use. A catalogue that is wrong is exit 2 with the reason in the words of today. That holds for this new verb only: the others end with 1 for it and stay so.
 
 Two programs ask it: Plasma's guard (07.2) and the factory (07.4). Its form is written in the guide, because it is now an interface.
 
@@ -175,8 +181,8 @@ Done when the test passes with the real catalogues of Plasma and Apex as its dat
 
 ### T6: the judging steps for another driver
 - The bug is danitrrga/apex issue 115: the number of rounds is asked from the plan's folder. For a folder in no repository, `cap` of `lib/apex/core/rounds.py` asks from the checkout it was started in. That cures `wave fix` and the summary. `apex rounds --reset` stops earlier, at `state.team_gate` in `lib/apex/commands/rounds.py`, so that line asks from the checkout too. "Try again" in 07.4 needs it.
-- `apex wave new --from close` prints the arguments that the close builds for its own review today, so that the new loop does not work them out again: the base is where the branch left the default branch (`_merge_base`), not the head, and the name of the run ends in `-close`.
-- `apex wave close --reuse` uses a finished review of that head or ends with 1, and starts nobody. `--no-arm` leaves out the automatic merge.
+- `apex wave new --from close` prints the arguments that the close builds for its own review today, so that the new loop does not work them out again: the base is where the branch left the default branch (`_merge_base`), not the head, and the name of the run ends in `-close`. One helper builds them for `close.py` and for this.
+- `apex wave close --reuse` uses a finished review of that head or ends with 1, and starts nobody. `--no-arm` leaves out the automatic merge. For a folder in no repository the close skips the block with the cost (`_phase_cost`), which cannot be read there and would only print a line that it failed.
 - Without the new options every output stays as it is.
 
 Done when both tests pass, and `tests/test_wave_integrate.py` and `tests/test_close_loop.py` too.
@@ -184,12 +190,12 @@ Done when both tests pass, and `tests/test_wave_integrate.py` and `tests/test_cl
 ### T7: the planted faults
 The agent of this task writes no other code of the phase, and reads no plan of it but this one.
 - `faults.json`: about 40 faults in plain words, in three groups: a wrong merge or gate, lost work, damage to files or git. Each says what goes wrong for a person, not how the code is written. Start from the list "Tests that must never have a gap" in map `ts-4`.
-- `plants-python.json`: how each one is put into today's Python (file, text, new text) and which test files should catch it.
+- `plants-python.json`: how each one is put into today's Python (file, text, new text) and which test files should catch it. It says how the baseline was made, and nobody keeps it up to date after that.
 - `run.ts --side python|ts`: puts one fault into a copy of the tree, runs its tests, and says whether they were red. A plant whose place is gone is an error, not a pass.
 - `baseline.json`: what was caught and by which test, the lines of the tests, and the minutes of the last five runs of the checks. A fault that nothing catches today is written down as that.
-- It takes long, so it is run at the end of a part and never in each pull request.
+- It takes long, so it is run at the end of a part, on its own, and never in each pull request. The 30 seconds of the rules do not hold for it.
 
 Done when it ran once whole and the numbers are in the report.
 
 ## Size
-Big, seven tasks. The first to give way, if it grows, is the door on macOS. The lock and the ending of programs are not cut.
+Big, seven tasks. The first to give way, if it grows, is the door on macOS. The lock is not cut.
