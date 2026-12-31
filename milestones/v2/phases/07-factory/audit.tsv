@@ -18,3 +18,4 @@ date	kind	sha	detail	rc
 2026-12-31T05:19:39Z	stage	764923caf1b6b19f3ccab5a73eff82d1f721fe71	phase-review part 1 is built, reviewed and green but for a last small run of corrections	
 2026-12-31T05:19:40Z	stage	764923caf1b6b19f3ccab5a73eff82d1f721fe71	planning the plan of 07.2 changed with its council (research/council.md), with lines in 07.3, 07.5, 07.6 and 07.7	
 2026-12-31T05:19:41Z	stage	764923caf1b6b19f3ccab5a73eff82d1f721fe71	postmortem the changed plan is lint clean; the check before 07.2	
+2026-12-31T13:45:01Z	stage	5428200151615f4fea572fc1d69b485248e5d259	executing Owner said execute (30 Dec, their own words in the bot chat). Mains power is back. 07.1 closed; part 2 branch apex/v2-07-factory (repository danitrrga/plasma) starts.	
