@@ -52,6 +52,15 @@ PUBLIC_ASSETS = {
     "apps/webpage/public/apex/logo-small.webp": "33b3b4272cf31237c235d17cced4680b4bf7272d4d72debeac976f81d79b392e",
     "apps/webpage/public/apex/share.jpg": "8d56df4001a0d8d83d92ec436063b900c079f938202d34cd411975279d385633",
     "apps/webpage/public/apex/touch-icon.png": "2daaaf4c426dc4f0598ca6e4e28e918654e9479dd68fd98e605327e8f1e1095c",
+    # The sidebar of Apex in Orca and its cards, for the README and the docs of Apex: the real page with an invented shop.
+    "apps/webpage/public/apex/sidebar/cards-narrow.webp": "cb8317256434278b1e76a94c9c76cb5eeef88890b9372eb8da3c743ee20dbdae",
+    "apps/webpage/public/apex/sidebar/cards-wide.webp": "3e5e931ec5f33a3dad58d36ca1e07a4162a12148bb60963553cc55d6c25d4162",
+    "apps/webpage/public/apex/sidebar/list.webp": "80f03d4c7923aef7b8b0e97c6b8f108550329e6a5db95e29790e0813139486ae",
+    "apps/webpage/public/apex/sidebar/phase.webp": "17e550e393ad1163b4495e952b196c6998e290c9b8901d88b8a90e41aa515fda",
+    "apps/webpage/public/apex/sidebar/readme-list-dark.webp": "e821131b76693c33876d10f2ab6f04a958e97a46b25c5c32a2d5d63d585d66ad",
+    "apps/webpage/public/apex/sidebar/readme-list-light.webp": "f566c6e9331e5b2fe3acb103a553b0d84d93708a9fdd6858b4559850def2959f",
+    "apps/webpage/public/apex/sidebar/readme-phase-dark.webp": "772421858ae9160bfa7a435d2170223f5703e75eff442d1518d3044b8ab51aac",
+    "apps/webpage/public/apex/sidebar/readme-phase-light.webp": "c75951fbc598de0bd07ed0dde7ff9731840ab3f127646688bab7cac18ae7eef8",
     # The tree in the README of Apex, drawn by `pnpm readme-tree` in its apps/webpage: a row changes each time the picture is drawn anew.
     "docs/tree-narrow.svg": "745f58a736c0e538acfd6e1b885f08603e2ad602dadbc1436c1f57cefcdfa3ec",
     "docs/tree-wide.svg": "23da8461d793c8949d2ea56e6cdfbe7b389a798dbd812ce6936c573d628b52f3",
