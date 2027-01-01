@@ -128,6 +128,19 @@ const jobs = {
     const p = await open(390, tried, {javaScriptEnabled: false}); check(await p.locator('[data-text]').isVisible(), 'without scripts there is no text'); check(!await p.locator('[data-search]').isVisible() && !await p.locator('[data-copy] button').first().isVisible().catch(() => false), 'without scripts a dead button shows'); await p.locator('[popovertarget=docs-menu]').click(); check(await p.locator('#docs-menu').isVisible(), 'without scripts the menu does not open')
     await p.setViewportSize({width: 1440, height: 1000}); await p.goto(`${url}/docs/${tried}/`); check(await p.locator('#docs-menu').isVisible(), 'without scripts there is no menu')
   },
+  // a command for each system: the visitor's is chosen by itself, on the front page too, and without scripts all show
+  async systems() {
+    const box = order.find(id => page(`/docs/${id}/index.html`).includes(' data-systems ')), front = site.front && page('/index.html').includes('class="os"'), names = 'Linux,macOS,Windows 11'
+    if (!box && !front) return
+    // the front page draws with the graphics card, which takes seconds in software; its tabs work without it
+    const plain = () => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return /webgl/.test(kind) ? null : get.call(this, kind, ...more) } }
+    const agent = what => `Mozilla/5.0 (${what}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36`, tabs = p => p.evaluateAll(e => [e.map(x => x.textContent).join(), e.find(x => x.ariaSelected === 'true')?.value])
+    for (const [system, what] of [['linux', 'X11; Linux x86_64'], ['macos', 'Macintosh; Intel Mac OS X 10_15_7'], ['windows', 'Windows NT 10.0; Win64; x64']]) {
+      if (box) { const p = await open(1440, box, {userAgent: agent(what)}), [said, got] = await tabs(p.locator('[data-systems]').first().locator('[role=tab]')), shown = await p.locator('[data-system]:visible').first().getAttribute('data-system'); check(said === names && got === system && shown === system, `${box} on ${system}: the tabs are ${said}, ${got} is chosen, ${shown} shows`) }
+      if (front) { const p = await open(1440, '', {userAgent: agent(what)}); await p.addInitScript(plain); await p.goto(url + '/', {waitUntil: 'domcontentloaded'}); const [said, got] = await tabs(p.locator('.os button')), shown = await p.locator('[data-os]').evaluateAll(e => e.filter(x => !x.hidden).map(x => x.dataset.os)); check(said === names && got === system && shown.length === (system === 'macos' ? 2 : 1) && shown.every(x => x.split(' ').includes(system)), `/ on ${system}: the tabs are ${said}, ${got} is chosen, [${shown}] shows`) }
+    }
+    if (box) { const p = await open(1440, box, {javaScriptEnabled: false}), said = await p.locator('[data-systems]').first().locator('.alone:visible').allTextContents(); check(said.join() === names, `${box} without scripts shows ${said}, not each system with its name`) }
+  },
   async pictures() {
     if (!shots) return
     fs.mkdirSync(shots, {recursive: true}); const save = (p, name, more) => p.screenshot({path: path.join(shots, name + '.png'), ...more})

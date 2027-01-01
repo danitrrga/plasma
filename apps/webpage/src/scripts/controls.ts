@@ -1,4 +1,5 @@
-// The line under the bar, the Linux and Windows tabs, and the copy buttons.
+// The line under the bar, the tabs of the systems, and the copy buttons.
+import { visitorSystem } from '../systems';
 import { all, one } from './dom';
 
 export function controls() {
@@ -13,7 +14,7 @@ export function controls() {
       other.setAttribute('aria-selected', String(other === tab));
       other.tabIndex = other === tab ? 0 : -1;
     }
-    for (const part of all('[data-os]')) part.hidden = part.dataset.os !== tab.value;
+    for (const part of all('[data-os]')) part.hidden = !part.dataset.os?.split(' ').includes(tab.value);
   };
   tabs.forEach((tab, k) => {
     tab.addEventListener('click', () => pick(tab));
@@ -25,8 +26,8 @@ export function controls() {
       next.focus();
     });
   });
-  const windows = tabs.find((tab) => tab.value === 'windows');
-  if (windows && navigator.userAgent.includes('Windows')) pick(windows);
+  const mine = tabs.find((tab) => tab.value === visitorSystem());
+  if (mine) pick(mine);
 
   const said = one('#said');
   for (const box of all('.cmd')) {

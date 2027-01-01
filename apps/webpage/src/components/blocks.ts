@@ -1,11 +1,16 @@
 // The boxes of the running text as HTML. The components (Code.astro) and the text from Markdown (docs/look/text.ts) both use them.
 // Every `code` here is HTML already; `escape` makes it from plain text.
-import { icons, type IconName } from '../icons';
+import { icons, marks, type IconName } from '../icons';
+import { ids, systems, type System } from '../systems';
 
 export const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 export const icon = (name: IconName, look = '') =>
   `<svg class="i${look && ` ${look}`}" viewBox="0 0 16 16" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}" /></svg>`;
+
+/** A system's mark and its name, as a tab says it. The drawing is not read out: the name is. */
+export const systemName = (id: System) =>
+  `<svg class="mark" viewBox="${marks[id].box}" aria-hidden="true">${marks[id].paths.map((d) => `<path fill-rule="evenodd" d="${d}" />`).join('')}</svg>${systems[id]}`;
 
 /** What somebody types or keeps: a command, a line for the agent, a file. */
 export type Kind = 'shell' | 'powershell' | 'chat' | 'file';
@@ -64,20 +69,15 @@ export const outputBox = (code: string) => `<div class="code">${printed(code)}</
 /** Neither typed nor printed: a tree of files, a question with its answers. */
 export const plainBox = (code: string) => `<div class="code plain"><pre><code class="language-text">${code}</code></pre></div>`;
 
-export type System = 'linux' | 'windows';
-const systems: Record<System, string> = { linux: 'Linux', windows: 'Windows 11' };
-
-/** The same command for both systems. Without scripts both show, each with its name. */
-export const systemsBox = (boxes: Record<System, Typed>) => {
-  const all = Object.keys(systems) as System[];
-  return [
+/** The same command for each system. Without scripts all show, each with its name. */
+export const systemsBox = (boxes: Record<System, Typed>) =>
+  [
     '<div class="code" data-systems role="group" aria-label="Command for your system"><div class="tabs-line" role="tablist" aria-label="Your system">',
-    ...all.map((id, k) => `<button type="button" role="tab" value="${id}" aria-selected="${!k}"${k ? ' tabindex="-1"' : ''}>${systems[id]}</button>`),
+    ...ids.map((id, k) => `<button type="button" role="tab" value="${id}" aria-selected="${!k}"${k ? ' tabindex="-1"' : ''}>${systemName(id)}</button>`),
     '</div>',
-    ...all.map((id, k) => `<div role="tabpanel" aria-label="${systems[id]}" data-system="${id}"${k ? '' : ' data-chosen'}><p class="alone">${systems[id]}</p>${typed(boxes[id])}</div>`),
+    ...ids.map((id, k) => `<div role="tabpanel" aria-label="${systems[id]}" data-system="${id}"${k ? '' : ' data-chosen'}><p class="alone">${systems[id]}</p>${typed(boxes[id])}</div>`),
     '</div>',
   ].join('');
-};
 
 /** A long path may break after a slash, not in the middle of a name. */
 export const withBreaks = (path: string) => path.replace(/(?<=[^~./\\])[/\\](?=[^/\\])/g, '$&<wbr>');

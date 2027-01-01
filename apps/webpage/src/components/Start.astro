@@ -1,4 +1,6 @@
 ---
+import { ids } from '../systems';
+import { systemName } from './blocks';
 import Command from './Command.astro';
 import { links } from '../links';
 ---
@@ -8,16 +10,16 @@ import { links } from '../links';
     <div>
       <h2>Start in<br />three steps</h2>
       <div class="os" role="tablist" aria-label="Your system">
-        <button type="button" role="tab" value="linux" aria-selected="true">Linux</button>
-        <button type="button" role="tab" value="windows" aria-selected="false" tabindex="-1">Windows 11</button>
+        {ids.map((id, k) => <button type="button" role="tab" value={id} aria-selected={k ? 'false' : 'true'} tabindex={k ? -1 : undefined} set:html={systemName(id)} />)}
       </div>
     </div>
     <ol class="steps">
       <li><div>
         <h3>Install it</h3>
         <p>It is a script. Read it before you run it.</p>
-        <div data-os="linux"><Command code={`curl -fsSLO ${links.raw}/install.sh`} /><Command code="sh install.sh" /></div>
+        <div data-os="linux macos"><Command code={`curl -fsSLO ${links.raw}/install.sh`} /><Command code="sh install.sh" /></div>
         <div data-os="windows" hidden><Command prompt=">" code={`Invoke-WebRequest ${links.raw}/install.ps1 -OutFile install.ps1`} /><Command prompt=">" code="powershell -ExecutionPolicy Bypass -File install.ps1" /></div>
+        <p class="mac" data-os="macos" hidden>On a Mac you first need git and Python 3.11.4 or newer; Apple’s own Python is too old. Open a new terminal after the install.</p>
       </div></li>
       <li><div>
         <h3>Add a project</h3>
