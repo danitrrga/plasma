@@ -662,7 +662,8 @@ A SKIP when no installed plugin has the key.
 ### doctor: plugin cli
 Each entry of an installed plugin's `bin/` resolves, from a plain process's PATH, to the link or shim `plasma skills` made in `~/.local/bin` (how Antigravity and Codex, and any shell, reach a bare `apex`). On Windows each entry is looked up twice: the `.cmd` shim as
 cmd.exe and PowerShell find it (PATHEXT), and the sh shim as Git Bash finds a bare name (never a `.cmd`). A FAIL names the entry and the fix:
-`plasma skills --apply`, or add `~/.local/bin` to PATH (a new shell), or rename a command that already resolves elsewhere. A SKIP when no installed plugin has a `bin/` entry.
+`plasma skills --apply`, or add `~/.local/bin` to PATH (a new shell), or rename a command that already resolves elsewhere. With neither `agy` nor `codex` on, the same is a WARN: Claude Code runs a plugin's commands without
+`~/.local/bin`, so only a person's terminal lacks them. A SKIP when no installed plugin has a `bin/` entry.
 
 ### doctor: long paths
 Windows: a WARN names each repository where a worktree would put a tracked file at 260 characters or more while its `core.longpaths` is not true. Fix: `git config core.longpaths true` in that repository. Always a PASS elsewhere.

@@ -32,10 +32,11 @@ plasma plugin add danitrrga/apex
 
 ```text
 plugins/apex -> ~/.plasma/data/plugins/apex/ebfeae98f30b0b3ec938ea8ef3ac9ab3b56f4153 (danitrrga/apex at ebfeae9)
-relink_skills: plugin cli: SKIP -- NOT RUN, NOT ARMED: neither agy nor codex is on, so no plugin command is made reachable from ~/.local/bin (Claude Code carries a plugin's bin/ itself)
+relink_skills: plugin cli apex: ~/.local/bin/apex linked
+relink_skills: plugin cli: 1 entry of 1 plugin(s) | 1 linked, 0 removed
 ```
 
-Plasma downloads that commit, links `~/.plasma/plugins/apex` to it, and writes the pin to `toolchain.json`. `NOT RUN, NOT ARMED` on the second line means there was nothing to do because neither Codex nor Antigravity is enabled.
+Plasma downloads that commit, links `~/.plasma/plugins/apex` to it, and writes the pin to `toolchain.json`. The last two lines say that `apex` is now in `~/.local/bin`, so your own terminal finds it; Claude Code finds it without that.
 
 Enable Apex in `shop`:
 

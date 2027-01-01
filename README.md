@@ -213,7 +213,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 Then open a new terminal, since the one you ran it in may not find `plasma` yet:
 
 ```powershell
-plasma plugin add danitrrga/apex   # with agy or codex on, it also puts `apex` in ~/.local/bin
+plasma plugin add danitrrga/apex   # it also puts `apex` in ~/.local/bin, for your own terminal
 plasma project add <dir>           # register a project; `plasma new @NAME` then makes a profile for `plasma start @NAME`
 plasma doctor
 ```
@@ -397,7 +397,7 @@ below gets the same plugins and permissions, a new one at its first chat. Start 
 `plasma sync` writes the per-project keys in `~/.claude.json`, each project's `.claude/settings.local.json`,
 the hook rows in `~/.claude/settings.json` (merged, never replaced) and, with Codex on, `~/.codex/` and each
 project's `.codex/config.toml`. `plasma skills` writes what belongs to the user rather than to a project: the
-online skills, the links in `~/.claude/skills` and each installed plugin's `bin/` entries in `~/.local/bin` (a symlink; on Windows a `<name>.cmd` shim holding the plugin's own `.cmd` text, and for Git Bash, which runs no `.cmd` by its bare name, an sh shim `<name>`; `plasma plugin add` and `remove` run this step too), so Antigravity and Codex find a plugin's command the way Claude Code does by itself; it runs only with `agy` or `codex` on (with neither on, `plasma skills --apply` makes nothing and removes what it made), a file there that Plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH. `plasma doctor`'s `plugin cli` row checks the command resolves from PATH. These files are generated and overwritten on
+online skills, the links in `~/.claude/skills` and each installed plugin's `bin/` entries in `~/.local/bin` (a symlink; on Windows a `<name>.cmd` shim holding the plugin's own `.cmd` text, and for Git Bash, which runs no `.cmd` by its bare name, an sh shim `<name>`; `plasma plugin add` and `remove` run this step too), so a terminal, Antigravity and Codex find a plugin's command the way Claude Code does by itself (inside Claude Code both run the same file); a file there that Plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH. `plasma doctor`'s `plugin cli` row checks the command resolves from PATH; with neither `agy` nor `codex` on, a problem there is a WARN. These files are generated and overwritten on
 every run, so edit the project file, not them. The SessionStart hook runs `plasma session-start`, which syncs only
 the project you opened, reports only what changed or failed, and always exits 0: a broken sync never blocks a
 session. A project marked `frozen` gets nothing.
