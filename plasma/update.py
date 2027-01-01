@@ -434,7 +434,7 @@ def say_lacked():
     before = set(json.loads(os.environ[toolchain.LACKED]))
     still = sorted(before & toolchain.absent(toolchain.check()[0])) if before else []
     if still:
-        print("not installed before this update, and still not, so nothing stopped for them: %s" % ", ".join(still))
+        print("not installed before this update, and still not: %s" % ", ".join(still))
 
 
 def step_toolchain():
@@ -908,7 +908,7 @@ def cmd(a):
             return 1
         with lacked() if a.apply and rest else contextlib.nullcontext() as outer:  # before toolchain_part writes the new pins
             code = toolchain_part(a, rest) if rest else 0
-            if outer and not code:  # after a stop, or a name that is none, the line would only mislead
+            if outer:
                 say_lacked()
         return code | plugin_part(scoped, a.apply)
 
