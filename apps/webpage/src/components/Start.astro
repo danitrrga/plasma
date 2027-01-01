@@ -19,7 +19,7 @@ import { links } from '../links';
         <p>It is a script. Read it before you run it.</p>
         <div data-os="linux macos"><Command code={`curl -fsSLO ${links.raw}/install.sh`} /><Command code="sh install.sh" /></div>
         <div data-os="windows" hidden><Command prompt=">" code={`Invoke-WebRequest ${links.raw}/install.ps1 -OutFile install.ps1`} /><Command prompt=">" code="powershell -ExecutionPolicy Bypass -File install.ps1" /></div>
-        <p class="mac" data-os="macos" hidden>On a Mac you first need Python 3.11.4 or newer; Apple’s own is too old. Open a new terminal after the install.</p>
+        <p class="mac" data-os="macos" hidden>On a Mac you first need git and Python 3.11.4 or newer; Apple’s own Python is too old. Open a new terminal after the install.</p>
       </div></li>
       <li><div>
         <h3>Add a project</h3>
