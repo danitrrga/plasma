@@ -31,7 +31,7 @@ def collect(parser):
     for name, sp in subs.choices.items():
         rows = []
         for act in sp._actions:
-            if act.option_strings and act.dest != "help":
+            if act.option_strings and act.dest != "help" and act.help != argparse.SUPPRESS:
                 text = (act.help or "").replace("%(default)s", str(act.default)).replace("%%", "%")
                 for opt in act.option_strings:
                     rows.append((opt, act.nargs != 0, list(act.choices) if act.choices else None, text))
@@ -41,6 +41,12 @@ def collect(parser):
     if not helps:
         raise SystemExit("plasma completion: the parser has no subcommands to complete")
     return helps, flags, positional
+
+
+def verbs(parser):
+    """{command: its second words}, of each command that has commands of its own (`project add`): offered as its first argument."""
+    subs = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    return {n: list(act.choices) for n, sp in subs.choices.items() for act in sp._actions if isinstance(act, argparse._SubParsersAction)}
 
 
 def short(text, width=70):
@@ -98,6 +104,8 @@ def fish(parser):
             out.append(line)
     for name, choices in positional.items():
         out.append("complete -c plasma -f -n '__plasma_sub_is %s' -a %s" % (name, quote(" ".join(choices))))
+    for name, words in verbs(parser).items():
+        out.append("complete -c plasma -f -n '__plasma_sub_is %s; and __plasma_first_argument' -a %s" % (name, quote(" ".join(words))))
     out += ["complete -c plasma -f -n '__plasma_sub_is %s; and not __plasma_at' -a '(__plasma_projects)'" % " ".join(PROJECT_COMMANDS),
             "complete -c plasma -f -n '__plasma_sub_is %s; and __plasma_at' -a '(__plasma_profiles)'" % " ".join(PROFILE_COMMANDS),
             "complete -c plasma -f -n '__plasma_sub_is %s; and __plasma_first_argument' -a '(__plasma_profiles)'" % " ".join(FIRST_PROFILE),
@@ -125,6 +133,7 @@ def bash(parser):
     arms = "".join('            "%s %s") cands=(%s) ;;\n' % (n, opt, " ".join(ch)) for (n, opt), ch in choices.items())
     arms += "".join('            "%s %s") _plasma_lines "" config --names ;;\n' % (n, f) for n, fs in VALUE_FLAGS.items() for f in fs)
     positionals = "".join('                        %s) cands=(%s) ;;\n' % (n, " ".join(ch)) for n, ch in positional.items())
+    positionals += "".join('                        %s) (( COMP_CWORD == 2 )) && cands=(%s) ;;\n' % (n, " ".join(w)) for n, w in verbs(parser).items())
     return fill('''# plasma completion for bash, printed by `plasma completion bash`. Source it from ~/.bashrc (on macOS ~/.bash_profile). Commands and flags come from the parser; names are
 # asked of plasma at every tab (plasma list --names, plasma list @ --names, plasma config --names).
 
@@ -216,6 +225,7 @@ def zsh(parser):
     arms = "".join('        "%s %s") cands=(%s) ;;\n' % (n, opt, " ".join(ch)) for (n, opt), ch in choices.items())
     arms += "".join('        "%s %s") cands=(${(f)"$(plasma config --names 2>/dev/null)"}) ;;\n' % (n, f) for n, fs in VALUE_FLAGS.items() for f in fs)
     positionals = "".join('                    %s) cands=(%s) ;;\n' % (n, " ".join(ch)) for n, ch in positional.items())
+    positionals += "".join('                    %s) (( CURRENT == 3 )) && cands=(%s) ;;\n' % (n, " ".join(w)) for n, w in verbs(parser).items())
     return fill('''# plasma completion for zsh, printed by `plasma completion zsh`. Source it after compinit (from ~/.zshrc). Commands and flags come from the
 # parser; names are asked of plasma at every tab (plasma list --names, plasma list @ --names, plasma config --names).
 
@@ -251,7 +261,7 @@ _plasma() {
         esac
     fi
     compadd -- ${(M)cands:#"${cur}"*}
-    (( $#cands )) || { [[ $sub == (new|commit|lint) ]] && (( $+functions[_files] )) && _files }
+    (( $#cands )) || { [[ $sub == (lint|project) ]] && (( $+functions[_files] )) && _files }
 }
 
 # `claude @NAME`: the profiles of this directory's project after a first argument that starts with @; every other word goes to what
