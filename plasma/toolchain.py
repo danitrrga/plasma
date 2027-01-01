@@ -464,7 +464,7 @@ def row(advice=""):
     files = sum(r.name.startswith("file:") for r in results)
     off = [r.name for r in results if r.level == "SKIP"]
     checked = "%d tool(s), %d pip package(s), %d file(s)%s" % (len(results) - pips - files - len(off), pips, files,
-                                                               ", %d off by their `when`: %s" % (len(off), ", ".join(off)) if off else "")
+                                                               ", %d off by their `when` or `os`: %s" % (len(off), ", ".join(off)) if off else "")
     failing = [r.name for r in results if r.level == "FAIL"]
     lost = [r.name for r in results if r.level == "WARN" and NOT_ON_PATH in r.detail]
     other = ["%s %s" % (r.name, r.detail) for r in results if r.level == "WARN" and r.name not in lost]

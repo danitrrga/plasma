@@ -124,6 +124,10 @@ def windows_case():
         if got != (True, False):
             print("FAIL windows row with a broken tool = %r, want (True, False): %s" % (got, detail))
             sys.exit(1)
+        # A tool its `os` leaves out is not said to be off by a `when` (#640).
+        if "off by their `when` or `os`: linux-only-tool" not in detail:
+            print("FAIL windows row, a tool off by its os: %s" % detail)
+            sys.exit(1)
     finally:
         (lib.sysutil.WINDOWS, lib.sysutil.LINUX, toolchain.MANIFEST, toolchain.mise_state, toolchain.pip_state, toolchain.mise_file,
          toolchain.pip_file, toolchain.install, toolchain.lib.may_write) = saved
@@ -717,7 +721,7 @@ def integration_when_cases(tmp):
          (code, [c for c in open(w.log) if "uninstall" in c or " rm " in c]), (0, []))
     w, code, lines = run(DOC_AB, False, "doctor", only_row="toolchain")
     want("integration when, off: the doctor row names what is off",
-         (code, any(l.startswith("PASS") and "1 off by their `when`: " + name in l for l in lines)), (0, True))
+         (code, any(l.startswith("PASS") and "1 off by their `when` or `os`: " + name in l for l in lines)), (0, True))
 
     # a `when` that names no integration, or both kinds at once, is a manifest error, named
     for bad in ({"integration": "nosuch"}, {"integration": ""}, {"integration": 5},
