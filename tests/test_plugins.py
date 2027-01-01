@@ -1063,8 +1063,7 @@ try:
 
     # 14.3/T5: apex is a repository of its own, installed as a clone with --edit. A project that lists it gets what the engine's own
     # plugins/apex gave at base: its permission rules in settings.local.json, the ignore block and the secret its manifest names. The fixture is
-    # a toy apex (tests/fixtures/toy-apex: the manifest keys and the rules the check names); tests/test_framework_sync.py holds the byte-for-byte
-    # comparison with base's files.
+    # a toy apex (tests/fixtures/toy-apex: the manifest keys and the rules the check names).
     # Seen failing with a clone whose manifest lacks permissions_file:
     #   FAIL a clone without a permissions file: Bash(apex:*) missing from settings.local.json
     def apex_clone(name, drop=()):
@@ -1360,7 +1359,7 @@ try:
         plugins.urllib.request.build_opener = real_opener
     check("a download cut mid-stream is a FetchError naming no key", isinstance(e, getattr(plugins, "FetchError", ())) and KEY not in str(e), repr(e)[:200])
 
-    # #455: `plugin add` makes the plugin's command reachable from ~/.local/bin at once (with agy or codex on), and `plugin remove` takes it
+    # #455: `plugin add` makes the plugin's command reachable from ~/.local/bin at once, and `plugin remove` takes it
     # away, with no `plasma skills --apply` between. Seen failing before: "FAIL plugin add: the plugin's command is in ~/.local/bin -- []".
     settings_before = open(lib.SETTINGS, encoding="utf-8").read()
     write(lib.SETTINGS, json.dumps(dict(json.loads(settings_before), integrations={"agy": True})))

@@ -398,7 +398,7 @@ if REAL_WINDOWS:
     check("windows C2: a dry-run after the entry was renamed in case says nothing would be removed", not any("removed" in l for l in acts(lines)) and not failed, lines)
     lines, failed = sync(True)
     check("windows C2: an apply after the entry was renamed in case keeps the shim", os.path.isfile(os.path.join(BIN, "toyc.cmd")) and not failed, (lines, listing()))
-    # C4: a PATH entry sysutil cannot read (a ':' in its tail) is skipped, and PATH is not read with the gate off
+    # C4: a PATH entry sysutil cannot read (a ':' in its tail) is skipped
     reset()
     plugin("toy", cmds=("toyc",))
     sync(True)
