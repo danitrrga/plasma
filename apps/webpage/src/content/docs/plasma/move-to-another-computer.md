@@ -48,7 +48,7 @@ Keep `-u` so `plasma update` knows which upstream branch to pull from later.
 
 ## Set up the second computer
 
-Install git, Python, and Claude Code, sign in to Claude Code, give git access to your private stack repository, and turn on Developer Mode on Windows.
+Install git, Python, and Claude Code, sign in to Claude Code, give git access to your private stack repository, and turn on Developer Mode on Windows. On macOS, Apple's own Python is too old: install 3.11.4 or newer first, and open a new terminal after the install ([Install on macOS](/docs/install/#install-on-macos)).
 
 Download `install.sh` or `install.ps1` first; see [Install Plasma](/docs/install/). The next command downloads Plasma, clones your stack from the remote, and installs every tool and plugin pinned in `config/toolchain.json`. Pass only a repository you trust:
 

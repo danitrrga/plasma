@@ -18,7 +18,7 @@ export const parts: Part[] = [
   { id: 'output', name: 'Output', line: 'What a program prints. It says so, wraps long lines, and has no copy button.' },
   { id: 'chat', name: 'Line for the agent’s chat', line: 'What one types to the agent, not in a shell. In Markdown: a text block that begins with a slash command.' },
   { id: 'warning', name: 'Warning', line: 'Before a command that destroys something, on the command itself. In Markdown: a bold paragraph, then the block.' },
-  { id: 'systems', name: 'Two systems', line: 'The same command for Linux and Windows. The choice holds for every box and for the next visit.' },
+  { id: 'systems', name: 'Systems', line: 'The same command for Linux, macOS and Windows. The choice holds for every box and for the next visit.' },
   { id: 'steps', name: 'Steps', line: 'A numbered list. With commands inside, each step gets a line and its boxes keep their full width on a phone.' },
   { id: 'table', name: 'Table', line: 'For reading. On a phone a row becomes a small record; only a table that compares its columns scrolls.' },
   { id: 'bar', name: 'Top bar', line: 'The logo leads home. On a small screen the search is its icon, and a button opens the menu.' },

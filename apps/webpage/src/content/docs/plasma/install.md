@@ -145,7 +145,7 @@ Re-running changes nothing once installed and ends with `plasma doctor` on every
 
 ## On a second computer
 
-To clone an existing stack during install, pass its repository address. Because this also installs the tools and libraries pinned in that stack, name only a stack you trust:
+To clone an existing stack during install, pass its repository address. Because this also installs the tools and libraries pinned in that stack, name only a stack you trust. On macOS, first do what [Install on macOS](#install-on-macos) says about git, Python and the new terminal:
 
 ```sh
 sh install.sh --from STACK_REPO

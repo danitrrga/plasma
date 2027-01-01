@@ -1,6 +1,7 @@
+import { ids, visitorSystem } from '../systems';
 import { all } from './dom';
 
-/** The tabs for two systems. A choice holds for every box and for the next visit; the first one comes from the browser. */
+/** The tabs for the systems. A choice holds for every box and for the next visit; the first one comes from the browser. */
 export function systems(boxes: HTMLElement[]) {
   const pick = (system: string) => {
     for (const box of boxes) {
@@ -37,5 +38,5 @@ export function systems(boxes: HTMLElement[]) {
   try {
     kept = localStorage.getItem('system');
   } catch { /* as above */ }
-  if (boxes.length) pick(kept === 'linux' || kept === 'windows' ? kept : navigator.userAgent.includes('Windows') ? 'windows' : 'linux');
+  if (boxes.length) pick(ids.find((id) => id === kept) ?? visitorSystem());
 }

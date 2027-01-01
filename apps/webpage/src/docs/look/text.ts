@@ -1,5 +1,5 @@
 // The text of a page with the parts of the library. Markdown needs nothing extra; these are the rules by which its blocks become boxes:
-// - `sh`, `bash`: a command. `powershell`: the same with PowerShell's sign. One directly after the other: tabs for the two systems.
+// - `sh`, `bash`: a command. `powershell`: the same with PowerShell's sign. One directly after the other: tabs for the systems, where macOS types what Linux types.
 // - `chat`, or `text` whose first line begins with a slash command (`/skills`): a line for the agent's chat.
 // - any other `text`: output, and one box with the command it follows. A tree of files and a question with letters have no name.
 // - every other language: a file. A paragraph that is only one path in code, directly before a block, is its title.
@@ -35,7 +35,7 @@ function boxes(run: string, warning?: string, path?: string) {
     const typed: Typed = { kind, code: block.code, language: block.language, path: title, warning: k ? undefined : warning };
     const next = blocks[k + 1];
     if (kind === 'shell' && next && kindOf(next) === 'powershell') {
-      out.push(systemsBox({ linux: typed, windows: { ...typed, kind: 'powershell', code: next.code, language: next.language } }));
+      out.push(systemsBox({ linux: typed, macos: typed, windows: { ...typed, kind: 'powershell', code: next.code, language: next.language } }));
       k++;
     } else if (kind !== 'file' && next && isPrinted(next)) {
       out.push(typedBox({ ...typed, output: next.code }));

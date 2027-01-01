@@ -4,7 +4,7 @@ Plasma is a command-line program that keeps those settings in one place on your 
 
 By default, Claude Code sees every linked skill in every project. Plasma wrote the choice of one project to `~/code/blog/.claude/settings.local.json`, and the agent sees it at the next start. Per-project hiding works fully in Claude Code; see [Coding agents](/docs/what-plasma-is/).
 
-- **System**: Linux x64 or Windows 11 x64. macOS is not supported yet.
+- **System**: Linux x64, macOS on Apple silicon or Intel, or Windows 11 x64.
 - **Git**: Git for Windows on Windows 11, because Plasma also uses Git Bash.
 - **Python 3.11.4 or newer**: needed to unpack plugins.
 
