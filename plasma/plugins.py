@@ -505,8 +505,14 @@ def _links(plugin):
                     wrong(member, "is no project of that name")
                     continue
                 into, key = dirs, os.path.normcase(os.path.normpath(path))
+                owner = next((n for n, p in projects.items() if not lib.is_bots(p)
+                              and os.path.normcase(os.path.normpath(p.get("project_path") or "")) == key), None)
+                if owner:
+                    wrong(member, "is the folder of a project, so name the project %s" % owner)
+                    continue
                 if os.path.dirname(key) not in bases:
-                    wrong(member, "does not lie directly below a bots file's project_path")
+                    if not unread:  # the refused file may be the bots file, and the folder then lies where it should
+                        wrong(member, "does not lie directly below a bots file's project_path")
                     continue
             if taken.setdefault(key, i) != i:
                 wrong(member, "is in two groups")
@@ -769,7 +775,8 @@ def _write_bot_file(ctx, n, folder, file, doc, owner):
     if not hidden:
         return ["   ! plugin %s -> %s NOT written: it is not known to be ignored%s" % (n, short, gi)]
     owned.claim_ignore_line(ctx.apply, root, entry, gi, True, "shows", owner)
-    return [_put(ctx, n, file, doc, owner)[1]]
+    ok, line = _put(ctx, n, file, doc, owner)
+    return [line + (gi if ok and gi.startswith(" +exclude") else "")]  # a dry run's "already current" alone would hide the line to come
 
 
 def _write_file(ctx, prof, n, name, file):
