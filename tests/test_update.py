@@ -433,7 +433,7 @@ def lockfile_path():
 
 
 def errline(out, label):
-    """Whether an error line (`!`) names `label` (show() puts no space after the longest label of a run: a follow-up)."""
+    """Whether an error line (`!`) names `label`."""
     return any(l.startswith("!") and label in l for l in out.splitlines())
 
 
@@ -493,6 +493,14 @@ def refused_stack_case(tmp):
     finally:
         lib.STACK = keep
     want("a stack git cannot read: (exit, lines)", (code, [l[:9] for l in out.getvalue().splitlines()]), (0, ["! stack: "]))
+
+
+def label_cases():
+    """An error line keeps a space after the longest label of the run (#640). Red before: "! npm:longest-of-allwhy"."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        update.show([update.Row("node", "tools", {}, "error", note="why"), update.Row("npm:longest-of-all", "tools", {}, "error", note="why")])
+    want("error lines of two labels", out.getvalue().splitlines(), ["! node              why", "! npm:longest-of-all why"])
 
 
 def lacking_cases(tmp):
@@ -1201,6 +1209,7 @@ def main():
     cut_off_cases()
     refused_stack_case(tmp)
     cases(tmp)
+    label_cases()
     lacking_cases(tmp)
     plugin_cases(tmp)
     age_cases(tmp)

@@ -390,7 +390,7 @@ def show(rows):
         elif r.status == "skip":
             print("%-*sskipped, %s" % (width, r.label, r.note))
         else:
-            print("! %-*s%s" % (width - 2, r.label, r.note))
+            print("! %-*s %s" % (width - 3, r.label, r.note))  # the space: the longest label fills its column
 
 
 def write_manifest(rows):
