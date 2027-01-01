@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sandbox  # noqa: E402
@@ -115,6 +116,17 @@ def private_tmp_case(tmp):
     spec = importlib.util.spec_from_file_location("tmpscope_case", os.path.join(sandbox.PLASMA, "plasma", "tmpscope.py"))
     tmpscope = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tmpscope)
+    shared = os.path.join(tmp, "shared-tmp")  # in the place of /tmp: the machine's own is never swept by this case
+    tmpscope.SHARED_TMP = shared
+    old, new, other = (os.path.join(shared, n) for n in ("plasma-test-old", "plasma-test-new", "another-old"))
+    for d in (old, new, other):
+        os.makedirs(d)
+    with open(os.path.join(old, "object"), "w", encoding="utf-8") as fh:
+        fh.write("x")
+    os.chmod(os.path.join(old, "object"), 0o444)
+    two_days_ago = time.time() - 2 * 24 * 3600
+    for d in (old, other):
+        os.utime(d, (two_days_ago, two_days_ago))
     repo = os.path.join(tmp, "a-checkout")
     subprocess.run(["git", "init", "-q", repo], check=True, env=tmpscope.clean_env())
     with tmpscope.private_tmp(dict(os.environ, TMPDIR=repo)) as env:
@@ -126,6 +138,10 @@ def private_tmp_case(tmp):
         os.chmod(obj, 0o444)
     want("private_tmp: it made a folder of its own", norm(made) != norm(repo), True)
     want("private_tmp: the folder it made is gone", not os.path.lexists(made), True)
+    want("private_tmp: it made it under the shared temp folder", norm(os.path.dirname(made)), norm(shared))
+    # What a killed run left goes with the next run, and nothing else. Seen failing first: "private_tmp: what is left of the planted
+    # folders = ['another-old', 'plasma-test-new', 'plasma-test-old'], want ['another-old', 'plasma-test-new']".
+    want("private_tmp: what is left of the planted folders", sorted(os.listdir(shared)), ["another-old", "plasma-test-new"])
     if os.path.lexists(made):  # this case's own leftover
         os.chmod(obj, 0o666)
         shutil.rmtree(made)
