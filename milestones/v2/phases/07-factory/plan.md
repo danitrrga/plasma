@@ -208,7 +208,7 @@ All files of the daemon are in `~/.apex-daemon/`, outside every project: `reques
 3. *The proof of the gate can be empty:* the fourth criterion has its smallest numbers.
 4. *Server and other machines:* the second, third and fourth criterion hold the server, a machine without Node and a repository with the old gate.
 5. *A thread may not keep its version:* the driver and the texts come from the version folder. Only `apex base` and `apex scratch` follow the link, and a test holds their words (07.5, task 3).
-6. *Strangers and other agents:* only people with write access are heard, and marked texts of Apex or a bot are passed over (07.4, tasks 1 and 7).
+6. *Strangers and other agents:* only people with write access are heard, and marked texts of Apex or a bot are passed over (07.4, tasks 7 and 13).
 7. *Dropping was not agreed:* the table at the stop. Nothing is dropped before it.
 8. *Two changed decisions:* the first is confirmed before 07.4. For the second, the gate's own code answers (07.4, task 4).
 9. *Extra measures:* confirmed before 07.5. The three acts are counted for each pull request, and weekly numbers never hold the phase open.
@@ -241,11 +241,13 @@ All files of the daemon are in `~/.apex-daemon/`, outside every project: `reques
 | 07.1 | 7 | 3 to 8% | 1 to 2 |
 | 07.2 | 4 | 2 to 4% | half to 1 |
 | 07.3 | 7 | 4 to 11% | 1 to 3 |
-| 07.4 | 8 | 4 to 12% | 1 to 3 |
+| 07.4 | 15 | 4 to 8% (again on 2027-01-01) | 1 to 3 |
 | 07.5 | 8, and the one in Plasma | 4 to 12% | 1 to 2 |
-| Together | 35 | 17 to 47% | 5 to 11, without the time a step waits for the owner |
+| Together | 42 | 17 to 43% | 5 to 11, without the time a step waits for the owner |
 
-**Measured, 07.1** (2026-12-31): seven tasks and 13 corrections took 12 USD of builders and two hours of runs, so less than half a percent of a Claude week, where 3 to 8% was estimated. Not in it: the lead, the planning, the councils and one Claude review. The whole week went from 63 to 66% between the estimate and the reviews, all chats together. So the estimate of the builders was far too high, and most of the cost is in thinking and checking. 07.2 to 07.5 are likely in the lower half of their ranges or under it; 07.3 has the largest tasks and is measured next.
+**Measured, 07.1** (2026-12-31): seven tasks and 13 corrections took 12 USD of builders and two hours of runs, so less than half a percent of a Claude week, where 3 to 8% was estimated. Not in it: the lead, the planning, the councils and one Claude review. The whole week went from 63 to 66% between the estimate and the reviews, all chats together. So the estimate of the builders was far too high, and most of the cost is in thinking and checking. 07.2 to 07.5 are likely in the lower half of their ranges or under it.
+
+**Measured, 07.2 and 07.3** (2027-01-01): 07.2 took 15 USD without the lead. 07.3 took 63 USD: 19 for nine tasks, 16 for its repairs and 27 for the lead, without the seats of the reviews, so 2 to 3% of a Claude week. The repairs cost nearly as much as the building. 07.4 has more tasks and changes what 07.3 built, so 80 to 130 USD is taken, 3 to 5% at the price list, and up to 8% with the reviews and the first real threads.
 
 How sure: that it is between these numbers, fairly; where between, not at all. No run of this size was measured, the share of the week need not follow the price list, and a part that goes back for repairs costs the most (the most expensive small task had eight runs). The table holds the tasks and their reviews only. The councils, the closes, the live scripts and the real threads come on top. The lead adds what was measured after each part. **The lead starts no new wave and no close above 85% of the week or 80% of the 5 hours;** what runs is finished. Subphases 6 to 10 get their estimate at the stop.
 

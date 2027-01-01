@@ -89,3 +89,12 @@ One seat of Gemini 4 Neon on 2026-12-31, while 07.2 was in its checks. Verdict: 
 - **Remarks come back into the loop** as findings to repair. 07.3 gets the entry for it.
 - **The live script** is a task of its own, and running the prompts on real issues is the lead's work.
 - Not taken: the next pull request of a large thread comes later. The owner decided that it opens when the last one is merged. A way to open a pull request in a repository without checks: `apex factory on` refuses such a repository.
+
+## The last check of 07.4
+
+One seat of Gemini 4 Neon and a post-mortem by Claude Opus on 2027-01-01, each alone, against the code of 07.3 as it is built. Both: build it with changes. The lead checked the points in the code, and both named the same four gaps: no place for the lead, a thread that cannot be tried again, files that no task names, tasks that are too large. The findings are in `07.4-issue-to-pull-request/postmortem.md`.
+
+- **Three tasks open what 07.3 built** (T10 the driver, T11 the seat, T12 the loop), in the first wave. Three more come from cutting large ones (T13 to T15).
+- **Left out:** an answer to a worker's question before its wave has ended, and notices in the thread's chat.
+- **Not taken from the seat:** to leave out writing to a thread at work and the next pull request of a large thread, since the owner decided both; to stop the thread when one issue of a group loses its label, since taking it off is the answer already; a dry-run for `apex tags arm`, since the status of the gate says it.
+- **Both looked once more at the changed plan.** One blocker was left, and it is repaired in the plan: a new run on a head that GitHub never checked lets the old run do its last checks first. The smaller points of both are in too: the files of git, the lead's workspace is kept, its chat stays open, an early answer is kept, a build can end after its wave. There was no third round.
