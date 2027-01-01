@@ -244,6 +244,12 @@ def long_paths():
             want(label, r.level, level)
             if level == "WARN":
                 want(label + ": names the repository and the fix", repo in r.detail and "core.longpaths true" in r.detail, True)
+        # Inside a git hook GIT_DIR names another repository: the row still reads each root (#640). Red before: "... = 'SKIP', want 'WARN'".
+        sysutil.WINDOWS, cli.MAX_PATH = True, 20
+        for k in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
+            os.environ.pop(k, None)
+        os.environ["GIT_DIR"] = os.path.join(TOY, "no-such-git-dir")
+        want("long paths with GIT_DIR set", row().level, "WARN")
     finally:
         sysutil.WINDOWS, cli.MAX_PATH, cli.long_path_roots = saved[:3]
         os.environ.clear()

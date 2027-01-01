@@ -1595,7 +1595,7 @@ def long_paths_row():
         return lib.Result("PASS", "long paths", "%s has no %d-character path limit" % (sys.platform, MAX_PATH))
     looked, near = 0, []
     for root in long_path_roots():
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, **lib.GIT_TEXT)
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
         files = [f for f in r.stdout.split("\0") if f] if r.returncode == 0 else []
         if not files:
             continue
@@ -1603,7 +1603,7 @@ def long_paths_row():
         longest = len(os.path.abspath(root)) + WORKTREE_DEPTH + 1 + max(len(f) for f in files)
         if longest < MAX_PATH:
             continue
-        on = subprocess.run(["git", "-C", root, "config", "--bool", "--get", "core.longpaths"], capture_output=True, text=True)
+        on = subprocess.run(["git", "-C", root, "config", "--bool", "--get", "core.longpaths"], capture_output=True, text=True, env=lib.git_env())
         if on.stdout.strip() != "true":
             near.append("%s (%d characters in a worktree)" % (root, longest))
     if not looked:
