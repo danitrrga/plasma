@@ -864,14 +864,16 @@ def memory_folder(checkout):
     return J(BASE, ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(checkout)), "memory")
 
 
-ORCA = J(BASE, *(("AppData", "Roaming") if WIN else ("Library", "Application Support") if sys.platform == "darwin" else (".config",)), "orca")
-CHAT = J(ORCA, "chat-scratch", "0" * 32)
+CHATS = J(BASE, "orca", "chat-scratch")
+CHAT = J(CHATS, "0" * 32)            # what Orca names in ORCA_CHAT_SCRATCH_DIR, this chat's own
+os.environ["ORCA_CHAT_SCRATCH_DIR"] = CHAT
 
 
 def agent_folder_cases():
     """Claude's memory of the project and Orca's chat files, from a linked worktree, with no setting. Red before: "SHOULD
     ALLOW but rc=2 (- ... resolves to ... outside this worktree ...)". Refused beside them: each folder itself, what lies
-    next to it (transcripts, another project's memory, Claude's settings, Orca's other files), and what a link leads to."""
+    next to it (transcripts, another project's memory, Claude's settings, another chat's folder), what a link leads to, and
+    an ORCA_CHAT_SCRATCH_DIR that is not a folder of Orca's chat-scratch."""
     out, toy, why = [], ("--project", "toy"), "outside this worktree"
     memory = memory_folder(MAIN)
     for args in (toy, BARE):
@@ -879,11 +881,13 @@ def agent_folder_cases():
             out.append(("allow", "Write", {"file_path": path, "content": "x"}, WT, None, None, args))
             out.append(("allow", "Bash", {"command": 'echo x > "%s"' % path}, WT, None, None, args))
     for path in (J(memory, "..", "session.jsonl"), J(memory, "..", "..", "other", "memory", "x"), memory_folder(OTHER) + "/x",
-                 memory + "x/y", J(memory, "..", "..", "..", "settings.json"), J(BASE, ".claude.json"), J(ORCA, "settings.json"),
-                 J(ORCA, "chat-scratch-x", "y"), J(memory, "out", "x.ts"), J(CHAT, "..", "..", "x")):
+                 memory + "x/y", J(memory, "..", "..", "..", "settings.json"), J(BASE, ".claude.json"), J(CHATS, "1" * 32, "page.html"),
+                 CHAT + "x/y", J(memory, "out", "x.ts"), J(CHAT, "..", "x")):
         out.append(("block", "Write", {"file_path": path, "content": "x"}, WT, why, None, toy))
-    for folder in (memory, J(ORCA, "chat-scratch")):
+    for folder in (memory, CHATS):
         out.append(("block", "Bash", {"command": 'rm -rf "%s"' % folder}, WT, why, None, toy))
+    for value, path in ((None, J(CHAT, "x")), ("", J(CHAT, "x")), (MAIN, J(MAIN, "x.ts"))):
+        out.append(("block", "Write", {"file_path": path, "content": "x"}, WT, why, {"ORCA_CHAT_SCRATCH_DIR": value}, toy))
     # A memory folder that is itself a link opens nothing of where it leads.
     out.append(("block", "Write", {"file_path": J(memory_folder(LINKED), "x"), "content": "x"}, LINKED_WT, why, None,
                 ("--project", "apexlinked")))

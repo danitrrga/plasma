@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """worktree_guard.py — PreToolUse hook. An agent in a linked worktree writes only inside
-that worktree, to scratch (/tmp, $TMPDIR), to Claude's memory of the project and Orca's chat files,
+that worktree, to scratch (/tmp, $TMPDIR), to Claude's memory of the project and this chat's Orca folder,
 to a folder its project names or, in a project that
 lists the plugin apex, to the main checkout's .apex/, and a worktree it
 creates goes under the main checkout's .claude/worktrees/ (or a folder its project names).
@@ -50,7 +50,7 @@ Changed, each on purpose:
     a single writer.
   * GSD allows any write outside a git repository (~/anything). Here only the worktree,
     scratch, the project's write_roots, the /dev sinks a redirect uses and two folders every agent
-    writes (in_agent_folder: Claude's memory of this project, Orca's chat files) are allowed.
+    writes (in_agent_folder: Claude's memory of this project, this chat's Orca folder) are allowed.
   * GSD reads only Edit, Write and MultiEdit. NotebookEdit (`notebook_path`) and the Bash
     tool's writes are read too: redirects, tee, cp, mv (both ends), ln, rsync, install,
     rm, touch, truncate, mkdir, sed -i, dd of=, a nested `sh -c '...'`, downloads and unpacks
@@ -156,9 +156,6 @@ DEV_SINKS = re.compile(r"^/dev/(?:null|stdout|stderr|tty|fd/\d+)$")
 # The engine (`<ROOT>` in a project file) is where this file lives; the projects are in the stack, ~/stack.
 PLASMA_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 PROJECTS = os.path.join(HOME, "stack", "config", "projects")
-# Orca's own folder, where Electron keeps an app's data.
-ORCA = os.path.join(HOME, *(("AppData", "Roaming") if WINDOWS else ("Library", "Application Support") if sys.platform == "darwin"
-                            else (".config",)), "orca")
 PROJECT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 # The project's worktree_guard keys, and the fields each entry of a list may name besides "why".
 PARAM_KEYS = {"on": None, "write_roots": ("path", "prefix"), "worktree_dirs": ("path", "prefix")}
@@ -332,10 +329,13 @@ def in_documents(real):
 
 def in_agent_folder(real):
     """`real` lies under Claude Code's memory of the project, which a worktree's session keeps under the main checkout's
-    name, or under Orca's chat files: the two folders every agent writes, so no project names them. Not a folder itself
-    (removing it takes what others keep there), and only below its parent as spelled: one that is a link opens nothing."""
-    folders = ((os.path.join(HOME, ".claude", "projects"), re.sub(r"[^A-Za-z0-9]", "-", CFG.root), "memory"),
-               (ORCA, "chat-scratch"))
+    name, or under this chat's folder of Orca's chat files, which Orca names in ORCA_CHAT_SCRATCH_DIR: the two folders
+    every agent writes, so no project names them. Not a folder itself (removing it whole), and only below its parent as
+    spelled: one that is a link opens nothing. A glob inside one is not held, as in a write_root."""
+    folders = [(os.path.join(HOME, ".claude", "projects"), re.sub(r"[^A-Za-z0-9]", "-", CFG.root), "memory")]
+    chat = os.path.normpath(os.environ.get("ORCA_CHAT_SCRATCH_DIR") or ".")
+    if os.path.basename(os.path.dirname(chat)) == "chat-scratch":   # a value of another shape opens nothing
+        folders.append(os.path.split(chat))
     for parent, *below in folders:
         folder = os.path.join(os.path.realpath(parent), *below)
         if inside(real, folder) and not same(real, folder):
@@ -500,7 +500,7 @@ def outside_reason(raw, base, wt, documents=None):
         return ("%s resolves to %s, outside this worktree. In the main checkout's .apex/ only a file or folder under it, spelled "
                 "out and none of git's, is written from a worktree, and no .git is copied or moved there." % (raw, real))
     return ("%s resolves to %s, outside this worktree (%s). An agent in a worktree writes "
-            "only inside it, to /tmp scratch, to Claude's memory of the project, to Orca's chat files or "
+            "only inside it, to /tmp scratch, under Claude's memory of the project or this chat's Orca folder, or "
             "to a folder the project's worktree_guard.write_roots names. If the path came from the main checkout, rebuild it from this worktree's root."
             % (raw, real, root))
 

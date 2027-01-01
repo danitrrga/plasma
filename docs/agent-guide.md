@@ -161,9 +161,10 @@ What plasma denies an agent to write is layered, and the layers do not cover the
   (`plasma config --off option:command_guard` and `plasma uninstall`, with `--apply`: ask the person to run it). It does not run or fully parse a language:
   an interpreter one-liner that builds its path, obfuscation, a script written in one call and run in the next all get past it (`KNOWN_GAPS` in
   `hooks/test_guard_tool_use.py` lists them).
-- **The worktree guard** (`hooks/worktree_guard.py`, on while `worktree_guard` is) keeps an agent in a linked worktree to that worktree, scratch, Claude's memory of the project, Orca's chat files and the folders its
+- **The worktree guard** (`hooks/worktree_guard.py`, on while `worktree_guard` is) keeps an agent in a linked worktree to that worktree, scratch, Claude's memory of the project, this chat's Orca folder and the folders its
   `worktree_guard` names. In a project that lists the plugin apex, in its own file or in the team's shared one, the main checkout's `.apex/` is writable too, with nothing to
-  name: not the folder itself (so `cp a <main>/.apex/` is refused; name the file), nothing called `.git` in it, and nothing a link leads out to. In a shell the path there is
+  name: not the folder itself (so `cp a <main>/.apex/` is refused; name the file), nothing called `.git` in it, and nothing a link leads out to. A session that stands in that
+  `.apex/`, as a git worktree of the project's repository, is judged like one in the main checkout. In a shell the path there is
   spelled out: no variable the command does not set, no `$(...)`, no braces, and a glob only in what `rm` takes, not over dot names or folders.
 - **No agent sees sensitive files**: `hooks/sensitive_files.py` runs before every call of Claude Code (a user-scope hook), Codex and Antigravity, and refuses one that shows an env file, a key, a login or a
   browser profile. Its `NAMES` is the one list. A look whether the file exists, a template, a text that names it and a program that reads its own file run. It stops accidents. When it refuses a call, do not
