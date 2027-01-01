@@ -248,12 +248,6 @@ Type: true or false. Team file: yes.
 
 When `true` (set by `plasma project add` unless `--no-guard` is passed), tells `plasma guard NAME --apply` to protect the default branch on GitHub so changes land via pull request. Apex then keeps its documents on `apex-docs` if `docs_branch` is `true`, or on each phase branch without it.
 
-## `ui_image`
-
-Type: object. Team file: no.
-
-Has no effect: Plasma validates `{"dockerfile": ..., "expect": ...}` with both keys required and copies it into `.claude/apex.json`, though Apex does not read it.
-
 ## `app_run`
 
 Type: object. Team file: no.

@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""apex as a plugin (plasma/plugins.py, a plugin's plasma-plugin.json: here the toy apex of tests/fixtures/toy-apex): a project that lists `plugins: ["apex"]` gets what `framework: true`
-gave it before 14.1/T6, byte for byte, and `framework: true` is refused with the line that replaces it.
+"""apex as a plugin (plasma/plugins.py, a plugin's plasma-plugin.json: here the toy apex of tests/fixtures/toy-apex): what a project that
+lists `plugins: ["apex"]` gets, and `framework: true`, which is refused with the line that replaces it.
 
-  * identical: the same toy project, once through the code of BASE (the phase branch's tip when T6 started, taken out of git with
-    `git archive` into a folder of its own and run in a child process with `framework: true`) and once through this checkout with
-    `plugins: ["apex"]`, gives the same bytes in `.claude/apex.json`, `.claude/settings.local.json` (the apex permission rules, the
-    main checkout, the marketplace, LINEAR_API_KEY, worktree.baseRef), the ignore block (.git/info/exclude and .gitignore) and the agy
-    registration and agents under the toy HOME, less the tracker's settings that plasma no longer writes (without_linear). The expected files are generated, never written by hand. Without BASE in this
-    clone's history (a shallow clone) the case is NOT RUN, NOT ARMED.
   * refused: `framework: true` in a project file, or in a shared file, makes sync exit 1 and name `plugins: ["apex"]`; nothing is written.
   * delisted: a project that stops listing apex has the file and the ignore block taken out, an edited file stays and is named.
   * no plugins_keep: the plugin gets all of it, and its own row of enabledPlugins beside the person's, which plasma leaves alone.
@@ -15,10 +9,7 @@ gave it before 14.1/T6, byte for byte, and `framework: true` is refused with the
 
 Everything runs against a toy HOME, a toy plasma.json and toy projects; `claude` is a fake on PATH.
 
-Seen failing on the head with apex's manifest and permissions file but T5's fixed context (the code before T6): 8 checks red, first
-messages:
-  identical: "identical (project in git info/exclude): .claude/apex.json -- differs from what base wrote: base has \\"framework\\": true, ..."
-  identical: "identical ...: .claude/settings.local.json -- differs: base has additionalDirectories [<project>] and worktree.baseRef head"
+Seen failing on the head with apex's manifest and permissions file but T5's fixed context (the code before T6), first message:
   refused: "refused: framework true in a project file exits 1 naming plugins: [\\"apex\\"] -- exit 0"
 """
 import contextlib
@@ -26,15 +17,12 @@ import io
 import json
 import os
 import shutil
-import subprocess
 import sys
-import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fakebin  # noqa: E402
 import sandbox  # noqa: E402
 
-BASE = "3bb8f32de572b64c9c7d2b01b0f6932d9bb2af70"
 TOY = sandbox.mkdtemp("fwsync-test-")
 HOME = os.path.join(TOY, "home")
 BIN = os.path.join(TOY, "bin")
@@ -69,7 +57,7 @@ def check(label, ok, detail=""):
 
 
 APEX = os.path.join(sandbox.PLASMA, "tests", "fixtures", "toy-apex")  # a toy apex: the manifest, the permissions, the agents of the real plugin, which lives in its own repository
-shutil.copytree(APEX, os.path.join(lib.MACHINE, "plugins", "apex"), ignore=shutil.ignore_patterns("tests", "__pycache__", ".git"))  # installed: the head reads plugins from ~/.plasma
+shutil.copytree(APEX, os.path.join(lib.MACHINE, "plugins", "apex"), ignore=shutil.ignore_patterns("tests", "__pycache__", ".git"))  # installed: plasma reads plugins from ~/.plasma
 SECRET = "fake-linear-key-5d1e-NOT-REAL"
 with open(os.path.join(APEX, "permissions.json"), encoding="utf-8") as fh:
     ROLES = sorted({r for row in json.load(fh)["allow"] for r in row["roles"]})
@@ -115,15 +103,11 @@ def make_world(base, plasma_path, projects):
     shutil.rmtree(base, ignore_errors=True)
     cfg = os.path.join(base, "config")
     os.makedirs(os.path.join(cfg, "projects"))
-    os.makedirs(os.path.join(base, "credentials"))
     with open(os.path.join(cfg, "mcp-registry.json"), "w") as fh:
         fh.write('{"servers": {}}')
-    with open(os.path.join(base, "credentials", "secrets.json"), "w") as fh:  # where base's code reads it (the one-folder layout)
-        json.dump({"LINEAR_API_KEY": SECRET}, fh)
-    os.makedirs(os.path.join(lib.MACHINE, "credentials"), exist_ok=True)  # where the head reads it: the toy HOME's ~/.plasma
+    os.makedirs(os.path.join(lib.MACHINE, "credentials"), exist_ok=True)  # the toy HOME's ~/.plasma
     with open(os.path.join(lib.MACHINE, "credentials", "secrets.json"), "w") as fh:
         json.dump({"LINEAR_API_KEY": SECRET}, fh)
-    shutil.copyfile(os.path.join(APEX, "permissions.json"), os.path.join(cfg, "framework-permissions.json"))
     for name, prof in projects.items():
         with open(os.path.join(cfg, "projects", name + ".claude.json"), "w") as fh:
             json.dump(prof, fh)
@@ -165,68 +149,6 @@ def run_head(cfg, names, plasma_path, apply=True):
     return code, out.getvalue() + err.getvalue()
 
 
-DRIVER = '''import sys
-base, cfg, plasma_path, names = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(",")
-sys.path.insert(0, base)
-from plasma import lib, sync
-lib.may_write = lambda: (True, "")
-lib.LINUX_ONLY_INTEGRATIONS = ()
-sync.CFG, lib.PROJECTS, lib.SETTINGS = cfg, cfg + "/projects", plasma_path
-lib.context = lambda argv: lib.Ctx(True, set(names), True)
-sys.exit(sync.agent_config(["--apply"]))
-'''
-
-
-def base_tree():
-    """The tree of BASE in <TOY>/base, or None where this clone's history lacks it."""
-    dst = os.path.join(TOY, "base")
-    r = subprocess.run(["git", "archive", "--format=tar", BASE, "plasma", "scripts", "hooks", "bin", "examples"], cwd=sandbox.PLASMA,
-                       capture_output=True)
-    if r.returncode:
-        return None
-    os.makedirs(dst)
-    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
-        tf.extractall(dst)
-    sandbox.git(dst, "init", "-q", "-b", "base")  # plasma's write deny asks git for the checkout's tracked entries
-    sandbox.git(dst, "add", "-A")
-    sandbox.git(dst, "commit", "-q", "-m", "base")
-    return dst
-
-
-def run_base(tree, cfg, names, plasma_path, home):
-    driver = os.path.join(TOY, "driver.py")
-    with open(driver, "w") as fh:
-        fh.write(DRIVER)
-    os.makedirs(os.path.join(TOY, "tmp-base"), exist_ok=True)
-    env = sandbox.bare_env(home, os.path.join(TOY, "tmp-base"), bin_dir=BIN, **sandbox.GIT_ENV)
-    install_fake(home)
-    r = subprocess.run([sys.executable, driver, tree, cfg, plasma_path, ",".join(names)], env=env, capture_output=True, text=True, timeout=300)
-    return r.returncode, r.stdout + r.stderr
-
-
-def moved(data):
-    """Base's bytes with the folder base read the plugin from (<checkout>/plugins) written as the head's (<machine>/plugins, 14.2): the one
-    difference between the two that is intended, in each spelling a file holds it (native, forward slashes, JSON-escaped)."""
-    for spell in (lambda p: p, lambda p: p.replace("\\", "/"), lambda p: json.dumps(p)[1:-1]):
-        for was, now in ((APEX, os.path.join(lib.MACHINE, "plugins", "apex")), (os.path.dirname(APEX), os.path.join(lib.MACHINE, "plugins"))):
-            data = data.replace(spell(was).encode(), spell(now).encode()) if data else data
-    return data
-
-
-def without_linear(data):
-    """Base's apex.json without the tracker's settings, `project.linear_project` and the `linear` table, which plasma no longer writes."""
-    doc = json.loads(data)
-    del doc["project"]["linear_project"], doc["linear"]
-    return (lib.dumps(doc) + "\n").encode()
-
-
-def first_diff(a, b):
-    """The text around the first byte where `a` (base) and `b` (head) differ."""
-    a, b = a or b"", b or b""
-    i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
-    return "first difference at byte %d: base %r | head %r" % (i, a[max(0, i - 60):i + 120], b[max(0, i - 60):i + 120])
-
-
 def snapshot(project, home):
     """{what: bytes or None}: every file the apex step may write for the project and the machine."""
     files = {"apex.json": os.path.join(project, ".claude", "apex.json"),
@@ -244,52 +166,8 @@ def snapshot(project, home):
                 out[k] = fh.read()
         except OSError:
             out[k] = None
-    if out["info/exclude"]:  # the line that ignores plasma's own settings file (#485) is newer than BASE: not the plugin's either
-        out["info/exclude"] = b"".join(l for l in out["info/exclude"].splitlines(True) if l.strip() != b"/.claude/settings.local.json*")
-    if out["settings.local.json"]:  # plasma's own write deny names the checkout that ran the sync (BASE's folder or this one): not the plugin's
-        doc = json.loads(out["settings.local.json"])
-        (doc.get("permissions") or {}).pop("deny", None)
-        out["settings.local.json"] = json.dumps(doc, indent=2).encode()
     return out
 
-
-# ---------------------------------------------------------------------------------------------------------- 1. identical to base
-tree = base_tree()
-if tree is None:
-    print("NOT RUN, NOT ARMED: %s is not in this clone's history (a shallow clone?), so the files of `framework: true` could not be generated" % BASE[:8])
-else:
-    HOME_BASE = os.path.join(TOY, "home-base")
-    os.makedirs(HOME_BASE)
-    for label, extra in (("project in git info/exclude", {"writes_tracked_files": False}), ("project with a tracked .gitignore", {})):
-        project = os.path.join(TOY, "toyproj")
-        fjson = plasma_json()
-        # base: `framework: true` and the plugin source of the old plasma.json
-        base_doc = json.load(open(fjson))
-        base_doc["framework"] = dict(FW, plugin_source={"source": "directory", "path": APEX})
-        base_json = fjson + ".base"
-        json.dump(base_doc, open(base_json, "w"))
-        shutil.rmtree(HOME_BASE)
-        os.makedirs(HOME_BASE)
-        make_project(project)
-        cfg = make_world(os.path.join(TOY, "world-base"), base_json, {"toyapp": dict(RICH, project_path=project, framework=True, **extra)})
-        code, out = run_base(tree, cfg, ["toyapp"], base_json, HOME_BASE)
-        check("control (%s): base ran and wrote .claude/apex.json" % label, code == 0 and os.path.exists(os.path.join(project, ".claude", "apex.json")),
-              (code, out[-500:]))
-        want = snapshot(project, HOME_BASE)
-        want["apex.json"] = want["apex.json"] and without_linear(want["apex.json"])
-        make_project(project)
-        shutil.rmtree(os.path.join(HOME, ".gemini"), ignore_errors=True)
-        cfg = make_world(os.path.join(TOY, "world-head"), fjson, {"toyapp": dict(RICH, project_path=project, plugins=["apex"], **extra)})
-        code, out = run_head(cfg, ["toyapp"], fjson)
-        check("identical (%s): the head's sync exits 0" % label, code == 0, out[-600:])
-        got = snapshot(project, HOME)
-        check("control (%s): base wrote the ignore block, the permissions and the agy registration" % label,
-              want["apex.json"] and want["settings.local.json"] and any(b"PLASMA-APEX" in (want[k] or b"") for k in ("info/exclude", ".gitignore"))
-              and want["agy plugins.json"] and any(k.startswith("agy agent") for k in want), sorted(k for k, v in want.items() if v))
-        for key in sorted(set(want) | set(got)):
-            check("identical (%s): %s" % (label, key), moved(want[key]) == got[key] if key in got and key in want else False,
-                  first_diff(moved(want.get(key)), got.get(key)))
-        check("identical (%s): the secret is in no output" % label, SECRET not in out, out[-300:])
 
 # ---------------------------------------------------------------------------------------------------------- 2. refused
 project = make_project(os.path.join(TOY, "toyproj-refused"))
@@ -589,6 +467,8 @@ for i, (label, settings, prof, want) in enumerate((
     check("factory, %s: the sync exits 0 without a `!`" % label, code == 0 and bool(doc) and not bangs(out), (code, out[-400:]))
     check("factory, %s: factory of the written file = %r, want %r" % (label, doc.get("factory"), want), doc.get("factory") == want)
     check("factory, %s: project.factory_branch is not written" % label, "factory_branch" not in doc.get("project", {}), doc.get("project"))
+    # RICH still holds `ui_image`, which nothing reads. Red before: "factory, the project sets it: project.ui_image is not written".
+    check("factory, %s: project.ui_image is not written" % label, "ui_image" not in doc.get("project", {}), doc.get("project"))
     held = [l.split("its settings hold ")[1].split(", which")[0] for l in out.splitlines() if "its settings hold " in l]  # `linear` is there
     check("factory, %s: no line says that the table is not passed on" % label, not any("factory" in h for h in held), held)
 

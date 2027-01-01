@@ -294,9 +294,9 @@ def project_type_cases(tmp):
             ("framework \"true\"", {"framework": "true"}, "framework is not a boolean"),
             ("framework 1", {"framework": 1}, "framework is not a boolean"),
             ("type \"teams\"", {"type": "teams"}, 'type is not "bots"'),
-            # `factory` and `factory_ui_bugs` went: whatever a file still holds there is passed over. Red before: "project_error(a field that
-            # went) = 'factory is not \"off\" or \"trial\"', want None".
-            ("a field that went", {"factory": "auto", "factory_ui_bugs": "yes"}, None),
+            # `factory`, `factory_ui_bugs` and `ui_image` went: whatever a file still holds there is passed over. Red before: "project_error(a
+            # field that went) = 'factory is not \"off\" or \"trial\"', want None", and for `ui_image` "= 'ui_image is not a JSON object', want None".
+            ("a field that went", {"factory": "auto", "factory_ui_bugs": "yes", "ui_image": "x"}, None),
             ("checks a list", {"checks": ["pnpm test", "pnpm lint"]}, None),
             ("checks \"pnpm test\"", {"checks": "pnpm test"}, "checks is not a list of strings"),
             ("checks [5]", {"checks": [5]}, "checks is not a list of strings"),
@@ -318,12 +318,12 @@ def project_type_cases(tmp):
         lib.PROJECT_FIELDS.clear()
         lib.PROJECT_FIELDS.update(saved_fields)
 
-    # A project file, and the file its team shares, which still hold the two fields that went: read with both passed over, no line about
+    # A project file, and the file its team shares, which still hold the fields that went: read with them passed over, no line about
     # them, and every other field a shared file may not set refused as before. Red with the two only taken out of SHARED_FIELDS:
     # "with_shared of a team that holds the old fields = (..., 'the shared file team.json sets factory, which it may not (...)'), want ...".
     team = os.path.join(tmp, "old-fields")
     os.makedirs(team)
-    old = {"factory": "off", "factory_ui_bugs": True}
+    old = {"factory": "off", "factory_ui_bugs": True, "ui_image": {"dockerfile": "app.Dockerfile", "expect": "ok"}}
     with open(os.path.join(team, "team.json"), "w") as f:
         json.dump(dict(old, checks=["make test"]), f)
     prof = {"project": "x", "project_path": team, "shared": "team.json"}

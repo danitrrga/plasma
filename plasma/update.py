@@ -414,6 +414,28 @@ def behind(entries):
     return [(e["name"], e["version"]) for e in entries if older(have.get(toolchain.pip_name(e["name"]), e["version"]), e["version"])], why
 
 
+@contextlib.contextmanager
+def lacked():
+    """toolchain.LACKED names, while an update runs, what is installed in no version before it moves anything, for it and the programs it
+    starts (toolchain.stops). The list of an outer update stays: a pin that came with the stack was not absent before it. Yields whether
+    this one is the outer update, which names them at its end (say_lacked)."""
+    outer = not os.environ.get(toolchain.LACKED)
+    if outer:
+        os.environ[toolchain.LACKED] = json.dumps(sorted(toolchain.absent(toolchain.check()[0])))
+    try:
+        yield outer
+    finally:
+        if outer:
+            del os.environ[toolchain.LACKED]
+
+
+def say_lacked():
+    before = set(json.loads(os.environ[toolchain.LACKED]))
+    still = sorted(before & toolchain.absent(toolchain.check()[0])) if before else []
+    if still:
+        print("not installed before this update, and still not, so nothing stopped for them: %s" % ", ".join(still))
+
+
 def step_toolchain():
     return toolchain.cmd(argparse.Namespace(fix=True))
 
@@ -426,11 +448,12 @@ def step_pips(pips):
     ran = toolchain.install({"tools": [], "pip": pips})
     results, _, where = toolchain.check()
     print(where)
-    code = lib.report(results)
-    stuck = [r for r in results if r.name in ran and r.level != "PASS"]
+    lib.report(results)
+    failed = toolchain.stops(results)
+    stuck = [r for r in results if r.name in ran and (r.name in failed or r.level not in ("PASS", "FAIL"))]
     for r in stuck:
         print("! %s: %s; %s" % (r.name, r.detail, ran[r.name]))
-    return 1 if code or stuck else 0
+    return 1 if failed or stuck else 0
 
 
 def step_skills():
@@ -733,6 +756,7 @@ def go_back(kept, before):
     return 1
 
 
+@lacked()
 def everything():
     """Plain `plasma update`; the exit code. 0: the setup is written and as good as before. 1: a run is open or there was no answer, the engine
     cannot follow, the new version went back, or a tool, a plugin's Node or the setup needs the person."""
@@ -817,6 +841,7 @@ def everything():
     for c in failed:
         if before.get(c):
             print("! `%s` failed before this update too, so the update stays: repair what it printed above, and run it again" % c)
+    say_lacked()
     print("a session that is open gets all of this when you restart it")
     return 0 if tidy and not failed and not stays else 1
 
@@ -869,7 +894,11 @@ def cmd(a):
     def named():
         if scoped and a.apply and runs_open():
             return 1
-        return (toolchain_part(a, rest) if rest else 0) | plugin_part(scoped, a.apply)
+        with lacked() if a.apply and rest else contextlib.nullcontext() as outer:  # before toolchain_part writes the new pins
+            code = toolchain_part(a, rest) if rest else 0
+            if outer and not code:  # after a stop, or a name that is none, the line would only mislead
+                say_lacked()
+        return code | plugin_part(scoped, a.apply)
 
     if not (scoped and a.apply):  # names of entries take no lock: everything() starts this very command while it holds it
         return named()

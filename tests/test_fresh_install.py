@@ -154,6 +154,9 @@ class World:
                                     PLASMA_WRITE_LOG=os.path.join(self.logs, "writes.log"),
                                     GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                                     GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        # ~/.local/bin on PATH, as the installers leave it (a plugin's command goes there), and no `apex` of the machine that runs the test.
+        self.env["PATH"] = os.pathsep.join([d for d in self.env["PATH"].split(os.pathsep) if not shutil.which("apex", path=d)]
+                                           + [os.path.join(self.home, ".local", "bin")])
 
     def plasma(self, *args):
         """(exit code, stdout and stderr) of `bin/plasma args` from the checkout."""

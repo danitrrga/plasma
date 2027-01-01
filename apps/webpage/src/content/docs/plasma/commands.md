@@ -34,7 +34,7 @@ plasma sync shop --apply
 
 ## `plasma skills`
 
-Link skill folders from `~/stack/skills` to your agents and fetch online skills; when Codex or Antigravity is switched on, it also exposes plugin commands in `~/.local/bin` without touching files Plasma did not create. Run it after you add, move, or rename a skill folder, since `plasma sync` does not update links.
+Link skill folders from `~/stack/skills` to your agents and fetch online skills; it also exposes plugin commands in `~/.local/bin` without touching files Plasma did not create. Run it after you add, move, or rename a skill folder, since `plasma sync` does not update links.
 
 ```sh
 plasma skills --apply

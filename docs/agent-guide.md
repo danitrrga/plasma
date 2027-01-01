@@ -79,9 +79,9 @@ Otherwise (merged and pulled, closed, or the branch deleted, or moved with no op
 `plasma sync --apply NAME` brings its skills, instructions, settings file and hooks to that project. An installed plugin's skills are linked in `~/.claude/skills` like any other, so a project
 with neither `skills_keep` nor `plugins_keep` loads them even when it does not list the plugin; a `skills_keep` list is what limits them, and a project with only `plugins_keep` gets the common skills. The settings file is filled from
 `plugin_settings.<plugin>` of `config/plasma.json`; the same field in the project's file changes only the keys it names, for that project alone.
-To set the factory of one project, write the table `plugin_settings.apex.factory` in its project file; the keys of the table are in Apex's own guide, and without it the settings file has no `factory` table. The old fields `factory` and `factory_ui_bugs` are passed over.
+To set the factory of one project, write the table `plugin_settings.apex.factory` in its project file; the keys of the table are in Apex's own guide, and without it the settings file has no `factory` table. The old fields `factory`, `factory_ui_bugs` and `ui_image` are passed over.
 Folders that belong together are said once, in the plugin's table of `config/plasma.json`, as a list of groups:
-`"plugin_settings": {"apex": {"shows": [["shop", "till", "~/bots/helper"]]}}`. A member is a project's name or a folder directly below a bots file's `project_path`.
+`"plugin_settings": {"apex": {"shows": [["shop", "till", "~/bots/helper"]]}}`. A member is a project's name or a folder directly below a bots file's `project_path`; a folder that has a project file of its own is named by that project's name.
 Each project of a group gets `shows` in its settings file, the main checkouts of the group's projects in the order of the list, and each bot's folder of it a file that holds `schema` and `shows` alone.
 A member that is no project and no such folder, a member of two groups and a value of another shape are one `!` line each for the whole run, and the rest of the group is written. A project or a folder that
 is not on this computer is passed over, and a frozen project is shown but not written. A project's own file cannot set `shows`. For a folder that is neither a project's nor a bot's, write its
@@ -292,7 +292,7 @@ that, or run `plasma plugin add OWNER/REPO` with the pin's own repository, which
 named as not asked and stops nothing: see to its open work yourself.
 
 **The new version is broken** when `plasma skills --apply` or `plasma sync --apply --all` fails and did not before, when `plasma doctor` ends without its `SUMMARY:` line, or when a row it printed
-before has more FAILs than before. An old problem does not count. A row that is new, `toolchain`, `pr guard` and `plugin node` are reported with their fix and undo nothing; so is a tool that does not install, which keeps its new pin. An engine whose command guard fails
+before has more FAILs than before. An old problem does not count. A row that is new, `toolchain`, `pr guard` and `plugin node` are reported with their fix and undo nothing; so is a tool that does not install, which keeps its new pin: the update of the tools stops there and says what to run, unless the tool was installed in no version before the update, which is named at the end and stops nothing. An engine whose command guard fails
 its trial does not move, and what had moved goes back. The same happens when the stack stops half way because a program holds one of its files. Going back returns the engine, the plugins and the stack to the old version, and the FAIL lines that caused it are printed. When a held file keeps the engine from going
 back, the command prints what finishes it.
 
@@ -662,7 +662,8 @@ A SKIP when no installed plugin has the key.
 ### doctor: plugin cli
 Each entry of an installed plugin's `bin/` resolves, from a plain process's PATH, to the link or shim `plasma skills` made in `~/.local/bin` (how Antigravity and Codex, and any shell, reach a bare `apex`). On Windows each entry is looked up twice: the `.cmd` shim as
 cmd.exe and PowerShell find it (PATHEXT), and the sh shim as Git Bash finds a bare name (never a `.cmd`). A FAIL names the entry and the fix:
-`plasma skills --apply`, or add `~/.local/bin` to PATH (a new shell), or rename a command that already resolves elsewhere. A SKIP when no installed plugin has a `bin/` entry.
+`plasma skills --apply`, or add `~/.local/bin` to PATH (a new shell), or rename a command that already resolves elsewhere. With neither `agy` nor `codex` on, the same is a WARN: Claude Code runs a plugin's commands without
+`~/.local/bin`, so only a person's terminal lacks them. A SKIP when no installed plugin has a `bin/` entry.
 
 ### doctor: long paths
 Windows: a WARN names each repository where a worktree would put a tracked file at 260 characters or more while its `core.longpaths` is not true. Fix: `git config core.longpaths true` in that repository. Always a PASS elsewhere.

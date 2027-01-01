@@ -313,16 +313,19 @@ def _run(argv, rule, world):
         # Each harness of the registry (plasma/adapters/), in its order. One that stops the project (Claude's, when its inputs
         # fail) ends it there: no later harness writes for it, and its own lines close the section.
         p = adapters.base.Project(ctx, name, pf, prof, sel, registry, secrets, errors)
-        for a in adapters.registry():
-            if lib.is_bots(prof) and a.NAME != "claude":  # a bots file is a setup of Claude Code's alone
-                continue
-            lines = a.sync_project(p) if not a.OPTIONAL or lib.on(a.NAME) else a.off_project(p)
-            for line in lines:
-                print(line)
-            if isinstance(lines, adapters.base.Stopped):
-                break
-        else:
-            print()
+        try:
+            for a in adapters.registry():
+                if lib.is_bots(prof) and a.NAME != "claude":  # a bots file is a setup of Claude Code's alone
+                    continue
+                lines = a.sync_project(p) if not a.OPTIONAL or lib.on(a.NAME) else a.off_project(p)
+                for line in lines:
+                    print(line)
+                if isinstance(lines, adapters.base.Stopped):
+                    break
+            else:
+                print()
+        except Exception as e:  # whatever is wrong in one project's folder must not keep the setup from the next ones and the user scope
+            print("   ! %s: not set up (%s: %s)\n" % (name, type(e).__name__, e))
 
     for a in adapters.active():
         for line in a.finish(ctx):

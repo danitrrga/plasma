@@ -103,6 +103,18 @@ def windows_case():
         if code != 0 or text != toolchain.render_mise([doc["tools"][0], doc["tools"][2]]) or "linux-only-tool" in text:
             print("FAIL windows mise file = (exit, text) = %r, want only the windows pins" % ((code, text),))
             sys.exit(1)
+        # Under `plasma update` (toolchain.LACKED) the doctor's row asks nobody to repair a tool that was absent before and still is: a WARN
+        # without the --fix words. One that was there before is a FAIL. Red before: "windows row under an update = [('FAIL', True), ('FAIL', True)]".
+        toolchain.mise_state = lambda: ({"node": [("1.0.0", True, "")]}, None)  # windows-tool is installed in no version
+        got = []
+        for before in ('["windows-tool"]', "[]"):
+            os.environ["PLASMA_TOOLS_LACKED"] = before
+            r = toolchain.row(" -- plasma toolchain --fix")
+            got.append((r.level, "--fix" in r.detail))
+        del os.environ["PLASMA_TOOLS_LACKED"]
+        if got != [("WARN", False), ("FAIL", True)]:
+            print("FAIL windows row under an update = %r, want [('WARN', False), ('FAIL', True)]" % got)
+            sys.exit(1)
     finally:
         (lib.sysutil.WINDOWS, lib.sysutil.LINUX, toolchain.MANIFEST, toolchain.mise_state, toolchain.pip_state, toolchain.mise_file,
          toolchain.pip_file, toolchain.install, toolchain.lib.may_write) = saved

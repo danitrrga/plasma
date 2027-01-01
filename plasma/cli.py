@@ -1751,13 +1751,11 @@ def absent_projects_row():
 def plugin_cli_row():
     """The `plugin cli` row: each entry of an installed plugin's `bin/` (plasma/plugins.py bin_plan) resolves, from a plain process's PATH, to the
     link or shim `plasma skills` made in ~/.local/bin (on Windows the .cmd one as PATHEXT finds it, and the sh one as Git Bash finds a bare name,
-    which is never a .cmd), which is how Antigravity and Codex reach a bare `apex` (Claude Code adds the plugin's bin/
-    to its own PATH, so with neither agy nor codex on the row is a SKIP). The plugin's own bin/ is left out of the PATH searched, since only
-    Claude Code carries it. PASS says how many entries of how many plugins it looked at; FAIL names each entry with the fix (an entry refused
+    which is never a .cmd), which is how a terminal, Antigravity and Codex reach a bare `apex`. The plugin's own bin/ is left out of the PATH
+    searched, since only Claude Code carries it: with neither agy nor codex on, nothing an agent does fails, so what is wrong is a WARN and no
+    update goes back over it. PASS says how many entries of how many plugins it looked at; FAIL names each entry with the fix (an entry refused
     because its name already resolves elsewhere, or because its .cmd cannot be a shim, with it); SKIP (NOT RUN, NOT ARMED) when no installed
     plugin has a bin/ entry."""
-    if not plugins.bin_wanted():
-        return lib.Result("SKIP", "plugin cli", NOT_ARMED + "neither agy nor codex is on, so no plugin command was looked at (Claude Code carries a plugin's bin/ itself)")
     plan = plugins.bin_plan()
     if not plan["rows"] and not plan["refused"]:
         return lib.Result("SKIP", "plugin cli", NOT_ARMED + "no installed plugin has a bin/ entry that can be made reachable, so no command was looked at" +
@@ -1788,7 +1786,7 @@ def plugin_cli_row():
         else:
             bad.append("%s: not found on PATH although %s is: run `plasma skills --apply`" % (r["name"], lib.short(want)))
     if bad:
-        return lib.Result("FAIL", "plugin cli", "; ".join(bad))
+        return lib.Result("FAIL" if plugins.bin_needed() else "WARN", "plugin cli", "; ".join(bad))
     shells = sum(r["sh"] for r in plan["rows"])
     return lib.Result("PASS", "plugin cli", "looked at %d entr%s of %d plugin(s)%s, each resolves from PATH to %s" % (
         len(plan["rows"]), "y" if len(plan["rows"]) == 1 else "ies", len(plan["plugins"]),

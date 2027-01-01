@@ -2,8 +2,8 @@
 """14.3 C3: a plasma plugin's `bin/` is on PATH for every harness, not only Claude Code (plasma/plugins.py bin_plan and bin_sync, called by
 scripts/sync/relink_skills.py i.e. `plasma skills`; the `plugin cli` row of `plasma doctor`, plasma/cli.py plugin_cli_row).
 
-Claude Code puts an enabled plugin's `bin/` on its own PATH; Antigravity and Codex do not, and apex's skills call a bare `apex`. So
-`plasma skills` makes each entry of each installed plugin's `bin/` reachable from `~/.local/bin`: a symlink on Linux and macOS; on Windows,
+Claude Code puts an enabled plugin's `bin/` on its own PATH; Antigravity, Codex and a person's terminal do not, and apex's skills call a bare
+`apex`. So `plasma skills` makes each entry of each installed plugin's `bin/` reachable from `~/.local/bin`: a symlink on Linux and macOS; on Windows,
 for an entry with a `.cmd` beside it, a `<name>.cmd` shim that calls the plugin's `.cmd` by the path through the plugin folder's link.
 Dry-run until apply. It never overwrites a file it did not write (a symlink into the plugins home, or a shim carrying the marker line), and
 removes only what it wrote, for a plugin that is gone.
@@ -14,8 +14,7 @@ run through cmd.exe, which checks that the arguments and the exit code pass thro
 
 Fix round 3: a link in ~/.local/bin is plasma's only when its own name is the file it names (an alias under another name survives an apply);
 the case-blind `taken` key is tested (real Windows: toyc.cmd renamed Toyc.cmd keeps its shim); the temp file of a shim is created exclusively
-(a link planted at its name is not written through); a PATH entry that sysutil cannot read (a ':' in its tail on Windows) is skipped, and PATH
-is not read at all with the gate off.
+(a link planted at its name is not written through); a PATH entry that sysutil cannot read (a ':' in its tail on Windows) is skipped.
 
 Fix round 2 (a second review): a bin/ entry whose name is not a plain command name, or that is a symlink leaving the plugin's folder, is refused
 and named; the row searches PATH's absolute folders only (never the current folder, which Windows searches first; quoted entries read
@@ -23,8 +22,7 @@ as the folder), so CWD = ~/.local/bin does not fake a PASS and CWD = the plugin'
 reachable still prints what it left out, and the row says so; every plugin folder here is a symlink to its checkout, as ~/.plasma/plugins/apex
 is, so a link or shim naming the real path instead of plugins/<name> is caught.
 
-Fix round 1 (PR review, each seen red first, the lines are in the commit message): the step and the row only run with a non-Claude harness on
-(agy or codex: Claude Code carries a plugin's bin/ on its own PATH); a shim never writes through a link (a symlink at the shim's name
+Fix round 1 (PR review, each seen red first, the lines are in the commit message): a shim never writes through a link (a symlink at the shim's name
 into the plugin's bin/ was written through, so the plugin's own .cmd was overwritten); the shim is one batch layer (the plugin's .cmd
 text with %~dp0 made the plugins-home path), run through a real cmd.exe with ^ & % and quotes in the arguments; the plugin's own bin/ on
 PATH neither counts as the link nor hides a missing one; an entry whose name already resolves elsewhere on PATH is refused, never shadowed;
@@ -400,7 +398,7 @@ if REAL_WINDOWS:
     check("windows C2: a dry-run after the entry was renamed in case says nothing would be removed", not any("removed" in l for l in acts(lines)) and not failed, lines)
     lines, failed = sync(True)
     check("windows C2: an apply after the entry was renamed in case keeps the shim", os.path.isfile(os.path.join(BIN, "toyc.cmd")) and not failed, (lines, listing()))
-    # C4: a PATH entry sysutil cannot read (a ':' in its tail) is skipped, and PATH is not read with the gate off
+    # C4: a PATH entry sysutil cannot read (a ':' in its tail) is skipped
     reset()
     plugin("toy", cmds=("toyc",))
     sync(True)
@@ -411,13 +409,6 @@ if REAL_WINDOWS:
     except ValueError as e:
         r, raised = None, e
     check("windows C4: the row skips a PATH entry with ':' in its tail", raised is None and r.level == "PASS", (raised, r))
-    integrations()
-    try:
-        lines, failed = sync(True)
-        raised = None
-    except ValueError as e:
-        lines, raised = [], e
-    check("windows C4: with the gate off the step does not read PATH", raised is None, raised)
 else:
     NOT_RUN.append("windows C2 and C4 (case-blind names, a ':' in a PATH entry): not Windows")
 
@@ -545,30 +536,27 @@ for shape, windows in (("posix", False), ("windows", True)):
     lines, failed = sync(True, windows=windows)
     check("shadow %s: with the other gone the entry is linked" % shape, listing() == (["fine", "fine.cmd", "toyc", "toyc.cmd"] if windows else ["fine", "toyc"]), (lines, listing()))
 
-# the gate: a non-Claude harness on (agy or codex), else nothing is written and the row is a SKIP
+# Claude Code alone (neither agy nor codex on): the commands are made all the same, since a person types them in a terminal (#645). A problem is
+# then a WARN: Claude Code carries a plugin's bin/ itself, and a new FAIL would send an update back. Seen failing with the gate: "alone posix: the
+# step links -- ([], [... SKIP -- NOT RUN, NOT ARMED: neither agy nor codex is on ...])" and "alone posix: the row PASSes -- ('SKIP', ...)".
 for shape, windows in (("posix", False), ("windows", True)):
     if shape == "posix" and not SYMLINKS:
         continue
-    for on in ({"agy": True}, {"codex": True}):
-        reset()
-        integrations(**on)
-        plugin("toy", entries=("toyc",), cmds=("toyc",) if windows else ())
-        lines, failed = sync(True, windows=windows)
-        check("gate %s: with %s on the step links" % (shape, ", ".join(on)), bool(listing()) and not failed, (lines, listing()))
     reset()
-    integrations(agy=True)
-    plugin("toy", entries=("toyc",), cmds=("toyc",) if windows else ())
-    sync(True, windows=windows)
-    write(os.path.join(BIN, "mine"), "mine\n")
     integrations()  # every integration off
+    plugin("toy", entries=("toyc",), cmds=("toyc",) if windows else ())
     lines, failed = sync(True, windows=windows)
-    check("gate %s control: with none on the step removes its own and leaves the foreign file, and says why" % shape,
-          not failed and listing() == ["mine"], (lines, listing()))
-    shutil.rmtree(BIN)
-    lines, failed = sync(True, windows=windows)
-    check("gate %s control: with none on the step writes nothing (not even ~/.local/bin)" % shape, not os.path.lexists(BIN) and not failed and any("NOT RUN, NOT ARMED" in l for l in lines), (lines, listing()))
+    check("alone %s: the step links" % shape, listing() == (["toyc", "toyc.cmd"] if windows else ["toyc"]) and not failed, (listing(), lines))
+    set_path(BIN)
     r = row(windows=windows)
-    check("gate %s: with none on the row is a SKIP, NOT RUN, NOT ARMED, naming the integrations" % shape, r.level == "SKIP" and "NOT RUN, NOT ARMED" in r.detail and "agy" in r.detail and "codex" in r.detail, (r.level, r.detail))
+    if REAL_WINDOWS == windows:
+        check("alone %s: the row PASSes" % shape, r.level == "PASS", (r.level, r.detail))
+    set_path(os.path.join(TOY, "elsewhere"))
+    r = row(windows=windows)
+    check("alone %s: ~/.local/bin off PATH is a WARN" % shape, r.level == "WARN" and "not on PATH" in r.detail, (r.level, r.detail))
+    integrations(codex=True)
+    r = row(windows=windows)
+    check("alone %s control: with codex on the same is a FAIL" % shape, r.level == "FAIL", (r.level, r.detail))
 
 # G1: an entry whose name is not a plain command name, or that is a symlink leaving the plugin's folder, is refused and named
 for shape, windows in (("posix", False), ("windows", True)):

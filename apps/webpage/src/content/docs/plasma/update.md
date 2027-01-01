@@ -122,7 +122,7 @@ Plasma writes the setup and runs `plasma doctor` both before and after the updat
 the old version is back, and works as before
 ```
 
-A problem that was already there before the update does not trigger a rollback. If `plasma skills` or `plasma sync` failed before and still fails, the last lines name the command that failed; fix what that command reported and run it again. A tool that fails to install does not trigger a rollback; its output line tells you what to do.
+A problem that was already there before the update does not trigger a rollback. If `plasma skills` or `plasma sync` failed before and still fails, the last lines name the command that failed; fix what that command reported and run it again. A tool that fails to install does not trigger a rollback; its output line tells you what to do. A tool that was not installed before the update either, such as one this system cannot install, stops nothing and is named at the end.
 
 ## Go back to an earlier version
 

@@ -22,6 +22,10 @@ The home is a toy (tests/sandbox.py) and `claude` a stand-in that knows two comm
 Seen failing before `shows` was read, and without the taking out:
   FAIL apex.json in bot-a = none, want shows [shop, till]
   FAIL apex.json in bot-a after the group is gone = there, want none
+Seen failing before the three small things of #654:
+  FAIL lines about a bot's folder while the bots file is refused = ['! plugin_settings.apex.shows: ~/bots/bot-a does not lie directly below ...
+  FAIL a group that names the folder of a project: one line that names the project = (0, False), want (1, True)
+  FAIL the dry run's line for the file of a bot that git no longer ignores says it would add the line = [(True, False)], want [(True, True)]
 Seen failing without the bots type:
   FAIL settings files written = ['bots'], want ['bots/bot-a', 'bots/bot-b']
   FAIL settings file of the new folder = missing, want the plugin and the deny rules
@@ -443,6 +447,32 @@ def shows_a_folder():
 
     def held():
         return "none" if load(file) is None else "there"
+    def said(shows, name="bots"):
+        """(the output of a dry run of the project `name` with these groups, the lines of it about `shows`)."""
+        write(stack, dict(json.loads(saved), plugin_settings={"apex": {"shows": shows}}))
+        lib.settings.cache_clear()
+        out = run_sync(name=name)[1]
+        return out, [l.strip() for l in out.splitlines() if "apex.shows" in l]
+
+    # The bots file itself is refused: the sync names that, and says nothing of a folder in a group, which is right.
+    fresh()
+    write(path, bots_file(plugins=["apex"], command_guard=True))
+    want("lines about a bot's folder while the bots file is refused", said([["shop", "~/bots/bot-a"]], name="app")[1], [])
+    write(path, bots_file(plugins=["apex"]))
+    # A folder with a project file of its own is named by its project, and a group that names its path is told so.
+    lines = said([["shop", "~/bots/other"]])[1]
+    want("a group that names the folder of a project: one line that names the project", (len(lines), "name the project other" in "".join(lines)), (1, True))
+    # A dry run says that --apply would still hide the file from git.
+    fresh()
+    synced(True)
+    exclude = os.path.join(bot, ".git", "info", "exclude")
+    write(exclude, "".join(l for l in lib.read_text(exclude).splitlines(True) if "apex.json" not in l))
+    out = said([["shop", "till", "~/bots/bot-a"]])[0]
+    want("the dry run's line for the file of a bot that git no longer ignores says it would add the line",
+         [("already current" in l, "would add /.claude/apex.json" in l) for l in out.splitlines() if "apex.json (" in l], [(True, True)])
+    write(stack, saved)
+    lib.settings.cache_clear()
+
     fresh()
     before = files(bot)
     want("exit code and ! lines with the group", synced(True), (0, []))

@@ -631,7 +631,7 @@ plasma plugin add price-watch --edit ~/code/price-watch
 
 Runs in `plasma doctor`.
 
-When Codex or Antigravity is enabled, checks that plugin commands such as `apex` are exposed in `~/.local/bin` and reachable on `PATH`. Run `plasma skills --apply` to write missing shims, or add `~/.local/bin` to `PATH` and open a new terminal if the line reports it missing from `PATH`.
+Checks that plugin commands such as `apex` are exposed in `~/.local/bin` and reachable on `PATH`. A problem is a `FAIL` when Codex or Antigravity is enabled, and a `WARN` otherwise, since Claude Code finds the commands by itself. Run `plasma skills --apply` to write missing shims, or add `~/.local/bin` to `PATH` and open a new terminal if the line reports it missing from `PATH`.
 
 Example:
 

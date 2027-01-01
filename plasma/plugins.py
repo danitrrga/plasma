@@ -505,8 +505,14 @@ def _links(plugin):
                     wrong(member, "is no project of that name")
                     continue
                 into, key = dirs, os.path.normcase(os.path.normpath(path))
+                owner = next((n for n, p in projects.items() if not lib.is_bots(p)
+                              and os.path.normcase(os.path.normpath(p.get("project_path") or "")) == key), None)
+                if owner:
+                    wrong(member, "is the folder of a project, so name the project %s" % owner)
+                    continue
                 if os.path.dirname(key) not in bases:
-                    wrong(member, "does not lie directly below a bots file's project_path")
+                    if not unread:  # the refused file may be the bots file, and the folder then lies where it should
+                        wrong(member, "does not lie directly below a bots file's project_path")
                     continue
             if taken.setdefault(key, i) != i:
                 wrong(member, "is in two groups")
@@ -553,7 +559,6 @@ def document(prof, plugin, name):
             # Fields the later parts of the framework add to projects: the schema's defaults until a project has them.
             "checks_quick": list(prof.get("checks_quick") or []),
             "default_branch_protected": prof.get("default_branch_protected") is True,
-            "ui_image": copy.deepcopy(prof.get("ui_image")),
         },
         "models": table("models"),
         "limits": table("limits"),
@@ -770,7 +775,8 @@ def _write_bot_file(ctx, n, folder, file, doc, owner):
     if not hidden:
         return ["   ! plugin %s -> %s NOT written: it is not known to be ignored%s" % (n, short, gi)]
     owned.claim_ignore_line(ctx.apply, root, entry, gi, True, "shows", owner)
-    return [_put(ctx, n, file, doc, owner)[1]]
+    ok, line = _put(ctx, n, file, doc, owner)
+    return [line + (gi if ok and gi.startswith(" +exclude") else "")]  # a dry run's "already current" alone would hide the line to come
 
 
 def _write_file(ctx, prof, n, name, file):
@@ -1368,7 +1374,7 @@ BIN_MARK = "plasma plugin cli shim"  # the marker line of a shim plasma wrote; a
 _SHIM_OWNER = re.compile(r"^(?:rem|#) " + BIN_MARK + r": (\S+)", re.M)  # `rem` in a .cmd shim, `#` in the sh one Git Bash runs
 _SELF_REF = re.compile(r"%~?[a-z]*0(?!\d)", re.I)  # %0, %~0, %~f0, %~dpnx0 ...: a batch file naming itself
 _DP0 = re.compile(r"%~dp0", re.I)
-BIN_HARNESSES = ("agy", "codex")  # the harnesses that need it: Claude Code puts an enabled plugin's bin/ on its own PATH
+BIN_HARNESSES = ("agy", "codex")  # these cannot run a plugin's command without ~/.local/bin; Claude Code puts its bin/ on its own PATH
 
 
 def _windows():
@@ -1380,8 +1386,9 @@ def bin_home():
     return os.path.join(lib.HOME, ".local", "bin")
 
 
-def bin_wanted():
-    """Whether a harness that needs the plugin commands on PATH is on (config/plasma.json `integrations`: agy or codex)."""
+def bin_needed():
+    """Whether a harness that needs the plugin commands on PATH is on (config/plasma.json `integrations`: agy or codex). Without one they are made
+    all the same, for a person's terminal, and what is wrong with one is a warning."""
     return any(lib.on(h) for h in BIN_HARNESSES)
 
 
@@ -1514,21 +1521,19 @@ def _bin_entries(name):
 
 
 def bin_plan():
-    """What `plasma skills` would do for the plugins' `bin/` entries: a dict of `active` (a harness that needs them is on: with none, nothing is
-    made and what plasma wrote is removed), `refused` (an entry that cannot be made a shim, and why), `rows` (plugin, name, source, link, text, sh (on Windows, the shim Git Bash runs), state: ok, new, update, foreign or refused, with `why` for
+    """What `plasma skills` would do for the plugins' `bin/` entries: a dict of `refused` (an entry that cannot be made a shim, and why), `rows` (plugin, name, source, link, text, sh (on Windows, the shim Git Bash runs), state: ok, new, update, foreign or refused, with `why` for
     a refused one: a name that already resolves elsewhere on PATH is not shadowed), `stale` ((link, plugin) of what plasma wrote that nothing wants
     now), `notes` (what is left out, and a name two plugins hold: the first plugin by name keeps it) and `plugins` (the installed plugins that
     have a bin/ entry)."""
-    active = bin_wanted()
     rows, notes, refused, having, taken = [], [], [], [], {}
-    path = search_path(False) if active else ""  # PATH is read only when something is to be made
+    path = search_path(False)
     for name in installed():
         entries, left, no = _bin_entries(name)
         notes += left
         refused += no
         if entries or no:
             having.append(name)
-        for cmd, link_name, source, text in entries if active else ():
+        for cmd, link_name, source, text in entries:
             link = os.path.join(bin_home(), link_name)
             sh = _windows() and link_name == cmd  # on Windows the extensionless one is Git Bash's
             key = os.path.normcase(link)
@@ -1565,7 +1570,7 @@ def bin_plan():
         owner = _ours(link)
         if owner is not None and os.path.normcase(link) not in taken:
             stale.append((link, owner))
-    return {"active": active, "refused": refused, "rows": rows, "stale": stale, "notes": notes, "plugins": having}
+    return {"refused": refused, "rows": rows, "stale": stale, "notes": notes, "plugins": having}
 
 
 def _put_shim(link, text):
@@ -1585,17 +1590,13 @@ def _put_shim(link, text):
 def bin_sync(apply):
     """(the lines `plasma skills` prints, whether one step failed) for the plugins' `bin/` entries: each one made reachable from ~/.local/bin
     (a symlink, or on Windows a `.cmd` shim), what plasma wrote that nothing wants now removed, a file it did not write left alone and said, a
-    name that already resolves elsewhere on PATH refused. A dry-run (no `apply`) writes nothing. With neither agy nor codex on, nothing is
-    made and only plasma's own links and shims are removed. Prints nothing when no plugin has a bin/ and plasma wrote nothing there."""
+    name that already resolves elsewhere on PATH refused. A dry-run (no `apply`) writes nothing. Prints nothing when no plugin has a bin/ and plasma wrote nothing there."""
     plan = bin_plan()
-    said = plan["notes"] + plan["refused"] if plan["active"] else []
+    said = plan["notes"] + plan["refused"]
     if not plan["plugins"] and not plan["stale"] and not said:
         return [], False
     say, failed, made, removed = [], False, 0, 0
     would = "" if apply else "would be "
-    if not plan["active"]:
-        say.append("relink_skills: plugin cli: SKIP -- %sneither %s is on, so no plugin command is made reachable from ~/.local/bin (Claude Code carries a plugin's bin/ itself)"
-                   % (lib.NOT_ARMED, " nor ".join(BIN_HARNESSES)))
     for line in said:
         say.append("relink_skills: plugin cli: %s" % line)
     for r in plan["rows"]:
@@ -1628,7 +1629,7 @@ def bin_sync(apply):
         except OSError as e:
             failed = True
             say.append("! relink_skills: plugin cli %s: %s (%s)" % (owner, lib.short(link), e.strerror or e))
-    if plan["active"] and (plan["rows"] or plan["plugins"]) or removed:
+    if plan["rows"] or plan["plugins"] or removed:
         say.append("relink_skills: plugin cli: %d entr%s of %d plugin(s) | %d %slinked, %d %sremoved" % (
             len(plan["rows"]), "y" if len(plan["rows"]) == 1 else "ies", len(plan["plugins"]), made, would, removed, would))
     return say, failed
