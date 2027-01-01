@@ -818,6 +818,32 @@ for i, (label, bad, why) in enumerate((
              "reached" if "claude key: %s" % key(dirs.get("c") or "") in out else "never reached",
              "reached" if "== ~/.claude.json" in out else "never reached"))
 
+# An error nobody turns into a line of its own is one `!` line that names the project; the projects after it and the user scope are written.
+# On Windows a file called .claude where the folder goes raises such an error (on Linux it is read as an unreadable file), so the fault is
+# planted here. Red before: "one project raises: exit 'raised FileExistsError: toy', '!' lines [], the project after it written False".
+reset_home()
+run_ctx = run_ctx._replace(apply=True)
+real_write = sync.skills.write_settings_local
+
+
+def raises_for_bad(ctx, prof, *rest):
+    if prof["project"] == "bad":
+        raise FileExistsError("toy")
+    return real_write(ctx, prof, *rest)
+
+
+sync.skills.write_settings_local = raises_for_bad
+try:
+    code, out, dirs = case("odd-folder", {"bad": {}, "c": {}}, globals_=True)
+finally:
+    sync.skills.write_settings_local = real_write
+bangs = [l for l in out.splitlines() if l.lstrip().startswith("!")]
+written = os.path.isfile(os.path.join(dirs["c"], ".claude", "settings.local.json"))
+user = os.path.isfile(os.path.join(HOME, ".claude", "settings.json"))
+check(code == 1 and bangs == ["   ! bad: not set up (FileExistsError: toy)"] and written and user,
+      "one project raises: exit %r, '!' lines %r, the project after it written %s, the user settings written %s" % (code, bangs, written, user))
+
+
 def attempt(fn, *a):
     try:
         return fn(*a)
