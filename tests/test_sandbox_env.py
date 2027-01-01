@@ -142,6 +142,20 @@ def private_tmp_case(tmp):
     # What a killed run left goes with the next run, and nothing else. Seen failing first: "private_tmp: what is left of the planted
     # folders = ['another-old', 'plasma-test-new', 'plasma-test-old'], want ['another-old', 'plasma-test-new']".
     want("private_tmp: what is left of the planted folders", sorted(os.listdir(shared)), ["another-old", "plasma-test-new"])
+    # Another user's run folder in a shared /tmp stays. Seen failing first: "private_tmp: another user's old folder stays = False, want True".
+    theirs = os.path.join(shared, "plasma-test-theirs")
+    os.makedirs(theirs)
+    os.utime(theirs, (two_days_ago, two_days_ago))
+    real = getattr(os, "getuid", None)
+    os.getuid = lambda: os.stat(shared).st_uid + 1  # as another user
+    try:
+        tmpscope._sweep(shared)
+    finally:
+        if real:
+            os.getuid = real
+        else:
+            del os.getuid
+    want("private_tmp: another user's old folder stays", os.path.isdir(theirs), True)
     if os.path.lexists(made):  # this case's own leftover
         os.chmod(obj, 0o666)
         shutil.rmtree(made)

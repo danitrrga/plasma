@@ -123,8 +123,9 @@ def portable_config():
     want("portable: the row", (r.level, "read 4 file(s)" in r.detail), ("PASS", True))
     # Control: a home path beside a temp path in the same value is still read.
     hits = []
-    cli._absolute_homes("x", [temp + "/x " + POSIX_HOME, temp + "/x;" + POSIX_HOME], hits)
-    want("a home path beside a temp path", len(hits), 2)
+    # Seen red: "a home path beside a temp path = 2, want 5" (`&`, a backtick, `(`).
+    cli._absolute_homes("x", [temp + "/x" + sep + POSIX_HOME for sep in (" ", ";", "&&", "`", "(")], hits)
+    want("a home path beside a temp path", len(hits), 5)
     r = with_root(os.path.join(TOY, "empty-root"), row)
     want("no file to read: a FAIL that says it read 0", (r.level, "read 0 files" in r.detail), ("FAIL", True))
 

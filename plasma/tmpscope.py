@@ -45,12 +45,14 @@ def _remove(path):
 
 
 def _sweep(base):
-    """Remove the run folders in `base` that are over a day old: a run that is killed leaves its own behind, and nothing else removes it."""
+    """Remove this user's run folders in `base` that are over a day old: a run that is killed leaves its own behind, and nothing else removes it.
+    A folder kept with PLASMA_TEST_KEEP goes after a day too."""
     old = time.time() - 24 * 3600
+    uid = getattr(os, "getuid", None)  # a shared /tmp holds other users' folders too; Windows knows no uid
     try:
         with os.scandir(base) as entries:
             left = [e.path for e in entries if e.name.startswith("plasma-test-") and e.is_dir(follow_symlinks=False)
-                    and e.stat(follow_symlinks=False).st_mtime < old]
+                    and e.stat(follow_symlinks=False).st_mtime < old and (not uid or e.stat(follow_symlinks=False).st_uid == uid())]
     except OSError:  # no such folder, or one went away while it was read
         return
     for path in left:
