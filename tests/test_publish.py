@@ -1624,8 +1624,11 @@ def _docs_push(root, word, date):
 # real one does, `git` skips some files by name, knows a rule tied to a file type (a Kubernetes secret in .yaml) and prints an error of its
 # git but exits 0; `stdin` takes a tar mark at byte 257 or a disk image's at 32769 for a binary file, reads nothing and says so. The real `stdin` reads in pieces of 100 kB that
 # end at a blank line, and may cut a token where there is none: this one sees a token only when a blank line follows its own. LOG keeps each
-# call; MODE (a file) makes it fail to run, its git fail, or its `stdin` read nothing.
+# call; MODE (a file) makes it fail to run, its git fail, or its `stdin` read nothing. It reads bytes (LC_ALL=C): a patch holds UTF-16 as it is,
+# and the awk of macOS stops at such a line and prints its bytes. Red there without it: "UnicodeDecodeError: 'utf-8' codec can't decode byte
+# 0xff in position 45: invalid start byte".
 FAKE_GITLEAKS = r"""#!/bin/sh
+export LC_ALL=C
 here=$(dirname "$0")
 echo "$*" >> "$here/LOG"
 [ "$(cat "$here/MODE")" != missing ] || exit 127
