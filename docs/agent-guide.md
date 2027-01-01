@@ -161,7 +161,7 @@ What plasma denies an agent to write is layered, and the layers do not cover the
   (`plasma config --off option:command_guard` and `plasma uninstall`, with `--apply`: ask the person to run it). It does not run or fully parse a language:
   an interpreter one-liner that builds its path, obfuscation, a script written in one call and run in the next all get past it (`KNOWN_GAPS` in
   `hooks/test_guard_tool_use.py` lists them).
-- **The worktree guard** (`hooks/worktree_guard.py`, on while `worktree_guard` is) keeps an agent in a linked worktree to that worktree, scratch and the folders its
+- **The worktree guard** (`hooks/worktree_guard.py`, on while `worktree_guard` is) keeps an agent in a linked worktree to that worktree, scratch, Claude's memory of the project, Orca's chat files and the folders its
   `worktree_guard` names. In a project that lists the plugin apex, in its own file or in the team's shared one, the main checkout's `.apex/` is writable too, with nothing to
   name: not the folder itself (so `cp a <main>/.apex/` is refused; name the file), nothing called `.git` in it, and nothing a link leads out to. In a shell the path there is
   spelled out: no variable the command does not set, no `$(...)`, no braces, and a glob only in what `rm` takes, not over dot names or folders.

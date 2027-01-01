@@ -208,6 +208,11 @@ def build_fixture():
     git("worktree", "add", "-q", "-b", "apex-docs", J(OTHER, ".apex"), cwd=OTHER)
     link_folder(MAIN, J(APEX, "out"))
     link_folder(LINKED, J(LINKED, ".apex"))
+    for checkout in (MAIN, LINKED):
+        os.makedirs(os.path.dirname(memory_folder(checkout)))
+    os.makedirs(memory_folder(MAIN))
+    link_folder(MAIN, J(memory_folder(MAIN), "out"))
+    link_folder(LINKED, memory_folder(LINKED))
     for d, body in ((HALF, b"gitd"), (NOT_UTF8, b"gitdir: \xff\xfe\n"), (BROKEN_ELSEWHERE, b"gitd")):
         os.makedirs(d)
         with open(J(d, ".git"), "wb") as fh:
@@ -854,6 +859,50 @@ def docs_worktree_cases():
     return out
 
 
+def memory_folder(checkout):
+    """Where Claude Code keeps the memory of the project at `checkout`, a worktree's session included."""
+    return J(BASE, ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(checkout)), "memory")
+
+
+ORCA = J(BASE, *(("AppData", "Roaming") if WIN else ("Library", "Application Support") if sys.platform == "darwin" else (".config",)), "orca")
+CHAT = J(ORCA, "chat-scratch", "0" * 32)
+
+
+def agent_folder_cases():
+    """Claude's memory of the project and Orca's chat files, from a linked worktree, with no setting. Red before: "SHOULD
+    ALLOW but rc=2 (- ... resolves to ... outside this worktree ...)". Refused beside them: each folder itself, what lies
+    next to it (transcripts, another project's memory, Claude's settings, Orca's other files), and what a link leads to."""
+    out, toy, why = [], ("--project", "toy"), "outside this worktree"
+    memory = memory_folder(MAIN)
+    for args in (toy, BARE):
+        for path in (J(memory, "MEMORY.md"), J(CHAT, "page.html")):
+            out.append(("allow", "Write", {"file_path": path, "content": "x"}, WT, None, None, args))
+            out.append(("allow", "Bash", {"command": 'echo x > "%s"' % path}, WT, None, None, args))
+    for path in (J(memory, "..", "session.jsonl"), J(memory, "..", "..", "other", "memory", "x"), memory_folder(OTHER) + "/x",
+                 memory + "x/y", J(memory, "..", "..", "..", "settings.json"), J(BASE, ".claude.json"), J(ORCA, "settings.json"),
+                 J(ORCA, "chat-scratch-x", "y"), J(memory, "out", "x.ts"), J(CHAT, "..", "..", "x")):
+        out.append(("block", "Write", {"file_path": path, "content": "x"}, WT, why, None, toy))
+    for folder in (memory, J(ORCA, "chat-scratch")):
+        out.append(("block", "Bash", {"command": 'rm -rf "%s"' % folder}, WT, why, None, toy))
+    # A memory folder that is itself a link opens nothing of where it leads.
+    out.append(("block", "Write", {"file_path": J(memory_folder(LINKED), "x"), "content": "x"}, LINKED_WT, why, None,
+                ("--project", "apexlinked")))
+    return out
+
+
+def sensitive_checks():
+    """The two folders open a write, not a secret: hooks/sensitive_files.py, which this guard does not touch, still refuses
+    to show one that lies there."""
+    fails, hook = [], os.path.join(HERE, "sensitive_files.py")
+    for path in (J(memory_folder(MAIN), ".env"), J(CHAT, "credentials.json")):
+        for tool, ti in (("Read", {"file_path": path}), bash('cat "%s"' % path)):
+            r = subprocess.run([sys.executable, hook], input=json.dumps({"tool_name": tool, "tool_input": ti, "cwd": WT}),
+                               capture_output=True, encoding="utf-8", timeout=20)
+            if r.returncode != 2:
+                fails.append("SHOULD BLOCK (sensitive_files) but rc=%s: %s %s" % (r.returncode, tool, path))
+    return fails
+
+
 def cases():
     """(kind, tool, input, cwd, reason, env, hook arguments) or ("malformed", raw)."""
     out = []
@@ -967,6 +1016,7 @@ def cases():
         out.append(("allow", "Bash", {"command": "git worktree add /opt/wt"}, MAIN, None, None, args))
     out += apex_cases()
     out += docs_worktree_cases()
+    out += agent_folder_cases()
     if WIN:
         out += windows_cases()
     for m in MALFORMED:
@@ -1397,6 +1447,7 @@ def main():
         all_cases = cases()
         with ThreadPoolExecutor(max_workers=8) as pool:
             fails = [f for f in pool.map(check, all_cases) if f]
+        fails += sensitive_checks()
         fails += scaling_checks()
         fails += import_checks()
         with open(TOY_HOOK, encoding="utf-8") as fh:

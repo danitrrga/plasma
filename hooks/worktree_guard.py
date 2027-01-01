@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """worktree_guard.py — PreToolUse hook. An agent in a linked worktree writes only inside
-that worktree, to scratch (/tmp, $TMPDIR), to a folder its project names or, in a project that
+that worktree, to scratch (/tmp, $TMPDIR), to Claude's memory of the project and Orca's chat files,
+to a folder its project names or, in a project that
 lists the plugin apex, to the main checkout's .apex/, and a worktree it
 creates goes under the main checkout's .claude/worktrees/ (or a folder its project names).
 Outside a linked worktree it only keeps the project's new worktrees there. Exit 2 + stderr blocks. The main checkout's own
@@ -48,7 +49,8 @@ Changed, each on purpose:
     in any worktree whose branch was renamed. Here every linked worktree counts: each one has
     a single writer.
   * GSD allows any write outside a git repository (~/anything). Here only the worktree,
-    scratch, the project's write_roots and the /dev sinks a redirect uses are allowed.
+    scratch, the project's write_roots, the /dev sinks a redirect uses and two folders every agent
+    writes (in_agent_folder: Claude's memory of this project, Orca's chat files) are allowed.
   * GSD reads only Edit, Write and MultiEdit. NotebookEdit (`notebook_path`) and the Bash
     tool's writes are read too: redirects, tee, cp, mv (both ends), ln, rsync, install,
     rm, touch, truncate, mkdir, sed -i, dd of=, a nested `sh -c '...'`, downloads and unpacks
@@ -87,8 +89,8 @@ Changed, each on purpose:
     Workspaces nested two folders below a root (such as `<root>/<ws>/<repo>`) fit neither a
     direct-child path entry nor a single-level prefix; supporting them would require an explicit
     depth parameter rather than an unbounded prefix (which would admit nested worktrees).
-  * Folders outside the worktree are writable only when the project's write_roots names
-    them. Claude's memory folder stays blocked.
+  * Other folders outside the worktree are writable only when the project's write_roots names
+    them.
 
 The Bash reading is one scan for quotes, comments, here-strings, heredocs and substitutions
 (read_shell), then a quote-aware segment cut, pipes, prefix words and wrappers with their options
@@ -154,6 +156,9 @@ DEV_SINKS = re.compile(r"^/dev/(?:null|stdout|stderr|tty|fd/\d+)$")
 # The engine (`<ROOT>` in a project file) is where this file lives; the projects are in the stack, ~/stack.
 PLASMA_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 PROJECTS = os.path.join(HOME, "stack", "config", "projects")
+# Orca's own folder, where Electron keeps an app's data.
+ORCA = os.path.join(HOME, *(("AppData", "Roaming") if WINDOWS else ("Library", "Application Support") if sys.platform == "darwin"
+                            else (".config",)), "orca")
 PROJECT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 # The project's worktree_guard keys, and the fields each entry of a list may name besides "why".
 PARAM_KEYS = {"on": None, "write_roots": ("path", "prefix"), "worktree_dirs": ("path", "prefix")}
@@ -325,6 +330,19 @@ def in_documents(real):
     return ".git" not in [n.split(":", 1)[0].rstrip(" .") for n in canon(real)[len(canon(CFG.documents)):].split("/")]
 
 
+def in_agent_folder(real):
+    """`real` lies under Claude Code's memory of the project, which a worktree's session keeps under the main checkout's
+    name, or under Orca's chat files: the two folders every agent writes, so no project names them. Not a folder itself
+    (removing it takes what others keep there), and only below its parent as spelled: one that is a link opens nothing."""
+    folders = ((os.path.join(HOME, ".claude", "projects"), re.sub(r"[^A-Za-z0-9]", "-", CFG.root), "memory"),
+               (ORCA, "chat-scratch"))
+    for parent, *below in folders:
+        folder = os.path.join(os.path.realpath(parent), *below)
+        if inside(real, folder) and not same(real, folder):
+            return True
+    return False
+
+
 def spelled(word, removes):
     """The path says where it lands: nothing the shell still expands, and a glob only in the last name of what
     rm takes (it removes a link and does not go through it), one that no dot name answers to."""
@@ -475,14 +493,15 @@ def outside_reason(raw, base, wt, documents=None):
     if (inside(real, root) or any(inside(real, r) for r in CFG.write_roots)
             or any(in_prefix(real, p) for p in CFG.write_prefixes)
             or any(inside(real, s) for s in scratch_roots())
+            or in_agent_folder(real)
             or (documents is not False and in_documents(real))):
         return None
     if CFG.documents and inside(real, CFG.documents):
         return ("%s resolves to %s, outside this worktree. In the main checkout's .apex/ only a file or folder under it, spelled "
                 "out and none of git's, is written from a worktree, and no .git is copied or moved there." % (raw, real))
     return ("%s resolves to %s, outside this worktree (%s). An agent in a worktree writes "
-            "only inside it, to /tmp scratch or to a folder the project's worktree_guard.write_roots "
-            "names. If the path came from the main checkout, rebuild it from this worktree's root."
+            "only inside it, to /tmp scratch, to Claude's memory of the project, to Orca's chat files or "
+            "to a folder the project's worktree_guard.write_roots names. If the path came from the main checkout, rebuild it from this worktree's root."
             % (raw, real, root))
 
 

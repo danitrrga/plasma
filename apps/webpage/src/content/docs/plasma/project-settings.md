@@ -127,7 +127,7 @@ When `true`, checks each agent command before it runs to block secret reads and 
 
 Type: object or true or false. Team file: no.
 
-When `true`, an agent working in a git worktree is blocked from writing outside that worktree, except to temporary folders and, in a project that lists the Apex plugin, under the main folder's `.apex/`, where Apex keeps the documents all worktrees share. Use this when several agents work on one repository at once, so none of them edits the main folder or another agent's files by mistake. The project must be a git repository.
+When `true`, an agent working in a git worktree is blocked from writing outside that worktree, except to temporary folders, to Claude's memory of the project, to Orca's chat files and, in a project that lists the Apex plugin, under the main folder's `.apex/`, where Apex keeps the documents all worktrees share. Use this when several agents work on one repository at once, so none of them edits the main folder or another agent's files by mistake. The project must be a git repository.
 
 The guard inspects file-tool calls and shell command text without running them. As a result, it does not catch everything: a script that computes its own write destination, or `git -C ~/code/shop reset --hard` targeting the main folder, gets past the guard. It helps prevent mistakes rather than acting as a security boundary.
 
