@@ -2,7 +2,7 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2027-01-01, 05:04: round three of the repairs is in (`e844f55b`, green; a restart of Orca cut its run, and `--resume` took the same builder up again). Round four, the last one, runs.
+**Last renewed:** 2027-01-01, 05:45: all 32 repairs of 07.3 are in (`05ae1b30`), the live test passed again. The last look found three points more; they run (`fix-07.3f.json`, same way as the rounds before). After it 07.3 stops: only the run with a restart of Orca is left, and it needs the owner.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
@@ -12,7 +12,7 @@ Renewed after each finished step. A new chat goes on from here: read this, then 
 The repairs of 07.3 after its review, one round after the other, in the workspace `v2-07-factory` of apex. The files are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only, with both reviews:
 1. `fix-07.3d1.json` (the loop and its steps, ten): done. Its builder ran into the 90 minutes before its report, so the lead read the change and merged it by hand.
 2. `fix-07.3d2.json` (the daemon and its threads, seven): done.
-3. `fix-07.3e3.json` (what the second look found, and the two serious ones about agents, eight): done. 4. `fix-07.3e4.json` (the rest, seven): runs.
+3. `fix-07.3e3.json` (what the second look found, and the two serious ones about agents, eight): done. 4. `fix-07.3e4.json` (the rest, seven): done.
 Each with `apex wave run --part-dir <07.3-daemon-and-build-loop> --branch apex/v2-07-factory --fix FILE --orchestrator ...`. If one was cut: `apex wave list --open` names it, `--resume` goes on. Not while the bot updates Apex on this PC.
 
 After them:
