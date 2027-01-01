@@ -111,8 +111,11 @@ if a[:1] == ["install"] and len(a) > 1 and all("@" in x for x in a[1:]):
         sys.stderr.write("mise ERROR Failed to install tools: %%s\\n" %% " ".join(a[1:]))
         sys.exit(1)
     have = json.load(open(state))
+    cannot = os.environ.get("FAKE_MISE_CANNOT", "").split()  # these never install here; the others do, and the exit code is 1
     for spec in a[1:]:
         name, ver = spec.rsplit("@", 1)
+        if name in cannot:
+            continue
         have.append({"name": name, "version": ver})
         libs = os.path.join(base, "pip-%%s.json" %% ver)
         if name == "python" and os.path.isfile(libs) and not os.environ.get("FAKE_NO_DEFAULTS"):  # mise puts the default packages in
@@ -121,7 +124,7 @@ if a[:1] == ["install"] and len(a) > 1 and all("@" in x for x in a[1:]):
             kept = [h for h in json.load(open(libs)) if h["name"] not in pins]
             json.dump(kept + [{"name": n, "version": v} for n, v in pins.items()], open(libs, "w"))
     json.dump(have, open(state, "w"))
-    sys.exit(0)
+    sys.exit(1 if cannot else 0)
 sys.stderr.write("fake mise: unexpected argv %%r\\n" %% (a,))
 sys.exit(99)
 """
@@ -487,6 +490,48 @@ def refused_stack_case(tmp):
     finally:
         lib.STACK = keep
     want("a stack git cannot read: (exit, lines)", (code, [l[:9] for l in out.getvalue().splitlines()]), (0, ["! stack: "]))
+
+
+def lacking_cases(tmp):
+    """A tool that is installed in no version before the update, and still in none after it, is named at the end and stops nothing; one that
+    was installed and is missing now still stops the update.
+
+    Seen failing on the code without it: "a tool that never installed: (exit, stopped, skills runs, lock written) = (1, True, 0, False),
+    want (0, False, 1, True)"."""
+    def never(name):
+        w = World(tmp, name)
+        with open(w.mise_state) as fh:
+            have = [h for h in json.load(fh) if h["name"] != "node"]
+        with open(w.mise_state, "w") as fh:
+            json.dump(have, fh)
+        return w
+
+    def said_absent(out):
+        return [l for l in out.splitlines() if l.startswith("not installed before this update")]
+
+    w = never("lacking")
+    code, out, seen = w.run("update", *w.entries(), "--apply", FAKE_MISE_CANNOT="node")
+    want("a tool that never installed: (exit, stopped, skills runs, lock written)",
+         (code, "stopped at" in out, len(seen["skills"]), os.path.exists(w.lock_file)), (0, False, 1, True))
+    want("a tool that never installed: named at the end, once", [l.endswith(": node") for l in said_absent(out)], [True])
+    want("a tool that never installed: nothing asks to repair it", "Fix that" in out, False)
+
+    # one that worked before fails beside it: the update stops there
+    w = never("lackingbroke")
+    code, out, seen = w.run("update", *w.entries(), "--apply", FAKE_MISE_CANNOT="node python")
+    want("a tool that worked before is missing now: (exit, stopped at toolchain --fix, skills runs)",
+         (code, "stopped at `plasma toolchain --fix`" in out, len(seen["skills"])), (1, True, 0))
+
+    # an update that started this one has said what was absent before it moved anything (a pin that came with the stack): that list counts
+    w = never("lackingouter")
+    code, out, _ = w.run("update", *w.entries(), "--apply", FAKE_MISE_CANNOT="node", PLASMA_TOOLS_LACKED="[]")
+    want("absent now but not before the outer update: (exit, stopped)", (code, "stopped at `plasma toolchain --fix`" in out), (1, True))
+    want("the list of one run is not left for the next", "PLASMA_TOOLS_LACKED" in os.environ, False)
+
+    # `plasma toolchain --fix` by hand is as it was: a tool that does not install is exit 1
+    w = never("lackinghand")
+    code, out, _ = w.run("toolchain", "--fix", FAKE_MISE_CANNOT="node")
+    want("toolchain --fix by hand with a tool that does not install: exit 1", code, 1)
 
 
 def wheel_cases():
@@ -1145,6 +1190,7 @@ def main():
     cut_off_cases()
     refused_stack_case(tmp)
     cases(tmp)
+    lacking_cases(tmp)
     plugin_cases(tmp)
     age_cases(tmp)
     for msg in failures:

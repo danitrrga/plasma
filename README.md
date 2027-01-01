@@ -273,7 +273,7 @@ writes nothing. A tool, a pip library and an online skill have to be out a day f
 
 - **It goes back by itself.** When the new version is broken, the engine, the plugins and the stack return to the version you had, and the
   command prints the checks that failed and exits 1. A problem you had before the update does not count. A tool that does not install is
-  named with what to run and undoes nothing.
+  named with what to run and undoes nothing; one that was not installed before the update either is only named at the end.
 - **An open run stops it.** Before it touches anything it asks your plugins whether work is running. An open run is named, and so is a plugin
   that does not answer, with what repairs it, and a project whose file cannot be read, with the file to repair. A plugin that
   cannot be asked is named and stops nothing: look for its open work yourself.

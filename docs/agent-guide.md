@@ -292,7 +292,7 @@ that, or run `plasma plugin add OWNER/REPO` with the pin's own repository, which
 named as not asked and stops nothing: see to its open work yourself.
 
 **The new version is broken** when `plasma skills --apply` or `plasma sync --apply --all` fails and did not before, when `plasma doctor` ends without its `SUMMARY:` line, or when a row it printed
-before has more FAILs than before. An old problem does not count. A row that is new, `toolchain`, `pr guard` and `plugin node` are reported with their fix and undo nothing; so is a tool that does not install, which keeps its new pin. An engine whose command guard fails
+before has more FAILs than before. An old problem does not count. A row that is new, `toolchain`, `pr guard` and `plugin node` are reported with their fix and undo nothing; so is a tool that does not install, which keeps its new pin: the update of the tools stops there and says what to run, unless the tool was installed in no version before the update, which is named at the end and stops nothing. An engine whose command guard fails
 its trial does not move, and what had moved goes back. The same happens when the stack stops half way because a program holds one of its files. Going back returns the engine, the plugins and the stack to the old version, and the FAIL lines that caused it are printed. When a held file keeps the engine from going
 back, the command prints what finishes it.
 
