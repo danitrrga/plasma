@@ -2,23 +2,18 @@
 
 Renewed after each finished step. A new chat goes on from here: read this, then `context.md` (Decisions) and `plan.md` (Approach).
 
-**Last renewed:** 2027-01-01, 05:45: all 32 repairs of 07.3 are in (`05ae1b30`), the live test passed again. The last look found three points more; they run (`fix-07.3f.json`, same way as the rounds before). After it 07.3 stops: only the run with a restart of Orca is left, and it needs the owner.
+**Last renewed:** 2027-01-01, 06:12: 07.3 is built, reviewed and repaired (`eef34cba`), and the live script passed on it. Only the run with a restart of Orca is left, and it needs the owner. The planted faults run.
 
 ## Done
 - 07.1: seven tasks and 17 corrections, on `apex/v2-07-factory` of danitrrga/apex at `a6c042f9`, then the master of Apex taken in (`d9db872d`), pushed, green on Windows, Linux and macOS. Reviewed by Claude with ponytail and by Gemini (all 46 files, and the first 13 repairs again): ready to build 07.3 on. Gemini has read all but the last one, which keeps the built patterns; the lead has read that. Draft pull request 140 stays a draft until 07.4.
-- 07.2: four tasks, reviewed by two Opus seats and Gemini, green at `e293a758`, record valid. **Pull request 648 of Plasma waits for the owner's merge**, then `plasma update` on every machine. No fault to repair before the merge; the small ones are Plasma issues 650, 651 and 652.
+- 07.2: four tasks, reviewed by two Opus seats and Gemini, green at `e293a758`, record valid. Pull request 648 of Plasma is merged, at the owner's word, and installed on this PC; every other machine still needs `plasma update`. The small faults left are Plasma issues 650, 651 and 652.
+- 07.3: nine tasks, 7 corrections before the review, then Claude with ponytail and Gemini over the whole difference, and 35 repairs in five rounds after them, each read by the lead. Head `eef34cba` on `apex/v2-07-factory`, pushed, green on Windows, Linux and macOS, in the draft pull request 140. The live script passed on that head on the first try, in 5 minutes: a real pull request, green checks, a record that is accepted, nothing left behind.
+
+## Waiting
+**The owner, for the last proof of 07.3:** they restart Orca once while the live script waits. Outside Orca, in the workspace `v2-07-factory` of apex: `node src/live/hand-plan.ts --restart`. 07.4 gets no code before it.
 
 ## Running
-The repairs of 07.3 after its review, one round after the other, in the workspace `v2-07-factory` of apex. The files are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only, with both reviews:
-1. `fix-07.3d1.json` (the loop and its steps, ten): done. Its builder ran into the 90 minutes before its report, so the lead read the change and merged it by hand.
-2. `fix-07.3d2.json` (the daemon and its threads, seven): done.
-3. `fix-07.3e3.json` (what the second look found, and the two serious ones about agents, eight): done. 4. `fix-07.3e4.json` (the rest, seven): done.
-Each with `apex wave run --part-dir <07.3-daemon-and-build-loop> --branch apex/v2-07-factory --fix FILE --orchestrator ...`. If one was cut: `apex wave list --open` names it, `--resume` goes on. Not while the bot updates Apex on this PC.
-
-After them:
-1. The Claude reviewer looks at the repairs again (its session is still there: `orca orchestration send --to dispatch:ctx_111bdf4b5328`), and the live script runs once more, since the core of the loop changed.
-2. Write to the bot. The planted faults when nobody builds.
-3. Stop. The run with `--restart` needs the owner: they restart Orca once while it waits. Outside Orca: `node src/live/hand-plan.ts --restart`.
+The planted faults, once, in four copies of the commit `d16f2448` (`planted-1` to `planted-4` in the temporary folder, each with its list in `only.txt`): `node src/faults/run.ts --side python --only <list>`. One that was cut goes on with the same command. Then the four `src/faults/baseline.json` become one (the tree's mark must be the same in all) and it is committed on the phase branch.
 
 **Not explained:** the case of a cut merge in `loop.test.ts` was red once on GitHub's Windows machine and green in the next four. It says what the loop answered now.
 
@@ -26,8 +21,8 @@ After them:
 The files named here are in `.git/apex/notes/` of the main checkout of Plasma, on the owner's PC only.
 1. 07.2 is done (above).
 2. The small correction of 07.1 (built patterns are kept) is done.
-3. **The whole run of the planted faults**, in the first gap when no builder of any phase works (nothing needs it before 07.5; take the commit `d16f2448` for it, before the code of 07.3) and the battery is above 30%: in the workspace of apex, `node src/faults/run.ts --side python`, one to two hours, it goes on where it was cut. Commit `src/faults/baseline.json` on the phase branch.
-4. **07.3:** its plan is through the council and the post-mortem (`07.3-daemon-and-build-loop/postmortem.md`: no blocker). `github-answers.json` is on the phase branch. Nothing in it waits for the merge of 07.2. Take the master of Apex in, stage `executing`, then `apex wave run` on its folder, in a terminal of its own: a background command is stopped after two hours (the run itself lived on when that happened to 07.2).
+3. The planted faults (above).
+4. 07.3 is done but for the restart of Orca (above).
 5. **07.4:** its council has agreed. Before its code: 07.3 done, a post-mortem of its plan, the answers of GitHub recorded, the prompts tried by the lead before T8.
 
 ## To file or to repair
@@ -43,4 +38,4 @@ The owner: "manage everything", "just don't ask anything that doesn't strictly n
 - Reviews: one round and one check of the repairs. One more only for a blocker. One Gemini seat for an approach and one at the end, two only for the build loop (07.3).
 - What comes up beside the plan becomes an issue. A resume point after each finished step. Commit after each green step.
 
-**The order:** 07.2 to the end (it then waits for the owner). The whole run of the planted faults. 07.3 on the phase branch, all but what needs the new Plasma installed, after a post-mortem of its changed plan. Then stop: its restart test needs the owner. 07.4 gets its council and a reading of its plan, no code.
+**The order:** 07.2 to the end. The whole run of the planted faults. 07.3 on the phase branch, all but what needs the new Plasma installed, after a post-mortem of its changed plan. Then stop: its restart test needs the owner. 07.4 gets its council and a reading of its plan, no code.
