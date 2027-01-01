@@ -553,7 +553,6 @@ def document(prof, plugin, name):
             # Fields the later parts of the framework add to projects: the schema's defaults until a project has them.
             "checks_quick": list(prof.get("checks_quick") or []),
             "default_branch_protected": prof.get("default_branch_protected") is True,
-            "ui_image": copy.deepcopy(prof.get("ui_image")),
         },
         "models": table("models"),
         "limits": table("limits"),

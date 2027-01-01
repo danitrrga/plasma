@@ -445,10 +445,9 @@ PROJECT_FIELDS = {
     # A path inside the project's checkout (relative, no ..) of a JSON file the team commits: its SHARED_FIELDS are the project's too.
     "shared": str,
     # Fields the apex plugin reads from .claude/apex.json (plasma/plugins.py writes them): `checks_quick` the
-    # build commands `apex wave` runs, `default_branch_protected` where `.apex/` lives, `ui_image` the factory's UI image,
-    # `app_run` how the UI walk starts and stops the app. The shapes of the two objects are in APP_RUN_FIELDS and UI_IMAGE_KEYS,
-    # checked by _object_error.
-    "checks_quick": (list, str), "default_branch_protected": bool, "ui_image": dict, "app_run": dict,
+    # build commands `apex wave` runs, `default_branch_protected` where `.apex/` lives, `app_run` how
+    # the UI walk starts and stops the app. The shape of that object is in APP_RUN_FIELDS, checked by _object_error.
+    "checks_quick": (list, str), "default_branch_protected": bool, "app_run": dict,
     # `wave_ci` turns on apex's CI after every wave (off by default: CI minutes cost money on a private repository).
     "wave_ci": bool,
     # Shell commands (e.g. ["npm ci"]) the framework runs inside each worktree it makes, before any check runs there: a
@@ -487,8 +486,6 @@ SECRET_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # the walk runs in none.
 APP_RUN_FIELDS = (("up", str, True, False), ("run", str, True, True), ("down", str, True, False), ("url", str, True, False),
                 ("login", str, False, False), ("ready", str, False, False), ("ready_timeout_s", float, False, True))
-# The keys of the `ui_image` object field: (key, type, required, may be empty). 00-division.md 3.4.
-UI_IMAGE_KEYS = (("dockerfile", str, True, False), ("expect", str, True, False))
 # The keys of the `memory` object field. `token` is the name of a secret in the form `${NAME}`, never a value (SECRET_REF).
 MEMORY_KEYS = (("backend", str, True, False), ("url", str, True, False), ("bank", str, True, False), ("token", str, False, False))
 SECRET_REF = re.compile(r"^\$\{\w+\}$")  # the form skills.write_settings_local resolves from credentials/secrets.json (mcp.VARRE)
@@ -496,7 +493,7 @@ SECRET_REF = re.compile(r"^\$\{\w+\}$")  # the form skills.write_settings_local 
 # that has a row there, so a field without its row is not checked at all.
 PROJECT_CHOICES = {"type": ("bots",)}
 # Fields that projects still hold and nothing reads any more: passed over without a word, in a project file and in a shared file.
-GONE_FIELDS = ("factory", "factory_ui_bugs")
+GONE_FIELDS = ("factory", "factory_ui_bugs", "ui_image")
 # What a bots file may hold. A list of what is allowed, so that a field added later is refused there until somebody decides.
 BOTS_FIELDS = ("type", "project", "project_path", "plugins", "permissions")
 _TYPE_NAMES = {str: "string", bool: "boolean", list: "list", dict: "JSON object", float: "positive number", int: "positive whole number",
@@ -733,11 +730,10 @@ def project_error(prof):
         return "worktree_setup has an empty command"
     if "check_timeout_s" in prof and (isinstance(prof["check_timeout_s"], bool) or not 0 < prof["check_timeout_s"] <= 7 * 24 * 3600):
         return "check_timeout_s is not a positive whole number of seconds, at most 604800 (7 days)"
-    for field, keys in (("app_run", APP_RUN_FIELDS), ("ui_image", UI_IMAGE_KEYS)):
-        if field in prof:
-            why = _object_error(field, prof[field], keys)
-            if why:
-                return why
+    if "app_run" in prof:
+        why = _object_error("app_run", prof["app_run"], APP_RUN_FIELDS)
+        if why:
+            return why
     if "memory" in prof:
         mem = prof["memory"]
         why = _object_error("memory", mem, MEMORY_KEYS)
@@ -758,11 +754,6 @@ def project_error(prof):
             return "memory.url is not an https:// address (http:// is only for this computer: localhost, 127.0.0.0/8 or ::1)"
         if "token" in mem and not SECRET_REF.match(mem["token"]):
             return "memory.token is not the name of a secret in the form ${NAME}"
-    # The Dockerfile lives in config/factory-images/<project>/ of plasma: a name inside it, never a way out.
-    if "ui_image" in prof:
-        name = prof["ui_image"]["dockerfile"]
-        if os.path.isabs(name) or ".." in name.replace("\\", "/").split("/"):
-            return "ui_image.dockerfile is not a relative name without .."
     # What the hook would refuse makes it refuse every call in a worktree. A boolean needs no look, so the hook is not loaded for it, and
     # with `"on": false` it is not wired (an `on` that is no boolean is one of the things it refuses).
     params = prof.get("worktree_guard")

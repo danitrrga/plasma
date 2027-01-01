@@ -467,6 +467,8 @@ for i, (label, settings, prof, want) in enumerate((
     check("factory, %s: the sync exits 0 without a `!`" % label, code == 0 and bool(doc) and not bangs(out), (code, out[-400:]))
     check("factory, %s: factory of the written file = %r, want %r" % (label, doc.get("factory"), want), doc.get("factory") == want)
     check("factory, %s: project.factory_branch is not written" % label, "factory_branch" not in doc.get("project", {}), doc.get("project"))
+    # RICH still holds `ui_image`, which nothing reads. Red before: "factory, the project sets it: project.ui_image is not written".
+    check("factory, %s: project.ui_image is not written" % label, "ui_image" not in doc.get("project", {}), doc.get("project"))
     held = [l.split("its settings hold ")[1].split(", which")[0] for l in out.splitlines() if "its settings hold " in l]  # `linear` is there
     check("factory, %s: no line says that the table is not passed on" % label, not any("factory" in h for h in held), held)
 
