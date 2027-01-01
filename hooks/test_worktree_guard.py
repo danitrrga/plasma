@@ -100,6 +100,7 @@ ENGINE = J(BASE, "engine")
 TOY = sandbox.stack_of(BASE)
 TOY_HOOK = J(ENGINE, "hooks", "worktree_guard.py")
 APEX = J(MAIN, ".apex")              # apex's documents, in the main checkout
+AWAY = J(BASE, "away", ".apex")      # a linked worktree of that name anywhere else
 LINKED = J(BASE, "linked")          # a repository whose .apex is itself a link to the checkout
 LINKED_WT = J(LINKED, ".claude", "worktrees", "agent-l")
 OTHER_WT = J(OTHER, ".claude", "worktrees", "agent-o")
@@ -190,7 +191,9 @@ def build_fixture():
     if CAN_LINK:
         sysutil.symlink(MAIN, J(WT, "link-to-main"))
     os.makedirs(J(WT, "apps"))
+    git("worktree", "add", "-q", "-b", "apex-docs", APEX)   # as `apex docs branch` sets it up
     os.makedirs(J(APEX, "milestones"))
+    git("worktree", "add", "-q", "-b", "away", AWAY)
     with open(J(MAIN, "team.json"), "w") as fh:
         json.dump({"plugins": ["apex"]}, fh)
     git("init", "-q", LINKED, cwd=BASE)
@@ -202,6 +205,7 @@ def build_fixture():
     for repo, tree in ((OTHER, OTHER_WT), (NESTED, NESTED_WT)):
         git("commit", "-qm", "init", "--allow-empty", cwd=repo)
         git("worktree", "add", "-q", "-b", os.path.basename(tree), tree, cwd=repo)
+    git("worktree", "add", "-q", "-b", "apex-docs", J(OTHER, ".apex"), cwd=OTHER)
     link_folder(MAIN, J(APEX, "out"))
     link_folder(LINKED, J(LINKED, ".apex"))
     for d, body in ((HALF, b"gitd"), (NOT_UTF8, b"gitdir: \xff\xfe\n"), (BROKEN_ELSEWHERE, b"gitd")):
@@ -829,6 +833,27 @@ def expansion_cases():
     return out
 
 
+def docs_worktree_cases():
+    """A session that stands in the documents worktree <main checkout>/.apex is judged like one in the main checkout. Red
+    before: "SHOULD ALLOW but rc=2 (- <main>/x.ts resolves to ... outside this worktree ...)", and the same for a run's report
+    in <main>/.git/apex/. Controls: a worktree called .apex anywhere
+    else, or of another repository, stays held, and so does this one when the project cannot be read."""
+    out, toy = [], ("--project", "toy")
+    for cwd in (APEX, J(APEX, "milestones")):
+        for args in (toy, ("--project", "apexed")):
+            out.append(("allow", "Write", {"file_path": J(APEX, "milestones", "report.md"), "content": "x"}, cwd, None, None, args))
+        out.append(("allow", "Bash", {"command": "echo x > report.md"}, cwd, None, None, toy))
+        out.append(("allow", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, cwd, None, None, toy))
+        # Where apex keeps a run's reports.
+        out.append(("allow", "Write", {"file_path": J(MAIN, ".git", "apex", "runs", "r", "report.json"), "content": "x"}, cwd, None, None, toy))
+    # The main checkout's one rule holds there as it does in the checkout.
+    out.append(("block", "Bash", {"command": "git worktree add /opt/wt"}, APEX, "Worktrees of this project live only", None, toy))
+    for cwd in (AWAY, J(OTHER, ".apex")):
+        out.append(("block", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, cwd, "outside this worktree", None, toy))
+    out.append(("block", "Write", {"file_path": J(APEX, "x"), "content": "x"}, APEX, "refused inside a worktree", None, UNREADABLE[0]))
+    return out
+
+
 def cases():
     """(kind, tool, input, cwd, reason, env, hook arguments) or ("malformed", raw)."""
     out = []
@@ -941,6 +966,7 @@ def cases():
         out.append(("allow", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, MAIN, None, None, args))
         out.append(("allow", "Bash", {"command": "git worktree add /opt/wt"}, MAIN, None, None, args))
     out += apex_cases()
+    out += docs_worktree_cases()
     if WIN:
         out += windows_cases()
     for m in MALFORMED:

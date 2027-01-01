@@ -3,7 +3,8 @@
 that worktree, to scratch (/tmp, $TMPDIR), to a folder its project names or, in a project that
 lists the plugin apex, to the main checkout's .apex/, and a worktree it
 creates goes under the main checkout's .claude/worktrees/ (or a folder its project names).
-Outside a linked worktree it only keeps the project's new worktrees there. Exit 2 + stderr blocks.
+Outside a linked worktree it only keeps the project's new worktrees there. Exit 2 + stderr blocks. The main checkout's own
+.apex/, a worktree that holds the documents, counts as the main checkout.
 
 Run as `python3 <plasma>/hooks/worktree_guard.py --project NAME`, the entry the project's
 `worktree_guard` line wires (plasma/skills.py). Each call reads ~/stack/config/projects/NAME.claude.json (the stack):
@@ -445,6 +446,18 @@ def inside(real, root):
 
 def resolve(p, base):
     return os.path.realpath(os.path.join(native(base), native(tilde(p))))
+
+
+def documents_worktree(argv, top, home):
+    """`top`, a worktree of the repository at `home`, is the project's <main checkout>/.apex, where apex keeps its docs
+    branch. A session that stands there is judged like one in the main checkout. That folder only, of the project's own
+    repository; a project that cannot be read leaves it a worktree."""
+    if not same(top, os.path.join(home, ".apex")):
+        return False
+    try:
+        return same(home, load_config(argv).root)
+    except Exception:
+        return False
 
 
 def outside_reason(raw, base, wt, documents=None):
@@ -1362,6 +1375,8 @@ def main(argv=None):
         return
     wt = (repo[0], repo[1]) if repo and repo[3] else None
     home = wt and main_root(repo[2])
+    if wt and documents_worktree(argv, wt[0], home):
+        wt = None
     # The main checkout, a submodule and a folder in no repository: no containment, only
     # the placement of this repository's worktrees, and a crash there allows.
     if not wt:
