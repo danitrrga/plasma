@@ -521,6 +521,8 @@ def lacking_cases(tmp):
     code, out, seen = w.run("update", *w.entries(), "--apply", FAKE_MISE_CANNOT="node python")
     want("a tool that worked before is missing now: (exit, stopped at toolchain --fix, skills runs)",
          (code, "stopped at `plasma toolchain --fix`" in out, len(seen["skills"])), (1, True, 0))
+    # Red before: "a stopped update says that nothing stopped = ['not installed before this update, ... : node'], want []"
+    want("a stopped update says that nothing stopped", said_absent(out), [])
 
     # an update that started this one has said what was absent before it moved anything (a pin that came with the stack): that list counts
     w = never("lackingouter")

@@ -419,7 +419,7 @@ def lacked():
     """toolchain.LACKED names, while an update runs, what is installed in no version before it moves anything, for it and the programs it
     starts (toolchain.stops). The list of an outer update stays: a pin that came with the stack was not absent before it. Yields whether
     this one is the outer update, which names them at its end (say_lacked)."""
-    outer = os.environ.get(toolchain.LACKED) is None
+    outer = not os.environ.get(toolchain.LACKED)
     if outer:
         os.environ[toolchain.LACKED] = json.dumps(sorted(toolchain.absent(toolchain.check()[0])))
     try:
@@ -896,7 +896,7 @@ def cmd(a):
             return 1
         with lacked() if a.apply and rest else contextlib.nullcontext() as outer:  # before toolchain_part writes the new pins
             code = toolchain_part(a, rest) if rest else 0
-            if outer:
+            if outer and not code:  # after a stop, or a name that is none, the line would only mislead
                 say_lacked()
         return code | plugin_part(scoped, a.apply)
 
