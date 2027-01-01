@@ -827,8 +827,12 @@ looks = (ns("config", names=True), ns("plugin", verb="list", apply=False), ns("p
          ns("update", check=True, md=False, dry_run=False, apply=False, names=[], all=False),
          ns("update", check=False, md=False, dry_run=True, apply=False, names=[], all=False),
          ns("update", check=False, md=False, dry_run=False, apply=False, names=["plasma"], all=False),
+         ns("update", check=False, md=False, dry_run=False, apply=False, names=[], all=False),  # plain, without a terminal (#630)
          ns("skills", apply=False), ns("lock", apply=False), ns("import", apply=False), ns("project", apply=False))
+update.terminal = lambda: False
 check("S7: calls that only look", [saves(a) for a in looks], [False] * len(looks))
+update.terminal = lambda: True
+check("S7: plain update in a terminal saves", saves(looks[-5]), True)
 check("S7: cli does not import the module by itself", subprocess.run(
     [sys.executable, "-c", "import sys; sys.path.insert(0, %r); from plasma import cli; print('plasma.stacksave' in sys.modules)" % sandbox.PLASMA],
     capture_output=True, text=True).stdout.strip(), "False")

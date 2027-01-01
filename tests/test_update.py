@@ -352,6 +352,7 @@ class World:
         """(exit code, output, {"fetched": urls, "skills": [what a `plasma skills --apply` saw]}) of cli.main(argv) in this process, in this world."""
         e = dict(self.env, **env)
         saved = {k: os.environ.get(k) for k in e}
+        real_terminal = update.terminal
         keep = (lib.ROOT, lib.HOME, lib.STACK, lib.SETTINGS, lib.may_write, toolchain.MANIFEST, update.fetch, cli.cmd_skills, urllib.request.urlopen,
                 lib.MACHINE, sysutil.LINUX, sysutil.WINDOWS, plugins._get, sysutil.lock, lib.PROJECTS, sysutil.which)
         pages = web() if web_pages is None else web_pages
@@ -405,6 +406,7 @@ class World:
             for p in (toolchain.mise_file(), toolchain.pip_file(), toolchain.MANIFEST, lockfile_path()):
                 if not os.path.realpath(p).startswith(os.path.realpath(self.base) + os.sep):
                     raise SystemExit("test world escapes: %s is outside %s" % (p, self.base))
+            update.terminal = lambda: True  # a person's terminal; without one the plain command only looks (tests/test_update_move.py)
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                 try:
                     code = cli.main(list(argv))
@@ -421,6 +423,7 @@ class World:
             (lib.ROOT, lib.HOME, lib.STACK, lib.SETTINGS, lib.may_write, toolchain.MANIFEST, update.fetch, cli.cmd_skills, urllib.request.urlopen,
              lib.MACHINE, sysutil.LINUX, sysutil.WINDOWS, plugins._get, sysutil.lock, lib.PROJECTS, sysutil.which) = keep
             lib.settings.cache_clear()
+            update.terminal = real_terminal
         return code, out.getvalue(), seen
 
 
@@ -1024,7 +1027,7 @@ def plugin_cases(tmp):
     code, out, _ = w.run("update", "apex", "--apply")
     want("update apex --apply: stack HEAD moved", git(w.root, "rev-parse", "HEAD") != head, False)
     want("update apex --apply, a stack behind its origin: (exit, pin, git in the stack, says what writes the setup)",
-         (code, pin_version(w), [l for l in w.calls() if l.startswith("git -C")], "`plasma update` writes the setup" in out), (0, PIN_NEW, [], True))
+         (code, pin_version(w), [l for l in w.calls() if l.startswith("git -C")], "`plasma update --apply` writes the setup" in out), (0, PIN_NEW, [], True))
 
 
 def said(out, label):

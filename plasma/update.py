@@ -15,8 +15,9 @@ its row says until when. For a tool mise says what is old enough (MISE_MINIMUM_R
 a library waits by its upload time and an archive by the time of its commit, and neither takes an older one meanwhile. The engine
 and the plugins do not wait.
 
-Plain `plasma update` (`--apply` and `--all --apply` say the same) moves everything, writes the setup and checks it, and goes back when the new
-version is worse (`everything`). NAME alone, `--all` alone and `--dry-run` look, print one line per entry and write nothing. `NAME --apply` moves that
+Plain `plasma update` in a terminal (`--apply` and `--all --apply` say the same, terminal or not) moves everything, writes the setup and checks
+it, and goes back when the new version is worse (`everything`). NAME alone, `--all` alone, `--dry-run` and the plain command without a terminal
+look, print one line per entry and write nothing. `NAME --apply` moves that
 entry, plugin (`plasma plugin update NAME` is the same) or `plasma`, the engine, and writes no setup. For entries it writes config/toolchain.json and then
 runs what makes the machine match it, stopping at the first step that fails and saying what to run from there:
 `plasma toolchain --fix`, the install of each changed pip library and of each that is older than its pin (--fix never upgrades one that is
@@ -846,6 +847,17 @@ def everything():
     return 0 if tidy and not failed and not stays else 1
 
 
+def terminal():
+    """Whether a person is at this command: an agent's shell or a script has no terminal."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def looks(a):
+    """Whether this `plasma update` only shows and writes nothing. The plain command without a terminal does too, so that asking for a
+    version never installs one."""
+    return bool(a.check or a.md or a.dry_run or not a.apply and (a.names or a.all or not terminal()))
+
+
 def alone(work):
     """work(), unless another update is running. Not lib.lock: the programs an update starts take that one."""
     with contextlib.ExitStack() as held:
@@ -877,7 +889,7 @@ def cmd(a):
         print("! plasma update: %s" % ("--dry-run and --apply: give one or the other" if a.dry_run and a.apply else
                                        "NAME... and --all together: give one or the other"))
         return 1
-    look = a.dry_run or not a.apply and (names or a.all)
+    look = looks(a)
     ok, refusal = (True, "") if look else lib.may_write()
     if not ok:
         print(refusal)
@@ -886,7 +898,7 @@ def cmd(a):
         return alone(everything)
     if not names:
         code = stack_step(False, stack_found(False)) | toolchain_part(a, []) | plugin_part(plugin_names() + [ENGINE], False)
-        print("nothing written; `plasma update` does all of it")
+        print("nothing written; `plasma update --apply` does all of it")
         return code
     scoped = [n for n in names if n == ENGINE or n in plugin_names()]
     rest = [n for n in names if n not in scoped]
@@ -903,7 +915,7 @@ def cmd(a):
     if not (scoped and a.apply):  # names of entries take no lock: everything() starts this very command while it holds it
         return named()
     code = alone(named)
-    print("`plasma update` writes the setup and checks it")
+    print("`plasma update --apply` writes the setup and checks it")
     return code
 
 

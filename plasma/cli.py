@@ -20,7 +20,7 @@
   plasma run @NAME "PROMPT"  one headless session with profile NAME; its final answer on stdout (plasma/run.py)
   plasma shim [--shell S] print a shell function `claude`, so that `claude @NAME` runs `plasma start @NAME` (--check @NAME: the probe; plasma/shim.py)
   plasma lock [--apply]   config/plasma.lock.json: the plugin, outside-skill and MCP package versions this machine runs
-  plasma update [--dry-run]  the engine, the plugins, the stack ~/stack and the tools to their newest version, the setup written and checked;
+  plasma update [--dry-run | --apply]  the engine, the plugins, the stack ~/stack and the tools to their newest version, the setup written and checked;
                          a new version that is broken goes back. --dry-run shows what would move
   plasma update NAME... [--apply]  one entry of config/toolchain.json, one plugin or `plasma`, the engine (a dry-run without --apply)
   plasma update --check [--md]  the lock and the mise pins of config/toolchain.json as they are now, for release notes (asks no one)
@@ -2938,8 +2938,8 @@ def saves_stack(a):
         return not a.names
     if a.cmd == "plugin":
         return a.verb in ("add", "remove") or a.verb == "update" and a.apply
-    if a.cmd == "update":  # plain `update` moves without --apply; with a NAME or --all it only looks
-        return not (a.check or a.md or a.dry_run or (a.names or a.all) and not a.apply)
+    if a.cmd == "update":  # plain `update` in a terminal moves without --apply
+        return not update.looks(a)
     if a.cmd in ("skills", "lock", "import", "project"):
         return a.apply
     return a.cmd in WRITERS  # `new` asks in a terminal and then writes without --apply, `init` has none
@@ -3126,7 +3126,7 @@ def build_parser():
     t.add_argument("names", nargs="*", metavar="NAME", help="only this: a tool or pip:NAME of config/toolchain.json, a plugin, or plasma, the engine "
                    "(a dry-run unless --apply)")
     t.add_argument("--dry-run", action="store_true", help="show what would move and write nothing")
-    t.add_argument("--apply", action="store_true", help="with NAME, move it; plain `plasma update` needs no --apply")
+    t.add_argument("--apply", action="store_true", help="with NAME, move it; plain `plasma update` needs it only without a terminal (an agent, a script)")
     t.add_argument("--all", action="store_true", help="alone, the same as --dry-run; with --apply, the same as plain `plasma update`")
     t.add_argument("--check", action="store_true", help="print the toolchain pins and the lock as they are, for release notes: asks upstream "
                    "nothing and writes nothing (--dry-run asks upstream what would move)")
