@@ -511,6 +511,11 @@ def find_program(name, path=None):
     return None
 
 
+def wsl():
+    """Whether this is a Linux inside Windows' WSL, whose PATH also holds folders of the Windows side."""
+    return LINUX and "microsoft" in os.uname().release.lower()
+
+
 def which(name, path=None, sh=False):
     """The first file `name` names in the absolute folders of `path` (PATH when None), or None: PATHEXT on Windows, the execute bit elsewhere;
     with `sh` on Windows, as Git Bash looks a bare name up (the name itself, or with .exe: never a .cmd). Only those folders: shutil.which

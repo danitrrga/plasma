@@ -536,6 +536,21 @@ for shape, windows in (("posix", False), ("windows", True)):
     lines, failed = sync(True, windows=windows)
     check("shadow %s: with the other gone the entry is linked" % shape, listing() == (["fine", "fine.cmd", "toyc", "toyc.cmd"] if windows else ["fine", "toyc"]), (lines, listing()))
 
+# Inside WSL the PATH also holds the Windows side's folders under /mnt/<drive>: what they hold does not count as "already resolves" (#658).
+# Red before: "inside WSL a Windows folder is not searched -- [...'/mnt/c/tools/bin'...]".
+real = sysutil._path_dirs, getattr(sysutil, "wsl", None)
+folders = ["/mnt/c/tools/bin", "/mnt/data/bin", "/usr/bin"]
+sysutil._path_dirs = lambda path=None: folders
+try:
+    sysutil.wsl = lambda: True
+    got = plugins.search_path(True).split(os.pathsep)
+    check("inside WSL a Windows folder is not searched", got == folders[1:], got)
+    sysutil.wsl = lambda: False
+    got = plugins.search_path(True).split(os.pathsep)
+    check("control: elsewhere a folder under /mnt is searched", got == folders, got)
+finally:
+    sysutil._path_dirs, sysutil.wsl = real
+
 # Claude Code alone (neither agy nor codex on): the commands are made all the same, since a person types them in a terminal (#645). A problem is
 # then a WARN: Claude Code carries a plugin's bin/ itself, and a new FAIL would send an update back. Seen failing with the gate: "alone posix: the
 # step links -- ([], [... SKIP -- NOT RUN, NOT ARMED: neither agy nor codex is on ...])" and "alone posix: the row PASSes -- ('SKIP', ...)".

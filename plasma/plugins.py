@@ -1467,11 +1467,13 @@ def _ours(path):
 def search_path(with_home):
     """The absolute folders of this process's PATH (quotes stripped, empty and relative entries dropped: sysutil's reading of it) joined, without
     the bin/ of any installed plugin (Claude Code is the one that carries those) and, unless `with_home`, without ~/.local/bin: what a command
-    resolves to for a harness that has neither."""
+    resolves to for a harness that has neither. Inside WSL the folders of the Windows drives (/mnt/<drive>) are left out too."""
     own = {sysutil.canonical(os.path.realpath(os.path.join(folder(n), "bin"))) for n in installed()}
-    home = bin_home()
+    home, wsl = bin_home(), sysutil.wsl()
     keep = []
     for d in sysutil._path_dirs():
+        if wsl and re.match(r"/mnt/[a-z](/|$)", d):  # a Windows folder: its `apex` is not this system's
+            continue
         try:
             if sysutil.canonical(os.path.realpath(d)) not in own and (with_home or not sysutil.same(d, home)):
                 keep.append(d)

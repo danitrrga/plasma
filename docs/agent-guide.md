@@ -195,7 +195,7 @@ the variables and a command: `git rm --cached -f FILE` for a tracked file, or `g
 
 ### plasma skills
 `plasma skills [--apply]` writes what belongs to the user rather than a project: the online skills, the skill links in `~/.claude/skills` and each plugin's
-`bin/` entries in `~/.local/bin`. A file there that plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH. What `--apply` writes into the stack is saved in git (section 3).
+`bin/` entries in `~/.local/bin`. A file there that plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH (inside WSL, a folder of a Windows drive, `/mnt/<drive>/`, does not count). What `--apply` writes into the stack is saved in git (section 3).
 
 ### plasma prune
 `plasma prune [--apply]` lists, then removes, the worktrees whose pull request merged and Orca's hidden throwaway rows. A worktree goes only when its status is clean,
