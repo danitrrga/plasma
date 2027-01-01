@@ -17,7 +17,7 @@ A plugin's `setup` commands (its plasma-plugin.json) run with <PROJECT> the proj
 needs for the project without plasma naming it.
 
 Only the folder of the project and plasma's own project files are written. Never a CLAUDE.md, never anything outside `projects_dir`
-or `--path`. Never inside the plasma checkout, and in a toy HOME never outside its world. Two runs at once take turns (STATE/new.lock).
+or `--path`. Never inside the plasma checkout, and in a toy HOME never outside its world. It writes under the sync lock (lib.lock), as `plasma config` does.
 
 `plasma new @NAME`, run in a project's folder, makes one profile of it (create_profile): the definition, when there is none, and the
 `profiles` row; a profile row is read at a session start, so it syncs nothing."""
@@ -139,19 +139,6 @@ def rollback(steps):
         print("! plasma new: could not put back %s (%s), so it still holds what this run wrote. Its original content is saved; "
               "put it back with: cp %s %s" % (lib.short(path), why, shlex.quote(copy_path), shlex.quote(path)))
     return not (stuck or unrestored)
-
-
-@contextlib.contextmanager
-def creation_lock(timeout=60):
-    """One `plasma new` at a time on this machine, from the checks to the last file. An flock on a file that stays: a run that
-    dies frees it, so no stale lock is ever left to remove. Waiting past `timeout` is a TimeoutError."""
-    path = os.path.join(lib.STATE, "new.lock")
-    with contextlib.ExitStack() as held:
-        try:
-            held.enter_context(sysutil.lock(path, timeout))
-        except TimeoutError:
-            raise TimeoutError("another plasma new still holds %s after %ds" % (path, timeout)) from None
-        yield
 
 
 @contextlib.contextmanager
@@ -312,7 +299,7 @@ def create_profile(a):
         return 1
     undo, made, complete = [], False, True
     try:
-        with creation_lock(), stopped_means_rollback():
+        with lib.lock(), stopped_means_rollback():
             try:
                 if lib.read_text(project_file) != text:
                     return refuse(2, "%s changed while the answers were asked; nothing written. Run the command again" % lib.short(project_file))
@@ -699,7 +686,7 @@ def add(a, gh=None):  # noqa: C901
     undo, made, complete = [], False, True
     if a.apply:
         try:
-            with stopped_means_rollback(), creation_lock():
+            with stopped_means_rollback(), lib.lock():
                 try:
                     if os.path.lexists(project_file) or (make and target_error(target)):
                         return no(2, "another plasma project add got there first")

@@ -82,10 +82,10 @@ def hub(method, path, body=None):
     return []
 
 guard.gh_api = hub
-if os.environ.get("TOY_LOCK_TIMEOUT"):  # the creation lock waits 60 s for another run: a test that holds it must not
-    from plasma import new
-    _lock = new.creation_lock
-    new.creation_lock = lambda timeout=int(os.environ["TOY_LOCK_TIMEOUT"]): _lock(timeout)
+if os.environ.get("TOY_LOCK_TIMEOUT"):  # the lock waits 60 s for another run: a test that holds it must not
+    from plasma import lib
+    _lock = lib.lock
+    lib.lock = lambda timeout=int(os.environ["TOY_LOCK_TIMEOUT"]): _lock(timeout)
 sys.exit(cli.main(sys.argv[1:]))
 '''
 ENVSETUP = "import os, sys\nopen(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'env.log'), 'a').write(os.environ.get('TOY_SETUP_KEY', 'unset') + '\\n')\n"
@@ -712,13 +712,14 @@ def a_empty_folder(w):
 
 
 def a_lock(w):
-    """Two runs take turns: with one holding STATE/new.lock the second stops (exit 2) and writes nothing; once the first is done it goes."""
+    """`project add` and `config` write the same project file, so they take turns on STATE/sync.lock: with another holding it the run stops
+    (exit 2) and writes nothing; once the other is done it goes. Red before: "lock: the second run stops -- exit 0"."""
     os.makedirs(os.path.join(w.machine, "state"), exist_ok=True)
     before = w.fingerprint()
     env = dict(w.env, TOY_LOCK_TIMEOUT="1")
-    with sysutil.lock(os.path.join(w.machine, "state", "new.lock"), 5):
+    with sysutil.lock(os.path.join(w.machine, "state", "sync.lock"), 5):
         code, out = w.plasma("project", "add", "myapp", "--template", "python", "--apply", env=env)
-    check("lock: the second run stops", code == 2 and "another plasma new still holds" in out, "exit %d: %s" % (code, tail(out)))
+    check("lock: the second run stops", code == 2 and "another plasma sync still holds" in out, "exit %d: %s" % (code, tail(out)))
     check("lock: it wrote nothing", not os.path.lexists(w.project()) and w.project_file() is None, "folder %s" % os.path.lexists(w.project()))
     code, out = w.plasma("project", "add", "myapp", "--template", "python", "--apply", env=env)
     check("lock: free again, the run goes", w.project_file() is not None, "exit %d: %s" % (code, tail(out)))
@@ -807,7 +808,7 @@ CONTROLS = [
     ("GIT_DIR", a_git_dir, ("plasma/new.py", "capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)\n    except FileNotFoundError:",
                            "capture_output=True, **lib.GIT_TEXT)\n    except FileNotFoundError:")),
     ("rollback", a_rollback, ("plasma/new.py", "                    complete = rollback(undo)\n                    raise", "                    complete = True\n                    raise")),
-    ("lock", a_lock, ("plasma/new.py", "            held.enter_context(sysutil.lock(path, timeout))", "            pass")),
+    ("lock", a_lock, ("plasma/new.py", "            with stopped_means_rollback(), lib.lock():", "            with stopped_means_rollback():")),
     ("name", a_names, ("plasma/new.py", "    if not KEBAB.match(name):", "    if False:")),
 ]
 

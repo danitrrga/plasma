@@ -75,7 +75,7 @@ def write_text(path, text, *a, **kw):
 lib.write_text = write_text
 sys.exit(cli.main(sys.argv[2:]))
 '''
-# The same failure, with the restore preceded by a try for the creation lock from a second descriptor (what another `plasma new` would do).
+# The same failure, with the restore preceded by a try for the sync lock from a second descriptor (what another `plasma new` or `config` would do).
 LOCK_DRIVER = '''import os, sys
 sys.path.insert(0, sys.argv[1])
 from plasma import cli, lib, sysutil
@@ -86,7 +86,7 @@ def write_text(path, text, *a, **kw):
         if len(seen) == 1:
             real(path, text, *a, **kw)
             raise OSError("injected")
-        with open(os.path.join(lib.STATE, "new.lock"), "a") as fh:
+        with open(lib.LOCK, "a") as fh:
             try:
                 sysutil._take(fh)
                 print("LOCK FREE DURING RESTORE")
@@ -163,6 +163,12 @@ def a_profile_here(w):
     code, out = w.plasma("list", "@code", cwd=w.project("demo"))
     if code != 0 or "alpha" not in out or "analytics-demo" not in out:
         bad.append("plasma list @code does not resolve it: exit %d: %s" % (code, tail(out)))
+    # `plasma config` writes the same project file: `new @NAME` waits for the same lock (#640). Red before: "... exit 0".
+    with test_new.sysutil.lock(os.path.join(w.machine, "state", "sync.lock"), 5):
+        code, out = w.plasma("new", "@locked", "--sets", "ARCH_SET", "--server", "none", "--apply", cwd=w.project("demo"),
+                             env=dict(w.env, TOY_LOCK_TIMEOUT="1"))
+    if code != 2 or "another plasma sync still holds" not in out:
+        bad.append("plasma new @locked while another holds the sync lock: exit %d: %s" % (code, tail(out)))
     code, out = w.plasma("new", "@code", "--sets", "ARCH_SET", "--apply", cwd=w.project("demo"))
     if code != 2 or "already offers" not in out:
         bad.append("a profile made twice: exit %d, want 2 'already offers': %s" % (code, tail(out)))
@@ -264,7 +270,7 @@ def a_restore_fails(w):
 
 
 def a_lock_through_rollback(w):
-    """The creation lock is still held while the project file is put back, so a second `plasma new` never reads the replaced file."""
+    """The lock is still held while the project file is put back, so a second `plasma new` never reads the replaced file."""
     bad = made_demo(w)
     if bad:
         return bad

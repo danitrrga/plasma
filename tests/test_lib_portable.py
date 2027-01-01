@@ -38,19 +38,19 @@ def import_case(module):
 
 
 def lock_case():
-    """The two locks plasma holds (one sync, one `plasma new` at a time) still exclude a second holder, through sysutil."""
-    child = ("import sys\nsys.path.insert(0, %r)\nfrom plasma import lib, new\nimport subprocess\n"
-             "other = 'import sys; sys.path.insert(0, %%r)\\nfrom plasma import lib, new\\n'"
+    """The lock plasma holds (sync, config and new at a time) still excludes a second holder, through sysutil."""
+    child = ("import sys\nsys.path.insert(0, %r)\nfrom plasma import lib\nimport subprocess\n"
+             "other = 'import sys; sys.path.insert(0, %%r)\\nfrom plasma import lib\\n'"
              "'try:\\n    with %%s(timeout=0.3):\\n        print(\"took\")\\nexcept TimeoutError:\\n    print(\"waited\")'\n"
-             "for name in ('lib.lock', 'new.creation_lock'):\n"
+             "for name in ('lib.lock',):\n"
              "    with eval(name)(timeout=5):\n"
              "        r = subprocess.run([sys.executable, '-c', other %% (%r, name)], capture_output=True, text=True)\n"
              "        print(name, r.stdout.strip() or r.stderr.strip().splitlines()[-1])\n" % (PLASMA, PLASMA))
     home = sandbox.mkdtemp("plasma-libport-")
     env = sandbox.bare_env(home, home)
     r = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, env=env)
-    want("a second holder of each lock, exit %d, stderr: %s" % (r.returncode, r.stderr.strip()[-300:]), r.stdout,
-         "lib.lock waited\nnew.creation_lock waited\n")
+    want("a second holder of the lock, exit %d, stderr: %s" % (r.returncode, r.stderr.strip()[-300:]), r.stdout,
+         "lib.lock waited\n")
 
 
 def help_case():
