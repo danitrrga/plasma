@@ -638,6 +638,17 @@ def case_k_star():
     code, out, err = w.plasma_cmd(["config", "profiled", "--off", "skill:toy-d", "--apply"])
     check("k*: one skill off a `*` row is refused", code == 2 and "keeps every global skill" in err and w.tree() == before,
           "exit %d, wrote: %s; %s%s" % (code, changed(before, w.tree()), out, err))
+    # a row's last skill, no common skill and no list in the file: still the accident that is refused
+    doc["skill_keep"]["extras"]["profiled.claude.json"] = ["toy-c"]
+    doc["skill_keep"]["common_skills"], kept_common = [], doc["skill_keep"]["common_skills"]
+    write_json(os.path.join(w.stack, "config", "plasma.json"), doc)
+    mine = os.path.join(w.stack, "config", "projects", "profiled.claude.json")
+    write_json(mine, {k: v for k, v in w.proj("profiled").items() if k != "skills_keep"})
+    before = w.tree()
+    code, out, err = w.plasma_cmd(["config", "profiled", "--off", "skill:toy-c", "--apply"])
+    check("k*: the last skill of a row is not taken out", code == 2 and "no skill at all" in err and w.tree() == before,
+          "exit %d, wrote: %s; %s%s" % (code, changed(before, w.tree()), out, err))
+    doc["skill_keep"]["common_skills"] = kept_common
     # a row that names a group with no folder: the command that takes it out still works
     doc["skill_keep"]["extras"]["profiled.claude.json"] = ["@GONE", "toy-c"]
     write_json(os.path.join(w.stack, "config", "plasma.json"), doc)

@@ -69,14 +69,13 @@ class Shim:
         self.answer, self.agy_calls, self.real = answer, [], []
 
     def run(self, cmd, *a, **k):
-        if cmd[0] not in ("agy", "ps", "powershell"):
-            self.real.append(cmd[0])
         if cmd[0] in ("ps", "powershell"):  # the process list: none of this machine's
             return subprocess.CompletedProcess(cmd, 0, "", "")
         if cmd[0] == "agy":
             self.agy_calls.append(cmd)
             rc, out = self.answer(cmd)
             return subprocess.CompletedProcess(cmd, rc, out, "")
+        self.real.append(cmd[0])  # what reaches the machine
         return subprocess.run(cmd, *a, **k)
 
     def __getattr__(self, name):

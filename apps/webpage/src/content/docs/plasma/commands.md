@@ -234,7 +234,7 @@ plasma update --dry-run
 |---|---|
 | `--dry-run` | Show what would update without writing anything. |
 | `--apply` | Without a terminal, update everything. With a `NAME`, update only that part; after updating a plugin or `plasma`, run `plasma skills --apply` and `plasma sync --all --apply` yourself. |
-| `--all` | Alone, behaves like `--dry-run`; with `--apply`, behaves like `plasma update` with no flags. Cannot be combined with a `NAME`. |
+| `--all` | Alone, behaves like `--dry-run`; with `--apply`, behaves like `plasma update --apply`. Cannot be combined with a `NAME`. |
 | `--check` | Print current versions offline without writing anything; fails if `~/stack/config/plasma.lock.json` does not exist. When nothing is pinned, it prints `NOT RUN, NOT ARMED: [...]` and exits `0`. |
 | `--md` | With `--check`, format the output as Markdown tables ready for release notes. |
 

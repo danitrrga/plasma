@@ -3127,7 +3127,7 @@ def build_parser():
                    "(a dry-run unless --apply)")
     t.add_argument("--dry-run", action="store_true", help="show what would move and write nothing")
     t.add_argument("--apply", action="store_true", help="with NAME, move it; plain `plasma update` needs it only without a terminal (an agent, a script)")
-    t.add_argument("--all", action="store_true", help="alone, the same as --dry-run; with --apply, the same as plain `plasma update`")
+    t.add_argument("--all", action="store_true", help="alone, the same as --dry-run; with --apply, the same as `plasma update --apply`")
     t.add_argument("--check", action="store_true", help="print the toolchain pins and the lock as they are, for release notes: asks upstream "
                    "nothing and writes nothing (--dry-run asks upstream what would move)")
     t.add_argument("--md", action="store_true", help="with --check: markdown tables")
