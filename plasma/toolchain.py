@@ -470,10 +470,12 @@ def row(advice=""):
     other = ["%s %s" % (r.name, r.detail) for r in results if r.level == "WARN" and r.name not in lost]
     warned = (["%d at another version: %s" % (len(other), "; ".join(other))] if other else []) + (
         ["%d with a server's program that %s (`plasma toolchain` names it): %s" % (len(lost), NOT_ON_PATH, ", ".join(lost))] if lost else [])
-    if failing and not stops(results):  # under `plasma update` only: nothing here to repair, so no FAIL and no --fix words
+    stopping = stops(results)
+    if failing and not stopping:  # under `plasma update` only: nothing here to repair, so no FAIL and no --fix words
         return lib.Result("WARN", "toolchain", "%d not installed before this update, and still not: %s (checked %s)" % (
             len(failing), ", ".join(failing), checked))
     if failing:
+        failing = [n for n in failing if n in stopping]  # under `plasma update`, one absent before it is not one to repair
         return lib.Result("FAIL", "toolchain", "%d failing: %s (checked %s)%s%s" % (
             len(failing), ", ".join(failing), checked, "; also at another version: " + "; ".join(other) if other else "",
             advice))

@@ -115,6 +115,15 @@ def windows_case():
         if got != [("WARN", False), ("FAIL", True)]:
             print("FAIL windows row under an update = %r, want [('WARN', False), ('FAIL', True)]" % got)
             sys.exit(1)
+        # A broken tool beside it: the FAIL names the broken one alone (#658). Red before: "... = (True, True), want (True, False)".
+        toolchain.mise_state = lambda: ({"node": [("0.9.0", False, "")]}, None)
+        os.environ["PLASMA_TOOLS_LACKED"] = '["windows-tool"]'
+        detail = toolchain.row().detail
+        del os.environ["PLASMA_TOOLS_LACKED"]
+        got = ("node" in detail, "windows-tool" in detail)
+        if got != (True, False):
+            print("FAIL windows row with a broken tool = %r, want (True, False): %s" % (got, detail))
+            sys.exit(1)
     finally:
         (lib.sysutil.WINDOWS, lib.sysutil.LINUX, toolchain.MANIFEST, toolchain.mise_state, toolchain.pip_state, toolchain.mise_file,
          toolchain.pip_file, toolchain.install, toolchain.lib.may_write) = saved
