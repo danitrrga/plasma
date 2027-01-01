@@ -466,7 +466,7 @@ WT_BLOCK = [
     bash("perl -e 'open(F, \">>%s/x\")'" % MAIN) + ("outside this worktree",),
     bash("ruby -e \"File.write('%s/x', 'y')\"" % MAIN) + ("outside this worktree",),
     bash("sh -c \"python3 -c \\\"open('%s/x','w')\\\"\"" % MAIN) + ("outside this worktree",),
-    # Claude's memory folder stays blocked; a write_roots folder is that folder only.
+    # Another project's memory stays blocked; a write_roots folder is that folder only.
     write(J(os.path.expanduser("~"), ".claude", "projects", "-p", "memory", "m.md")) + ("outside this worktree",),
     bash("cat > ~/.claude/projects/-p/memory/MEMORY.md <<'EOF'\nx\nEOF") + ("outside this worktree",),
     write(J(os.path.expanduser("~"), "wtguard-notes-old", "x.md")) + ("outside this worktree",),
