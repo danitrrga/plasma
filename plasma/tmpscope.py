@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def clean_env():
@@ -27,6 +28,9 @@ def inside_checkout(directory):
     return r.returncode == 0 and r.stdout.strip() == "true"
 
 
+SHARED_TMP = "/tmp"  # a test points this at a folder of its own, so that it never sweeps the machine's
+
+
 def _remove(path):
     """Remove the tree `path`, leaving without a word what cannot go. Windows deletes no read-only file, as git's objects are, so there the
     mark is lifted first (sysutil.rmtree does the same; this module imports nothing of plasma)."""
@@ -40,6 +44,21 @@ def _remove(path):
     shutil.rmtree(path, **{"onexc" if sys.version_info >= (3, 12) else "onerror": lift})
 
 
+def _sweep(base):
+    """Remove this user's run folders in `base` that are over a day old: a run that is killed leaves its own behind, and nothing else removes it.
+    A folder kept with PLASMA_TEST_KEEP goes after a day too."""
+    old = time.time() - 24 * 3600
+    uid = getattr(os, "getuid", None)  # a shared /tmp holds other users' folders too; Windows knows no uid
+    try:
+        with os.scandir(base) as entries:
+            left = [e.path for e in entries if e.name.startswith("plasma-test-") and e.is_dir(follow_symlinks=False)
+                    and e.stat(follow_symlinks=False).st_mtime < old and (not uid or e.stat(follow_symlinks=False).st_uid == uid())]
+    except OSError:  # no such folder, or one went away while it was read
+        return
+    for path in left:
+        _remove(path)
+
+
 @contextlib.contextmanager
 def private_tmp(env, keep=None):
     """The environment for test children, a copy of `env`. When its temp dir (TMPDIR, else the default) is
@@ -51,7 +70,9 @@ def private_tmp(env, keep=None):
         yield env
         return
     # Windows has no /tmp, and the default temp dir there follows TMPDIR, the folder inside the checkout: its own TEMP or TMP instead.
-    base = next((d for d in ("/tmp", env.get("TEMP"), env.get("TMP")) if d and os.path.isdir(d) and not inside_checkout(d)), None)
+    base = next((d for d in (SHARED_TMP, env.get("TEMP"), env.get("TMP")) if d and os.path.isdir(d) and not inside_checkout(d)), None)
+    if base:
+        _sweep(base)
     made = tempfile.mkdtemp(prefix="plasma-test-", dir=base)
     env["TMPDIR"] = made
     try:

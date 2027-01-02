@@ -1886,8 +1886,8 @@ def _absolute_homes(where, value, out, temps=None):
             _absolute_homes("%s[%d]" % (where, i), v, out, temps)
     elif isinstance(value, str):
         bare = value
-        for t in temps:  # this machine's temp folder only (a toy world's path), never another user's Temp
-            bare = re.sub(re.escape(t) + r"(?![^/\\\s)'\":*])", "<temp>", bare, flags=re.IGNORECASE if sysutil.WINDOWS else 0)
+        for t in temps:  # this machine's temp folder only (a toy world's path) and all below it, never another user's Temp
+            bare = re.sub(re.escape(t) + r"(?![^/\\\s)'\":*])(?:[/\\][^\s)'\":*;,=|<>&`(]*)?", "<temp>", bare, flags=re.IGNORECASE if sysutil.WINDOWS else 0)
         if publish.WIN_HOME_RE.search(bare) or publish.HOME_RE.search(bare):
             out.append((where, value, _portable_form(value)))
 

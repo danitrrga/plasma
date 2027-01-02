@@ -111,12 +111,21 @@ def portable_config():
     # A path in this machine's temp folder (on Windows in the home) is a toy world's, never config's: not a hit, so a world under it
     # can PASS. Only tempfile.gettempdir() is exempt, never another user's Temp (heal 04 N5, tests/test_portable_config.py).
     # Seen red with the exemption taken out of cli._absolute_homes: "portable: the row = ('FAIL', False), want ('PASS', True)".
+    # The whole path below the temp folder goes with it, a folder named `home` in it too. Seen red: "portable: the row = ('FAIL', False),
+    # want ('PASS', True)".
+    temp = os.path.realpath(tempfile.gettempdir()).replace("\\", "/")
     put(os.path.join(root, "config", "mcp-registry.json"),
         {"servers": {"s": {"command": "<ROOT>/scripts/s",
-                           "args": ["~/data/s.js", os.path.join(os.path.realpath(tempfile.gettempdir()), "w", "s.js")]}}})
+                           "args": ["~/data/s.js", os.path.join(os.path.realpath(tempfile.gettempdir()), "w", "s.js"),
+                                    temp + "/w" + POSIX_HOME + "/s.js"]}}})
     put(os.path.join(root, "skills", "toy", "SKILL.md"), "---\nname: toy\nallowed-tools: Bash(python3 ~/.claude/skills/toy/run.py:*)\n---\n")
     r = with_root(root, row)
     want("portable: the row", (r.level, "read 4 file(s)" in r.detail), ("PASS", True))
+    # Control: a home path beside a temp path in the same value is still read.
+    hits = []
+    # Seen red: "a home path beside a temp path = 2, want 5" (`&`, a backtick, `(`).
+    cli._absolute_homes("x", [temp + "/x" + sep + POSIX_HOME for sep in (" ", ";", "&&", "`", "(")], hits)
+    want("a home path beside a temp path", len(hits), 5)
     r = with_root(os.path.join(TOY, "empty-root"), row)
     want("no file to read: a FAIL that says it read 0", (r.level, "read 0 files" in r.detail), ("FAIL", True))
 
