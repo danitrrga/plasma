@@ -224,7 +224,7 @@ plasma lock --apply
 
 ## `plasma update`
 
-Update Plasma itself, your plugins, your stack, and pinned tools and online skills to their latest versions (a tool or skill only once that version is [old enough](/docs/update/#new-versions-wait)), rewrite every project's setup, and check it; if the updated version is broken, Plasma reverts it. Writes immediately without a `NAME`; with one (a tool, a plugin, or `plasma`), it only shows the newer version until you add `--apply`. Entries with `"track": "frozen"` never update.
+Update Plasma itself, your plugins, your stack, and pinned tools and online skills to their latest versions (a tool or skill only once that version is [old enough](/docs/update/#new-versions-wait)), rewrite every project's setup, and check it; if the updated version is broken, Plasma reverts it. Without a `NAME` it writes immediately in a terminal, and without one (an agent's shell, a script) only with `--apply`; with a `NAME` (a tool, a plugin, or `plasma`), it only shows the newer version until you add `--apply`. Entries with `"track": "frozen"` never update.
 
 ```sh
 plasma update --dry-run
@@ -233,8 +233,8 @@ plasma update --dry-run
 | Flag | What it does |
 |---|---|
 | `--dry-run` | Show what would update without writing anything. |
-| `--apply` | With a `NAME`, update only that part; after updating a plugin or `plasma`, run `plasma skills --apply` and `plasma sync --all --apply` yourself. |
-| `--all` | Alone, behaves like `--dry-run`; with `--apply`, behaves like `plasma update` with no flags. Cannot be combined with a `NAME`. |
+| `--apply` | Without a terminal, update everything. With a `NAME`, update only that part; after updating a plugin or `plasma`, run `plasma skills --apply` and `plasma sync --all --apply` yourself. |
+| `--all` | Alone, behaves like `--dry-run`; with `--apply`, behaves like `plasma update --apply`. Cannot be combined with a `NAME`. |
 | `--check` | Print current versions offline without writing anything; fails if `~/stack/config/plasma.lock.json` does not exist. When nothing is pinned, it prints `NOT RUN, NOT ARMED: [...]` and exits `0`. |
 | `--md` | With `--check`, format the output as Markdown tables ready for release notes. |
 

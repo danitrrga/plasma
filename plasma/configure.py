@@ -321,24 +321,16 @@ class Plan:
         return set((self.sk().get("common_opt_out") or {}).get(self.fn) or [])
 
     def kept(self):
-        """The skills the project keeps given these tables and this file, or None for a project that keeps every global skill. Mirrors
-        the layers of skills.resolve_lists (extras row, common union, opt-out), then opens the sets of the own list, as
-        skills.expand_keep does: an opt-out does not reach a skill of such a set. A skill not installed here stays: it may be installed
-        on another machine that shares config/ (the doctor's `skill refs` row names it)."""
-        sk, sets, common = self.sk(), _groups(), self.sk().get("common_skills") or []
-        view, row, opt, excluded = self.view(), self.row(), self.opted_out(), self.excluded()
-        own = view.get("skills_keep")
-        if row is not None:
-            names = [n for item in row for n in (sets.get(item[1:], []) if item.startswith("@") else [item])]
-            if not excluded:
-                names += [n for n in common if n not in opt]
-        elif "*" in (own or []) or (own is None and not view.get("plugins_keep")):
+        """The skills the project keeps given these tables and this file, or None for a project that keeps every global skill: the layers
+        are skills.resolve_lists, as a sync reads them, and the sets of the own list are then opened as skills.expand_keep does. A skill
+        not installed here stays: it may be installed on another machine that shares config/ (the doctor's `skill refs` row names it)."""
+        sets, row, view = _groups(), self.row(), self.view()
+        gone = {i[1:]: [] for i in row or [] if i.startswith("@")}  # a set with no folder counts as empty, so it can be taken out
+        d = skills.resolve_lists(view, self.sk(), self.fn, table={**gone, **sets})
+        keep = d.get("skills_keep", [] if row is not None or view.get("plugins_keep") else None)
+        if keep is None or "*" in keep:
             return None
-        else:
-            names = list(own or [])  # no skills_keep and plugins_keep: the project gets the common skills
-        if not excluded:
-            names = [n for n in names if n not in opt] + [n for n in common if n not in opt]
-        return set(skills.expand_groups(names, sets))
+        return set(skills.expand_groups(keep, sets))
 
     def from_plugins(self):
         """{skill: (the plugin that keeps it on, the files whose `plugins` list that plugin)} for the project's own list and its shared
@@ -428,7 +420,8 @@ class Plan:
         kept = self.kept()
         if kept is None:
             raise Refusal("project '%s' keeps every global skill (%s), so one cannot be switched off alone" % (
-                self.name, 'its skills_keep is ["*"]' if self.view().get("skills_keep") else "it has no skills_keep list"))
+                self.name, 'its extras row holds "*"' if "*" in (self.row() or []) else 'its skills_keep is ["*"]' if self.view().get("skills_keep")
+                else "it has no skills_keep list"))
         if name not in kept:
             self.need_skill(name)
             self.record("off", "skill", name, changed=False, note=self.still_on(name) or "already off")

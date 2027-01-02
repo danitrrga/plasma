@@ -265,6 +265,9 @@ project, and `plasma doctor NAME` checks it.
 plasma update
 ```
 
+In a terminal that does the whole update. Without one, as in an agent's shell or a script, it only shows what would move, and
+`plasma update --apply` does the update.
+
 It brings the engine (`~/.plasma/engine`), your plugins, your stack (when `~/stack` is a git repository) and the tools of
 `config/toolchain.json` to their newest version, writes the setup of every project again and checks it with `plasma doctor`. With nothing
 new it still writes and checks, so running it again finishes an update that was cut off. `plasma update --dry-run` shows what would move and
@@ -541,7 +544,7 @@ plasma shim [--shell fish|zsh|bash] | --check @NAME         print a shell functi
 plasma completion fish|zsh|bash                          print the completion script of a shell (nothing is installed): commands and flags from the parser, and the projects, this directory's `@` profiles and the `--on`/`--off` values (`plasma config --names`) asked of `plasma` at each tab; `claude @` completes too, every other `claude` word is left to what completed it before
 plasma secrets [on|off [--stay]]                             whether agents see sensitive files; `off` lets them for one hour (`--stay`: until `on`), run by a person
 plasma lock [--apply]                                        record the versions mise does not install (plugins, outside skills, MCP packages)
-plasma update [--dry-run]                                    everything to its newest version (the engine, the plugins, the stack and the tools, a tool once its release is old enough), the setup written and checked, and back to the old version when the new one is broken; `--dry-run` shows what would move and writes nothing (see Updating Plasma)
+plasma update [--dry-run | --apply]                          everything to its newest version (the engine, the plugins, the stack and the tools, a tool once its release is old enough), the setup written and checked, and back to the old version when the new one is broken; `--dry-run`, and the plain command without a terminal, show what would move and write nothing (see Updating Plasma)
 plasma update NAME... [--apply]                              only these: an entry of config/toolchain.json, a plugin or `plasma` (the engine); a dry-run unless `--apply`
 plasma update --check [--md]                                 the toolchain pins and the lock as they are now, for release notes (asks upstream nothing)
 plasma lint [--root DIR] --all                               personal data in the files the engine publishes (--root: another repository's)

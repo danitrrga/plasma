@@ -195,7 +195,7 @@ the variables and a command: `git rm --cached -f FILE` for a tracked file, or `g
 
 ### plasma skills
 `plasma skills [--apply]` writes what belongs to the user rather than a project: the online skills, the skill links in `~/.claude/skills` and each plugin's
-`bin/` entries in `~/.local/bin`. A file there that plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH. What `--apply` writes into the stack is saved in git (section 3).
+`bin/` entries in `~/.local/bin`. A file there that plasma did not write is left alone, and so is a name that already resolves elsewhere on PATH (inside WSL, a folder of a Windows drive, `/mnt/<drive>/`, does not count). What `--apply` writes into the stack is saved in git (section 3).
 
 ### plasma prune
 `plasma prune [--apply]` lists, then removes, the worktrees whose pull request merged and Orca's hidden throwaway rows. A worktree goes only when its status is clean,
@@ -278,10 +278,10 @@ A tool, a pip library and an online skill move only to a version that has been o
 
 | Form | Does |
 |---|---|
-| `plasma update` (the same: `--apply`, `--apply --all`) | the whole update |
-| `plasma update --dry-run` (the same: `--all` alone) | shows what would move and writes nothing |
+| `plasma update --apply` (the same: `--apply --all`, and plain `plasma update` in a terminal) | the whole update |
+| `plasma update --dry-run` (the same: `--all` alone, and plain `plasma update` without a terminal, as in an agent's shell or a script) | shows what would move and writes nothing |
 | `plasma update NAME...` | shows what these would move to: an entry of `config/toolchain.json`, a plugin, or `plasma` (the engine) |
-| `plasma update NAME... --apply` | moves only these, not the stack. A plugin or the engine asks about open runs first; the setup is then written and checked by `plasma update` |
+| `plasma update NAME... --apply` | moves only these, not the stack. A plugin or the engine asks about open runs first; the setup is then written and checked by `plasma update --apply` |
 | `plasma update --check [--md]` | prints the pins and the lock as they are, asking upstream nothing; a stack that pins nothing is a `NOT RUN, NOT ARMED` line with exit 0 |
 
 `--dry-run` with `--apply` is refused. A `frozen` entry never moves.
@@ -438,7 +438,7 @@ building folder, which the machine runs from then on; the `--undo --apply` line 
 - Tests, worktrees, commits and its git hooks work as before. A change reaches the machine by a merge and then `plasma update`.
 - The command guard protects the clean copy as plasma's own and no longer the building folder: shell writes into it pass, its `hooks/` included, and sessions of other projects may edit it.
 
-**Update.** `plasma update --dry-run` to look, then `plasma update`; exit 1 says what to do (section `plasma update`). Commit and push the files of the stack it names. The first update from a version
+**Update.** `plasma update --dry-run` to look, then `plasma update --apply`; exit 1 says what to do (section `plasma update`). Commit and push the files of the stack it names. The first update from a version
 older than this command still runs the old code: `plasma update --apply --all`, `plasma skills --apply`, `plasma sync --apply --all` and `plasma doctor`, once.
 
 ## 9. Doctor rows

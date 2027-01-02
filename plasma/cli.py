@@ -20,7 +20,7 @@
   plasma run @NAME "PROMPT"  one headless session with profile NAME; its final answer on stdout (plasma/run.py)
   plasma shim [--shell S] print a shell function `claude`, so that `claude @NAME` runs `plasma start @NAME` (--check @NAME: the probe; plasma/shim.py)
   plasma lock [--apply]   config/plasma.lock.json: the plugin, outside-skill and MCP package versions this machine runs
-  plasma update [--dry-run]  the engine, the plugins, the stack ~/stack and the tools to their newest version, the setup written and checked;
+  plasma update [--dry-run | --apply]  the engine, the plugins, the stack ~/stack and the tools to their newest version, the setup written and checked;
                          a new version that is broken goes back. --dry-run shows what would move
   plasma update NAME... [--apply]  one entry of config/toolchain.json, one plugin or `plasma`, the engine (a dry-run without --apply)
   plasma update --check [--md]  the lock and the mise pins of config/toolchain.json as they are now, for release notes (asks no one)
@@ -1595,7 +1595,7 @@ def long_paths_row():
         return lib.Result("PASS", "long paths", "%s has no %d-character path limit" % (sys.platform, MAX_PATH))
     looked, near = 0, []
     for root in long_path_roots():
-        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, **lib.GIT_TEXT)
+        r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, env=lib.git_env(), **lib.GIT_TEXT)
         files = [f for f in r.stdout.split("\0") if f] if r.returncode == 0 else []
         if not files:
             continue
@@ -1603,7 +1603,7 @@ def long_paths_row():
         longest = len(os.path.abspath(root)) + WORKTREE_DEPTH + 1 + max(len(f) for f in files)
         if longest < MAX_PATH:
             continue
-        on = subprocess.run(["git", "-C", root, "config", "--bool", "--get", "core.longpaths"], capture_output=True, text=True)
+        on = subprocess.run(["git", "-C", root, "config", "--bool", "--get", "core.longpaths"], capture_output=True, text=True, env=lib.git_env())
         if on.stdout.strip() != "true":
             near.append("%s (%d characters in a worktree)" % (root, longest))
     if not looked:
@@ -2938,8 +2938,8 @@ def saves_stack(a):
         return not a.names
     if a.cmd == "plugin":
         return a.verb in ("add", "remove") or a.verb == "update" and a.apply
-    if a.cmd == "update":  # plain `update` moves without --apply; with a NAME or --all it only looks
-        return not (a.check or a.md or a.dry_run or (a.names or a.all) and not a.apply)
+    if a.cmd == "update":  # plain `update` in a terminal moves without --apply
+        return not update.looks(a)
     if a.cmd in ("skills", "lock", "import", "project"):
         return a.apply
     return a.cmd in WRITERS  # `new` asks in a terminal and then writes without --apply, `init` has none
@@ -3126,8 +3126,8 @@ def build_parser():
     t.add_argument("names", nargs="*", metavar="NAME", help="only this: a tool or pip:NAME of config/toolchain.json, a plugin, or plasma, the engine "
                    "(a dry-run unless --apply)")
     t.add_argument("--dry-run", action="store_true", help="show what would move and write nothing")
-    t.add_argument("--apply", action="store_true", help="with NAME, move it; plain `plasma update` needs no --apply")
-    t.add_argument("--all", action="store_true", help="alone, the same as --dry-run; with --apply, the same as plain `plasma update`")
+    t.add_argument("--apply", action="store_true", help="with NAME, move it; plain `plasma update` needs it only without a terminal (an agent, a script)")
+    t.add_argument("--all", action="store_true", help="alone, the same as --dry-run; with --apply, the same as `plasma update --apply`")
     t.add_argument("--check", action="store_true", help="print the toolchain pins and the lock as they are, for release notes: asks upstream "
                    "nothing and writes nothing (--dry-run asks upstream what would move)")
     t.add_argument("--md", action="store_true", help="with --check: markdown tables")

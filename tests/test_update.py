@@ -352,6 +352,7 @@ class World:
         """(exit code, output, {"fetched": urls, "skills": [what a `plasma skills --apply` saw]}) of cli.main(argv) in this process, in this world."""
         e = dict(self.env, **env)
         saved = {k: os.environ.get(k) for k in e}
+        real_terminal = update.terminal
         keep = (lib.ROOT, lib.HOME, lib.STACK, lib.SETTINGS, lib.may_write, toolchain.MANIFEST, update.fetch, cli.cmd_skills, urllib.request.urlopen,
                 lib.MACHINE, sysutil.LINUX, sysutil.WINDOWS, plugins._get, sysutil.lock, lib.PROJECTS, sysutil.which)
         pages = web() if web_pages is None else web_pages
@@ -405,6 +406,7 @@ class World:
             for p in (toolchain.mise_file(), toolchain.pip_file(), toolchain.MANIFEST, lockfile_path()):
                 if not os.path.realpath(p).startswith(os.path.realpath(self.base) + os.sep):
                     raise SystemExit("test world escapes: %s is outside %s" % (p, self.base))
+            update.terminal = lambda: True  # a person's terminal; without one the plain command only looks (tests/test_update_move.py)
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                 try:
                     code = cli.main(list(argv))
@@ -421,6 +423,7 @@ class World:
             (lib.ROOT, lib.HOME, lib.STACK, lib.SETTINGS, lib.may_write, toolchain.MANIFEST, update.fetch, cli.cmd_skills, urllib.request.urlopen,
              lib.MACHINE, sysutil.LINUX, sysutil.WINDOWS, plugins._get, sysutil.lock, lib.PROJECTS, sysutil.which) = keep
             lib.settings.cache_clear()
+            update.terminal = real_terminal
         return code, out.getvalue(), seen
 
 
@@ -430,7 +433,7 @@ def lockfile_path():
 
 
 def errline(out, label):
-    """Whether an error line (`!`) names `label` (show() puts no space after the longest label of a run: a follow-up)."""
+    """Whether an error line (`!`) names `label`."""
     return any(l.startswith("!") and label in l for l in out.splitlines())
 
 
@@ -492,6 +495,14 @@ def refused_stack_case(tmp):
     want("a stack git cannot read: (exit, lines)", (code, [l[:9] for l in out.getvalue().splitlines()]), (0, ["! stack: "]))
 
 
+def label_cases():
+    """An error line keeps a space after the longest label of the run (#640). Red before: "! npm:longest-of-allwhy"."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        update.show([update.Row("node", "tools", {}, "error", note="why"), update.Row("npm:longest-of-all", "tools", {}, "error", note="why")])
+    want("error lines of two labels", out.getvalue().splitlines(), ["! node              why", "! npm:longest-of-all why"])
+
+
 def lacking_cases(tmp):
     """A tool that is installed in no version before the update, and still in none after it, is named at the end and stops nothing; one that
     was installed and is missing now still stops the update.
@@ -521,8 +532,14 @@ def lacking_cases(tmp):
     code, out, seen = w.run("update", *w.entries(), "--apply", FAKE_MISE_CANNOT="node python")
     want("a tool that worked before is missing now: (exit, stopped at toolchain --fix, skills runs)",
          (code, "stopped at `plasma toolchain --fix`" in out, len(seen["skills"])), (1, True, 0))
-    # Red before: "a stopped update says that nothing stopped = ['not installed before this update, ... : node'], want []"
-    want("a stopped update says that nothing stopped", said_absent(out), [])
+    # The line names the tool and claims nothing about why the update stopped (#658). Red before: "... = (False, []), want (False, [True])"
+    want("a stopped update: (claims nothing stopped, what is still absent)", ("nothing stopped" in out, [l.endswith(": node") for l in said_absent(out)]),
+         (False, [True]))
+
+    # one entry could not be asked: the exit code is 1 and the line is still there (#658). Red before: "... = (1, []), want (1, [True])"
+    w = never("lackingunasked")
+    code, out, _ = w.run("update", *w.entries(), "--apply", FAKE_MISE_CANNOT="node", FAKE_LATEST=json.dumps({"node": "26.1.0"}))
+    want("an entry that could not be asked: (exit, what is still absent)", (code, [l.endswith(": node") for l in said_absent(out)]), (1, [True]))
 
     # an update that started this one has said what was absent before it moved anything (a pin that came with the stack): that list counts
     w = never("lackingouter")
@@ -1024,7 +1041,7 @@ def plugin_cases(tmp):
     code, out, _ = w.run("update", "apex", "--apply")
     want("update apex --apply: stack HEAD moved", git(w.root, "rev-parse", "HEAD") != head, False)
     want("update apex --apply, a stack behind its origin: (exit, pin, git in the stack, says what writes the setup)",
-         (code, pin_version(w), [l for l in w.calls() if l.startswith("git -C")], "`plasma update` writes the setup" in out), (0, PIN_NEW, [], True))
+         (code, pin_version(w), [l for l in w.calls() if l.startswith("git -C")], "`plasma update --apply` writes the setup" in out), (0, PIN_NEW, [], True))
 
 
 def said(out, label):
@@ -1192,6 +1209,7 @@ def main():
     cut_off_cases()
     refused_stack_case(tmp)
     cases(tmp)
+    label_cases()
     lacking_cases(tmp)
     plugin_cases(tmp)
     age_cases(tmp)

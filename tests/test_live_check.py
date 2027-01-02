@@ -66,13 +66,16 @@ check("point_lib_at_toy puts every value back", {n: getattr(lib, n) for n in sav
 # ---- a stand-in for the programs the check starts: `agy` answers by what it is asked, the rest (git, tasklist, ps) is real
 class Shim:
     def __init__(self, answer):
-        self.answer, self.agy_calls = answer, []
+        self.answer, self.agy_calls, self.real = answer, [], []
 
     def run(self, cmd, *a, **k):
+        if cmd[0] in ("ps", "powershell"):  # the process list: none of this machine's
+            return subprocess.CompletedProcess(cmd, 0, "", "")
         if cmd[0] == "agy":
             self.agy_calls.append(cmd)
             rc, out = self.answer(cmd)
             return subprocess.CompletedProcess(cmd, rc, out, "")
+        self.real.append(cmd[0])  # what reaches the machine
         return subprocess.run(cmd, *a, **k)
 
     def __getattr__(self, name):
@@ -123,6 +126,9 @@ finally:
     for d in kept:
         shutil.rmtree(d, ignore_errors=True)
 check("plasma's paths are back after the leg", (lib.HOME, lib.ROOT, lib.MACHINE), home_before)
+# The leg ends by stopping each updater of `agy` that appeared while it ran: a test must not ask the machine for the updaters, or it stops a
+# real one (#640).
+check("the leg read no real process list", [c for c in shim.real if c in ("ps", "powershell", "kill", "taskkill")], [])
 
 rc, fails, text, shim = run_leg(skills_answer)
 check("control: an agy that lists the kept skill passes leg 1", any(f.startswith("1. ") for f in fails), False)

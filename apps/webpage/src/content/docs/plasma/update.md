@@ -19,7 +19,7 @@ jq  1.8.0 -> 1.8.2  latest
 1 to update, 0 up to date, 0 skipped, 0 could not be asked
 plugin apex: 5f75fd9 -> 93e3645 (danitrrga/apex), would move; pass --apply
 engine: up to date
-nothing written; `plasma update` does all of it
+nothing written; `plasma update --apply` does all of it
 ```
 
 `engine` is Plasma itself. Two parts have a newer version here: the tool `jq` and the plugin Apex.
@@ -37,7 +37,7 @@ If your stack has a remote, push the commit as well. When a commit is unpushed, 
 git -C ~/stack push
 ```
 
-Wait for any active Apex build to finish first. Plasma asks each plugin whether a run is open and changes nothing while one is open. Apex does not see a run during its first minutes, while it is still running its initial checks, or during the last seconds while it closes a phase, so do not update right after starting a build. Then update; this command downloads the newer versions and writes them into your setup:
+Wait for any active Apex build to finish first. Plasma asks each plugin whether a run is open and changes nothing while one is open. Apex does not see a run during its first minutes, while it is still running its initial checks, or during the last seconds while it closes a phase, so do not update right after starting a build. Then update; this command downloads the newer versions and writes them into your setup. Run it in a terminal: without one (an agent's shell, a script) it only shows what would update, and needs `plasma update --apply`:
 
 ```sh
 plasma update

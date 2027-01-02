@@ -783,6 +783,9 @@ def cmd_run(a):
         a.guard_cmd = default_guard(a.plasma_root)
     elif a.guard_cmd == "none":
         a.guard_cmd = ""
+    for n in PLASMA_FILES if a.flavor == "plasma" else ():
+        if not os.path.isfile(os.path.join(a.plasma_root, n)):
+            print("! %s not found in %s" % (n, a.plasma_root))
     if a.dry_run:
         for c in cells:
             print("%s\t%s\t%s" % (c["id"], c["action"]["role"], c["action"]["command"]))

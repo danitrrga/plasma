@@ -61,9 +61,9 @@ def plugin_skills():
         if (spec is None or "claude" in spec["harness"]) and marketplace.plugin_name(plugins.folder(plugin))[0]:
             loaded.append(base)
             continue  # plugins.plans() wires it into Claude Code as <plugin>:<skill>; flat as well it would show twice, also while its file is refused
-        for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        for n in sorted(skills.skill_dirs(base)):  # a folder with no SKILL.md is no skill, as for Codex
             path = os.path.join(base, n)
-            if n.startswith(("_", ".")) or not os.path.isdir(path):
+            if n.startswith("_"):
                 continue
             if n in own:
                 clashes.append("relink_skills: plugin %s's skill %s is not linked, skills/%s holds the name" % (plugin, n, n))

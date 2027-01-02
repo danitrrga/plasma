@@ -107,8 +107,11 @@ def outputs(top, rev, plant=False):
     names = [(os.path.join(top, n).encode(), ("<%s>" % n).encode()) for n in ("plasma", "projects", "home")] + [
         (top.encode(), b"<world>")]
     for label, args in STEPS:
-        r = subprocess.run(ns + [sys.executable, os.path.join(engine, "bin", "plasma")] + args, cwd=engine, env=env,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+        try:
+            r = subprocess.run(ns + [sys.executable, os.path.join(engine, "bin", "plasma")] + args, cwd=engine, env=env,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+        except subprocess.TimeoutExpired:
+            die("dryrun_cmp: %s of %s did not end in 600 s" % (label, rev))
         text = r.stdout
         for path, name in names:
             text = text.replace(path, name)
@@ -223,7 +226,7 @@ def self_test():
         failures.append("a body missing a changed line passes")
     # A line moved from one project's section to another's: the same lines, in another place, is a change too.
     moved = dict(head)
-    lines = head["plasma sync"].split(b"\n")
+    lines = head["plasma sync"].splitlines()  # CRLF on Windows
     sections = [i for i, l in enumerate(lines) if l.startswith(b"== ") and l.endswith(b"==")]
     first = next(i for i in range(sections[0] + 1, len(lines)) if lines[i].startswith(b"   "))
     line = lines.pop(first)

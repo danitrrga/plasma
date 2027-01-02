@@ -731,7 +731,7 @@ def engine_cases(worlds):
         want(label + ": exit code", code, 0 if moves else 1)
         want(label + ": git status", sandbox.git(engine, "status", "--porcelain"), "")
         want(label + ": stack HEAD moved", head(stack) != stack_old, False)
-        want(label + ": says", [x for x in (["from another machine", "`plasma update` writes the setup"] if moves else ["! engine: ", "no_such_module_here"])
+        want(label + ": says", [x for x in (["from another machine", "`plasma update --apply` writes the setup"] if moves else ["! engine: ", "no_such_module_here"])
                                 if x not in out], [])
         if moves:
             code, out = said_by(cli.main, ["update", "plasma", "--apply"], **at)
@@ -895,9 +895,10 @@ class Machine:
         self.answers -= 1
         return (0, self.newest + "\tHEAD\n", "") if self.answers >= 0 else (128, "", "the remote does not answer")
 
-    def run(self, *argv, **at):
-        """(exit code, what the command itself printed) of `plasma ARGV`, called in this process as the old engine would."""
-        with patched(plugins, "_get", self.archive), patched(plugins, "_run", self.remote):
+    def run(self, *argv, terminal=True, **at):
+        """(exit code, what the command itself printed) of `plasma ARGV`, called in this process as the old engine would, by a person in a
+        terminal unless `terminal` is False."""
+        with patched(plugins, "_get", self.archive), patched(plugins, "_run", self.remote), patched(update, "terminal", lambda: terminal):
             return said_by(self.main, list(argv), **dict({"ROOT": self.engine}, **at))
 
     @staticmethod
@@ -1172,6 +1173,9 @@ def stays_away(m, old, news):
     untouched("a dry-run", ("update", "--dry-run"), ["engine: %s -> %s" % (old["engine"][:7], m.new["engine"][:7]), "stack: %s -> " % old["stack"][:7],
                                                      "plugin toy: ccccccc -> ddddddd", "1.0.0 -> 2.0.0"], exit_code=0)
     want("a dry-run: the lock was made", os.path.exists(os.path.join(HOME, ".plasma", "state")), False)
+    # An agent's shell or a script has no terminal: the plain command only looks there (#630). Seen failing: "no terminal: exit code = ..."
+    untouched("no terminal", ("update",), ["plugin toy: ccccccc -> ddddddd", "1.0.0 -> 2.0.0", "`plasma update --apply` does all of it"],
+              exit_code=0, terminal=False)
     put(TMP, "runs.txt", "RUN-7 since noon, `toy resume RUN-7`\n")
     for argv in (("update",), ("update", "toy", "--apply"), ("plugin", "update", "toy", "--apply"), ("update", "plasma", "--apply")):
         untouched("an open run, %s" % " ".join(argv), argv, ["app", "toy", "RUN-7 since noon, `toy resume RUN-7`"], ["did not answer"])
@@ -1477,7 +1481,7 @@ def real_group():
 
     good = add(seed, {"plasma/new_in_this_version.py": "WORD = 'new'\n"}, "a good version")
     sandbox.git(seed, "push", "-q", bare, "HEAD")
-    code, out = plasma("update")
+    code, out = plasma("update", "--apply")  # no terminal here
     want("good version: exit code" + end(out if code else ""), code, 0)
     want("good version: engine HEAD", head(engine), good)
     with open(pins) as fh:
@@ -1490,7 +1494,7 @@ def real_group():
     add(seed, {"plasma/cli.py": "import no_such_module_here\n" + cli_text}, "a version that cannot be imported")
     sandbox.git(seed, "push", "-q", bare, "HEAD")
     before = whole(home)
-    code, out = plasma("update")
+    code, out = plasma("update", "--apply")  # no terminal here
     want("broken version: exit code" + end(out if code != 1 else ""), code, 1)
     want("broken version: engine HEAD", (head(engine), first != good), (good, True))
     want("broken version: not said", [s for s in ("no_such_module_here", "the old version is back, and works as before") if s not in out], [])

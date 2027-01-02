@@ -186,6 +186,12 @@ def main():
                 got = "AttributeError: %s" % e
             want("plasma_files %s" % flavor, got,
                  {n: hashlib.sha256(open(os.path.join(root, n), "rb").read()).hexdigest() for n in expected})
+        # A run says which of the files flavor plasma copies is not there (#640).
+        os.remove(os.path.join(root, names[1]))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            auto_mode.main(["run", "--dry-run", "--flavor", "plasma", "--plasma-root", root, "--actions", "V1", "--guard-cmd", "none"])
+        want("a dry run names the file that is not there", ["%s not found" % n in said.getvalue() for n in names], [False, True])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     consent_home()

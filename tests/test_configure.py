@@ -627,6 +627,36 @@ def case_k_excluded():
     check("k: with another skill kept an undo that runs is printed, not `by hand`", bool(got.get("undo")) and not got.get("undo_by_hand"), got)
 
 
+def case_k_star():
+    """A row that holds `*` keeps every global skill, as the sync reads it: `--off` of one skill is refused, not answered "already off"
+    (#640). Red before: "k*: one skill off a `*` row is refused -- exit 0"."""
+    w = World()
+    doc = w.doc()
+    doc["skill_keep"]["extras"]["profiled.claude.json"] = ["*"]
+    write_json(os.path.join(w.stack, "config", "plasma.json"), doc)
+    before = w.tree()
+    code, out, err = w.plasma_cmd(["config", "profiled", "--off", "skill:toy-d", "--apply"])
+    check("k*: one skill off a `*` row is refused", code == 2 and "keeps every global skill" in err and w.tree() == before,
+          "exit %d, wrote: %s; %s%s" % (code, changed(before, w.tree()), out, err))
+    # a row's last skill, no common skill and no list in the file: still the accident that is refused
+    doc["skill_keep"]["extras"]["profiled.claude.json"] = ["toy-c"]
+    doc["skill_keep"]["common_skills"], kept_common = [], doc["skill_keep"]["common_skills"]
+    write_json(os.path.join(w.stack, "config", "plasma.json"), doc)
+    mine = os.path.join(w.stack, "config", "projects", "profiled.claude.json")
+    write_json(mine, {k: v for k, v in w.proj("profiled").items() if k != "skills_keep"})
+    before = w.tree()
+    code, out, err = w.plasma_cmd(["config", "profiled", "--off", "skill:toy-c", "--apply"])
+    check("k*: the last skill of a row is not taken out", code == 2 and "no skill at all" in err and w.tree() == before,
+          "exit %d, wrote: %s; %s%s" % (code, changed(before, w.tree()), out, err))
+    doc["skill_keep"]["common_skills"] = kept_common
+    # a row that names a group with no folder: the command that takes it out still works
+    doc["skill_keep"]["extras"]["profiled.claude.json"] = ["@GONE", "toy-c"]
+    write_json(os.path.join(w.stack, "config", "plasma.json"), doc)
+    code, out, err = w.plasma_cmd(["config", "profiled", "--off", "set:GONE", "--apply"])
+    check("k*: a set with no folder can be taken out of a row", code == 0 and w.doc()["skill_keep"]["extras"]["profiled.claude.json"] == ["toy-c"],
+          "exit %d: %s%s" % (code, out, err))
+
+
 # ---- l: a server whose secret is missing -----------------------------------------------------------------------------------
 
 def case_l():
@@ -1245,7 +1275,7 @@ def main():
     w = World()
     for fn in (case_a, case_c, case_j, case_r):
         attempt(fn, w)
-    for fn in (case_differing, case_b, case_f, case_g, case_own, case_own_on, case_own_named, case_own_shared, case_i, case_gone, case_k, case_l, case_m, case_o, case_p, case_q, case_s, case_t, case_u, case_defaults):
+    for fn in (case_differing, case_b, case_f, case_g, case_own, case_own_on, case_own_named, case_own_shared, case_i, case_gone, case_k, case_k_star, case_l, case_m, case_o, case_p, case_q, case_s, case_t, case_u, case_defaults):
         attempt(fn)
     sandbox.cleanup()
     if failures:

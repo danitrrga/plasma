@@ -224,6 +224,18 @@ def shell_cases(w, found):
         check("%s: plasma <tab> offers the commands" % shell, {"config", "list", "start", "completion"} <= set(got), "got %s" % got)
         got, r = sh.candidates(shell, script, ["plasma", "config", "--"])
         check("%s: plasma config -- offers its flags" % shell, {"--on", "--off", "--apply", "--json"} <= set(got), "got %s" % got)
+        # the one command with a second word, and no hidden flag (#640)
+        got, r = sh.candidates(shell, script, ["plasma", "project", ""])
+        check("%s: plasma project <tab> offers add" % shell, got == ["add"], "got %s" % got)
+        got, r = sh.candidates(shell, script, ["plasma", "project", "add", ""], cwd=sh.withfile)
+        check("%s: plasma project add <tab> does not offer add again" % shell, "add" not in got, "got %s" % got)
+        for words, hidden in ((["plasma", "new", "--"], "--stack"), (["plasma", "init", "--"], "--track")):
+            got, r = sh.candidates(shell, script, words)
+            check("%s: %s does not offer the hidden %s" % (shell, words[1], hidden), got and hidden not in got, "got %s" % got)
+        if shell == "zsh":
+            with open(script) as fh:
+                files = [l for l in fh if "_files }" in l]
+            check("zsh: a file is completed for lint and project", len(files) == 1 and "(lint|project)" in files[0], files)
         got, r = sh.candidates(shell, script, ["plasma", "shim", "--shell", ""])
         check("%s: plasma shim --shell offers its choices" % shell, set(got) == set(SHELLS), "got %s" % got)
         # the colon of TYPE:NAME: bash splits the word there, so it is given as readline gives it

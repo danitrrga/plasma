@@ -168,6 +168,42 @@ with tempfile.TemporaryDirectory() as engine:
 expect((code, "refused: toy fixture" in said.getvalue()) == (2, True),
        "a dry-run that fails: (exit, its text told) = %r, want (2, True)" % ((code, "refused: toy fixture" in said.getvalue()),))
 
+# The self-test on Windows, whose dry-run prints CRLF, ended in an IndexError (#640).
+def steps_printed(top, rev, plant=False):
+    sync = [b"== one ==", b"   a Read" if not plant else b"   a Reaf", b"== two ==", b"   b"]
+    return {label: b"\r\n".join(sync) + b"\r\nexit 0\n" for label, _ in dryrun_cmp.STEPS}
+
+
+real_outputs, dryrun_cmp.outputs = dryrun_cmp.outputs, steps_printed
+got = None
+try:
+    with contextlib.redirect_stdout(io.StringIO()):
+        got = dryrun_cmp.self_test()
+except IndexError as e:
+    got = "IndexError: %s" % e
+finally:
+    dryrun_cmp.outputs = real_outputs
+expect(got == 0, "the self-test on CRLF output = %r, want 0" % (got,))
+
+# A dry-run past its time is a revision that could not run, exit 2, not a traceback (#640).
+with tempfile.TemporaryDirectory() as engine:
+    def too_long(*a, **k):
+        raise dryrun_cmp.subprocess.TimeoutExpired("plasma sync", 600)
+    real_world, dryrun_cmp.world = dryrun_cmp.world, lambda *a, **k: (engine, dict(os.environ))
+    real_run, dryrun_cmp.subprocess.run = dryrun_cmp.subprocess.run, too_long
+    real_unshare, dryrun_cmp.sandbox.unshare_ok = dryrun_cmp.sandbox.unshare_ok, lambda: (False, "")
+    code = None
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            dryrun_cmp.outputs(engine, "HEAD")
+    except SystemExit as e:
+        code = e.code
+    except dryrun_cmp.subprocess.TimeoutExpired:
+        code = "traceback"
+    finally:
+        dryrun_cmp.world, dryrun_cmp.subprocess.run, dryrun_cmp.sandbox.unshare_ok = real_world, real_run, real_unshare
+expect(code == 2, "a dry-run past its time: exit %r, want 2" % (code,))
+
 for f in failures:
     print("FAIL " + f)
 print("%d check(s), %d failure(s)" % (checks[0], len(failures)))

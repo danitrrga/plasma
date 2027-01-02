@@ -330,6 +330,13 @@ write(os.path.join(PLUGINS, "brk", "plasma-plugin.json"), "{ not json")
 mirror(p17, ["brk"])
 check("... a broken plugin keeps only its own links: another plugin's, unlisted, are removed", "gamma" not in agents(p17), agents(p17))
 
+# 12. The links of Claude Code hold the same folders: one of a plugin's skills/ with no SKILL.md is no skill. Red before: "... ['has-md', 'notes-only']".
+loose = plugin("loose", ["has-md"])
+os.makedirs(os.path.join(loose, "skills", "notes-only"))
+relink = lib.load_module("relink_skills", os.path.join(sandbox.PLASMA, "scripts", "sync", "relink_skills.py"))
+found = sorted(n for n, path in relink.plugin_skills()[0].items() if os.sep + "loose" + os.sep in path)
+check("a plugin's folder with no SKILL.md is not linked for Claude Code", found == ["has-md"], found)
+
 print("test_codex_plugin_skills: %d checks, %d failures" % (n_checks[0], len(failures)))
 for f in failures:
     print("FAIL", f)
