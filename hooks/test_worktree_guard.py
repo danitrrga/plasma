@@ -100,6 +100,7 @@ ENGINE = J(BASE, "engine")
 TOY = sandbox.stack_of(BASE)
 TOY_HOOK = J(ENGINE, "hooks", "worktree_guard.py")
 APEX = J(MAIN, ".apex")              # apex's documents, in the main checkout
+AWAY = J(BASE, "away", ".apex")      # a linked worktree of that name anywhere else
 LINKED = J(BASE, "linked")          # a repository whose .apex is itself a link to the checkout
 LINKED_WT = J(LINKED, ".claude", "worktrees", "agent-l")
 OTHER_WT = J(OTHER, ".claude", "worktrees", "agent-o")
@@ -190,7 +191,9 @@ def build_fixture():
     if CAN_LINK:
         sysutil.symlink(MAIN, J(WT, "link-to-main"))
     os.makedirs(J(WT, "apps"))
+    git("worktree", "add", "-q", "-b", "apex-docs", APEX)   # as `apex docs branch` sets it up
     os.makedirs(J(APEX, "milestones"))
+    git("worktree", "add", "-q", "-b", "away", AWAY)
     with open(J(MAIN, "team.json"), "w") as fh:
         json.dump({"plugins": ["apex"]}, fh)
     git("init", "-q", LINKED, cwd=BASE)
@@ -202,8 +205,14 @@ def build_fixture():
     for repo, tree in ((OTHER, OTHER_WT), (NESTED, NESTED_WT)):
         git("commit", "-qm", "init", "--allow-empty", cwd=repo)
         git("worktree", "add", "-q", "-b", os.path.basename(tree), tree, cwd=repo)
+    git("worktree", "add", "-q", "-b", "apex-docs", J(OTHER, ".apex"), cwd=OTHER)
     link_folder(MAIN, J(APEX, "out"))
     link_folder(LINKED, J(LINKED, ".apex"))
+    for checkout in (MAIN, LINKED):
+        os.makedirs(os.path.dirname(memory_folder(checkout)))
+    os.makedirs(memory_folder(MAIN))
+    link_folder(MAIN, J(memory_folder(MAIN), "out"))
+    link_folder(LINKED, memory_folder(LINKED))
     for d, body in ((HALF, b"gitd"), (NOT_UTF8, b"gitdir: \xff\xfe\n"), (BROKEN_ELSEWHERE, b"gitd")):
         os.makedirs(d)
         with open(J(d, ".git"), "wb") as fh:
@@ -457,7 +466,7 @@ WT_BLOCK = [
     bash("perl -e 'open(F, \">>%s/x\")'" % MAIN) + ("outside this worktree",),
     bash("ruby -e \"File.write('%s/x', 'y')\"" % MAIN) + ("outside this worktree",),
     bash("sh -c \"python3 -c \\\"open('%s/x','w')\\\"\"" % MAIN) + ("outside this worktree",),
-    # Claude's memory folder stays blocked; a write_roots folder is that folder only.
+    # Another project's memory stays blocked; a write_roots folder is that folder only.
     write(J(os.path.expanduser("~"), ".claude", "projects", "-p", "memory", "m.md")) + ("outside this worktree",),
     bash("cat > ~/.claude/projects/-p/memory/MEMORY.md <<'EOF'\nx\nEOF") + ("outside this worktree",),
     write(J(os.path.expanduser("~"), "wtguard-notes-old", "x.md")) + ("outside this worktree",),
@@ -829,6 +838,75 @@ def expansion_cases():
     return out
 
 
+def docs_worktree_cases():
+    """A session that stands in the documents worktree <main checkout>/.apex is judged like one in the main checkout. Red
+    before: "SHOULD ALLOW but rc=2 (- <main>/x.ts resolves to ... outside this worktree ...)", and the same for a run's report
+    in <main>/.git/apex/. Controls: a worktree called .apex anywhere
+    else, or of another repository, stays held, and so does this one when the project cannot be read."""
+    out, toy = [], ("--project", "toy")
+    for cwd in (APEX, J(APEX, "milestones")):
+        for args in (toy, ("--project", "apexed")):
+            out.append(("allow", "Write", {"file_path": J(APEX, "milestones", "report.md"), "content": "x"}, cwd, None, None, args))
+        out.append(("allow", "Bash", {"command": "echo x > report.md"}, cwd, None, None, toy))
+        out.append(("allow", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, cwd, None, None, toy))
+        # Where apex keeps a run's reports.
+        out.append(("allow", "Write", {"file_path": J(MAIN, ".git", "apex", "runs", "r", "report.json"), "content": "x"}, cwd, None, None, toy))
+    # The main checkout's one rule holds there as it does in the checkout.
+    out.append(("block", "Bash", {"command": "git worktree add /opt/wt"}, APEX, "Worktrees of this project live only", None, toy))
+    for cwd in (AWAY, J(OTHER, ".apex")):
+        out.append(("block", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, cwd, "outside this worktree", None, toy))
+    out.append(("block", "Write", {"file_path": J(APEX, "x"), "content": "x"}, APEX, "refused inside a worktree", None, UNREADABLE[0]))
+    return out
+
+
+def memory_folder(checkout):
+    """Where Claude Code keeps the memory of the project at `checkout`, a worktree's session included."""
+    return J(BASE, ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(checkout)), "memory")
+
+
+CHATS = J(BASE, "orca", "chat-scratch")
+CHAT = J(CHATS, "0" * 32)            # what Orca names in ORCA_CHAT_SCRATCH_DIR, this chat's own
+os.environ["ORCA_CHAT_SCRATCH_DIR"] = CHAT
+
+
+def agent_folder_cases():
+    """Claude's memory of the project and Orca's chat files, from a linked worktree, with no setting. Red before: "SHOULD
+    ALLOW but rc=2 (- ... resolves to ... outside this worktree ...)". Refused beside them: each folder itself, what lies
+    next to it (transcripts, another project's memory, Claude's settings, another chat's folder), what a link leads to, and
+    an ORCA_CHAT_SCRATCH_DIR that is not a folder of Orca's chat-scratch."""
+    out, toy, why = [], ("--project", "toy"), "outside this worktree"
+    memory = memory_folder(MAIN)
+    for args in (toy, BARE):
+        for path in (J(memory, "MEMORY.md"), J(CHAT, "page.html")):
+            out.append(("allow", "Write", {"file_path": path, "content": "x"}, WT, None, None, args))
+            out.append(("allow", "Bash", {"command": 'echo x > "%s"' % path}, WT, None, None, args))
+    for path in (J(memory, "..", "session.jsonl"), J(memory, "..", "..", "other", "memory", "x"), memory_folder(OTHER) + "/x",
+                 memory + "x/y", J(memory, "..", "..", "..", "settings.json"), J(BASE, ".claude.json"), J(CHATS, "1" * 32, "page.html"),
+                 CHAT + "x/y", J(memory, "out", "x.ts"), J(CHAT, "..", "x")):
+        out.append(("block", "Write", {"file_path": path, "content": "x"}, WT, why, None, toy))
+    for folder in (memory, CHATS):
+        out.append(("block", "Bash", {"command": 'rm -rf "%s"' % folder}, WT, why, None, toy))
+    for value, path in ((None, J(CHAT, "x")), ("", J(CHAT, "x")), (MAIN, J(MAIN, "x.ts"))):
+        out.append(("block", "Write", {"file_path": path, "content": "x"}, WT, why, {"ORCA_CHAT_SCRATCH_DIR": value}, toy))
+    # A memory folder that is itself a link opens nothing of where it leads.
+    out.append(("block", "Write", {"file_path": J(memory_folder(LINKED), "x"), "content": "x"}, LINKED_WT, why, None,
+                ("--project", "apexlinked")))
+    return out
+
+
+def sensitive_checks():
+    """The two folders open a write, not a secret: hooks/sensitive_files.py, which this guard does not touch, still refuses
+    to show one that lies there."""
+    fails, hook = [], os.path.join(HERE, "sensitive_files.py")
+    for path in (J(memory_folder(MAIN), ".env"), J(CHAT, "credentials.json")):
+        for tool, ti in (("Read", {"file_path": path}), bash('cat "%s"' % path)):
+            r = subprocess.run([sys.executable, hook], input=json.dumps({"tool_name": tool, "tool_input": ti, "cwd": WT}),
+                               capture_output=True, encoding="utf-8", timeout=20)
+            if r.returncode != 2:
+                fails.append("SHOULD BLOCK (sensitive_files) but rc=%s: %s %s" % (r.returncode, tool, path))
+    return fails
+
+
 def cases():
     """(kind, tool, input, cwd, reason, env, hook arguments) or ("malformed", raw)."""
     out = []
@@ -941,6 +1019,8 @@ def cases():
         out.append(("allow", "Write", {"file_path": J(MAIN, "x.ts"), "content": "x"}, MAIN, None, None, args))
         out.append(("allow", "Bash", {"command": "git worktree add /opt/wt"}, MAIN, None, None, args))
     out += apex_cases()
+    out += docs_worktree_cases()
+    out += agent_folder_cases()
     if WIN:
         out += windows_cases()
     for m in MALFORMED:
@@ -1371,6 +1451,7 @@ def main():
         all_cases = cases()
         with ThreadPoolExecutor(max_workers=8) as pool:
             fails = [f for f in pool.map(check, all_cases) if f]
+        fails += sensitive_checks()
         fails += scaling_checks()
         fails += import_checks()
         with open(TOY_HOOK, encoding="utf-8") as fh:

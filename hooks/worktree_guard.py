@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """worktree_guard.py — PreToolUse hook. An agent in a linked worktree writes only inside
-that worktree, to scratch (/tmp, $TMPDIR), to a folder its project names or, in a project that
+that worktree, to scratch (/tmp, $TMPDIR), to Claude's memory of the project and this chat's Orca folder,
+to a folder its project names or, in a project that
 lists the plugin apex, to the main checkout's .apex/, and a worktree it
 creates goes under the main checkout's .claude/worktrees/ (or a folder its project names).
-Outside a linked worktree it only keeps the project's new worktrees there. Exit 2 + stderr blocks.
+Outside a linked worktree it only keeps the project's new worktrees there. Exit 2 + stderr blocks. The main checkout's own
+.apex/, a worktree that holds the documents, counts as the main checkout.
 
 Run as `python3 <plasma>/hooks/worktree_guard.py --project NAME`, the entry the project's
 `worktree_guard` line wires (plasma/skills.py). Each call reads ~/stack/config/projects/NAME.claude.json (the stack):
@@ -47,7 +49,8 @@ Changed, each on purpose:
     in any worktree whose branch was renamed. Here every linked worktree counts: each one has
     a single writer.
   * GSD allows any write outside a git repository (~/anything). Here only the worktree,
-    scratch, the project's write_roots and the /dev sinks a redirect uses are allowed.
+    scratch, the project's write_roots, the /dev sinks a redirect uses and two folders every agent
+    writes (in_agent_folder: Claude's memory of this project, this chat's Orca folder) are allowed.
   * GSD reads only Edit, Write and MultiEdit. NotebookEdit (`notebook_path`) and the Bash
     tool's writes are read too: redirects, tee, cp, mv (both ends), ln, rsync, install,
     rm, touch, truncate, mkdir, sed -i, dd of=, a nested `sh -c '...'`, downloads and unpacks
@@ -86,8 +89,8 @@ Changed, each on purpose:
     Workspaces nested two folders below a root (such as `<root>/<ws>/<repo>`) fit neither a
     direct-child path entry nor a single-level prefix; supporting them would require an explicit
     depth parameter rather than an unbounded prefix (which would admit nested worktrees).
-  * Folders outside the worktree are writable only when the project's write_roots names
-    them. Claude's memory folder stays blocked.
+  * Other folders outside the worktree are writable only when the project's write_roots names
+    them.
 
 The Bash reading is one scan for quotes, comments, here-strings, heredocs and substitutions
 (read_shell), then a quote-aware segment cut, pipes, prefix words and wrappers with their options
@@ -324,6 +327,22 @@ def in_documents(real):
     return ".git" not in [n.split(":", 1)[0].rstrip(" .") for n in canon(real)[len(canon(CFG.documents)):].split("/")]
 
 
+def in_agent_folder(real):
+    """`real` lies under Claude Code's memory of the project, which a worktree's session keeps under the main checkout's
+    name, or under this chat's folder of Orca's chat files, which Orca names in ORCA_CHAT_SCRATCH_DIR: the two folders
+    every agent writes, so no project names them. Not a folder itself (removing it whole), and only below its parent as
+    spelled: one that is a link opens nothing. A glob inside one is not held, as in a write_root."""
+    folders = [(os.path.join(HOME, ".claude", "projects"), re.sub(r"[^A-Za-z0-9]", "-", CFG.root), "memory")]
+    chat = os.path.normpath(os.environ.get("ORCA_CHAT_SCRATCH_DIR") or ".")
+    if os.path.basename(os.path.dirname(chat)) == "chat-scratch":   # a value of another shape opens nothing
+        folders.append(os.path.split(chat))
+    for parent, *below in folders:
+        folder = os.path.join(os.path.realpath(parent), *below)
+        if inside(real, folder) and not same(real, folder):
+            return True
+    return False
+
+
 def spelled(word, removes):
     """The path says where it lands: nothing the shell still expands, and a glob only in the last name of what
     rm takes (it removes a link and does not go through it), one that no dot name answers to."""
@@ -447,6 +466,18 @@ def resolve(p, base):
     return os.path.realpath(os.path.join(native(base), native(tilde(p))))
 
 
+def documents_worktree(argv, top, home):
+    """`top`, a worktree of the repository at `home`, is the project's <main checkout>/.apex, where apex keeps its docs
+    branch. A session that stands there is judged like one in the main checkout. That folder only, of the project's own
+    repository; a project that cannot be read leaves it a worktree."""
+    if not same(top, os.path.join(home, ".apex")):
+        return False
+    try:
+        return same(home, load_config(argv).root)
+    except Exception:
+        return False
+
+
 def outside_reason(raw, base, wt, documents=None):
     """Why writing `raw` (relative to `base`) leaves worktree `wt`; None when it does not. `documents` says
     whether .apex/ may be the reason to allow it (None: it may)."""
@@ -462,14 +493,15 @@ def outside_reason(raw, base, wt, documents=None):
     if (inside(real, root) or any(inside(real, r) for r in CFG.write_roots)
             or any(in_prefix(real, p) for p in CFG.write_prefixes)
             or any(inside(real, s) for s in scratch_roots())
+            or in_agent_folder(real)
             or (documents is not False and in_documents(real))):
         return None
     if CFG.documents and inside(real, CFG.documents):
         return ("%s resolves to %s, outside this worktree. In the main checkout's .apex/ only a file or folder under it, spelled "
                 "out and none of git's, is written from a worktree, and no .git is copied or moved there." % (raw, real))
     return ("%s resolves to %s, outside this worktree (%s). An agent in a worktree writes "
-            "only inside it, to /tmp scratch or to a folder the project's worktree_guard.write_roots "
-            "names. If the path came from the main checkout, rebuild it from this worktree's root."
+            "only inside it, to /tmp scratch, under Claude's memory of the project or this chat's Orca folder, or "
+            "to a folder the project's worktree_guard.write_roots names. If the path came from the main checkout, rebuild it from this worktree's root."
             % (raw, real, root))
 
 
@@ -1362,6 +1394,8 @@ def main(argv=None):
         return
     wt = (repo[0], repo[1]) if repo and repo[3] else None
     home = wt and main_root(repo[2])
+    if wt and documents_worktree(argv, wt[0], home):
+        wt = None
     # The main checkout, a submodule and a folder in no repository: no containment, only
     # the placement of this repository's worktrees, and a crash there allows.
     if not wt:
